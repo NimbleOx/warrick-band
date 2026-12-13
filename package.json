@@ -7,13 +7,15 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "samples": "node scripts/build-samples.mjs"
+    "samples": "node scripts/build-samples.mjs",
+    "deploy": "vite build && cf deploy dist"
   },
   "dependencies": {
     "@magenta/music": "^1.23.1",
     "tone": "^15.1.22"
   },
   "devDependencies": {
+    "cf": "^1.0.0",
     "vite": "^8.4.2"
   }
 }
