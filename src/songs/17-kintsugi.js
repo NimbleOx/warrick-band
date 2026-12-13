@@ -27,7 +27,7 @@
 //    taiko       a big drum (odaiko: a concert bass drum), a middle drum
 //                (a floor tom) and rim clicks (a woodblock), in a room
 //    bowl        inharmonic FM
-//    gong        a recorded gong; a rolled-gong swell (FM) leads into arrivals
+//    gong        a recorded gong; the same gong played backwards swells into arrivals
 //    strings     a string section, slowly bowed, with double basses underneath
 //    shō         a high reed cluster: the gold
 //
@@ -210,13 +210,11 @@ const DRUMS = {
 // sounds that should ring (bowl, gong, pads), RING is a true exponential
 // fade over the whole release time, down to -60 dB.
 const RING = [...Array(32)].map((_, i) => (i === 31 ? 0 : Math.exp((-6.9 * i) / 31)));
-// A slow crescendo that gets louder evenly all the way (the rolled gong)
-const CRESCENDO = [...Array(32)].map((_, i) => (i === 0 ? 0 : 10 ** (2.4 * (i / 31 - 1))));
 
 // ── Automation ───────────────────────────────────────────────
 // [bar, value] points; the conductor reads these on every 16th note.
 // Levels in dB of the recorded instruments: the first place to look when balancing.
-const VOLUME = { strings: -11.5, bass: -5, odaiko: -1, nagado: -7, ka: -32, gong: -13.5 };
+const VOLUME = { strings: -11.5, bass: -5, odaiko: -1, nagado: -7, ka: -32, gong: -13.5, swell: -16 };
 
 // Strings: they swell up after the bowl breaks (bar 2) to hold the
 // silence, and carry the weight in Gold
@@ -457,20 +455,11 @@ export function createSong() {
   gong.chain(add(new Tone.Filter(50, "highpass")), gongTone, out);
   gongTone.connect(toHall(0.5));
 
-  // A rolled gong: rises from nothing, getting louder and brighter
+  // The swell: the gong's recording played backwards, so its long ring
+  // rises from nothing towards the stroke, through a filter that opens
   const swellTone = add(new Tone.Filter({ type: "lowpass", frequency: 400, rolloff: -12 }));
-  const swellSynth = add(
-    new Tone.FMSynth({
-      harmonicity: 1.41,
-      modulationIndex: 2,
-      oscillator: { type: "sine" },
-      modulation: { type: "sine" },
-      envelope: { attack: 2, attackCurve: CRESCENDO, decay: 0.1, sustain: 1, release: 3 },
-      modulationEnvelope: { attack: 0.01, decay: 0, sustain: 1, release: 3 },
-      volume: -17,
-    }),
-  );
-  swellSynth.chain(add(new Tone.Filter(60, "highpass")), swellTone, out);
+  const swellGong = add(kit("orchestral-percussion", { levels: { gong: VOLUME.swell } }));
+  swellGong.chain(add(new Tone.Filter(60, "highpass")), swellTone, out);
   swellTone.connect(toHall(0.5));
 
   // ── Air: pink noise through a moving bandpass, like wind ──────
@@ -642,21 +631,16 @@ export function createSong() {
   const rin = (time, note, velocity) => bowl.triggerAttackRelease(hz(note), 0.3, time, velocity);
   const gongStrike = (time, velocity) => gong.play("gong", time, velocity);
 
-  // The rolled gong rises to its peak a 16th before the downbeat and lets
-  // go, so it doesn't pile up on the drum and gong that land there.
+  // The backwards gong rises to its peak a 16th before the downbeat and
+  // stops, so it doesn't pile up on the drum and gong that land there.
   function gongSwell(time, length, velocity) {
-    if (!free(swellSynth, time)) return;
+    if (!free(swellGong, time)) return;
     const rise = length - steps(1);
-    swellSynth.envelope.attack = rise;
-    const m = swellSynth.modulationIndex;
-    m.cancelAndHoldAtTime(time);
-    m.linearRampToValueAtTime(1.5, time + 0.01);
-    m.linearRampToValueAtTime(14, time + rise);
     const f = swellTone.frequency;
     f.cancelAndHoldAtTime(time);
     f.linearRampToValueAtTime(400, time + 0.01);
     f.exponentialRampToValueAtTime(3500, time + rise);
-    swellSynth.triggerAttackRelease(hz("D2"), rise, time, velocity);
+    swellGong.play("gong", time, velocity, { reverse: rise });
   }
 
   // The string recordings last 8 s (the double bass's 6 s), and a chord

@@ -20,9 +20,9 @@ export const info = {
 };
 
 const sound = {
-  keys: "strings", lead: "guitar-electric", reply: "horn",
+  keys: "strings", lead: "guitar-electric", reply: "horn", finger: true,
   gain: .77, room: 2.4, echo: .32, late: .012, tune: "G1", tail: .32, shell: "C3",
-  wave: { type: "fatsawtooth", spread: 19 }, bite: -11, slide: -5,
+  bite: -6, slide: -5,
   chordDb: -11, leadDb: -6, replyDb: -4, scoop: 85, release: .7,
   // The guitar plays through an amplifier, with a little vibrato on held notes
   amp: { drive: .4, top: 4000 }, vibrato: 16,
