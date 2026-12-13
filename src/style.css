@@ -352,6 +352,30 @@ code {
   font-size: 0.8125rem;
 }
 
+/* In the playlist: what plays after this song */
+#up-next {
+  max-width: 34ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+/* The + that adds a song to the playlist, a tick once it's in: in the player and on each card */
+.add .tick,
+.add[aria-pressed="true"] .plus {
+  display: none;
+}
+
+.add[aria-pressed="true"] .tick {
+  display: block;
+}
+
+.skip.add[aria-pressed="true"] {
+  color: var(--accent);
+}
+
 #steps {
   display: grid;
   grid-template-columns: repeat(16, 1fr);
@@ -743,7 +767,8 @@ code {
   margin-bottom: 14px;
 }
 
-.library-head h2 {
+.library-head h2,
+.playlist-head h2 {
   margin: 0;
   font-size: 0.8125rem;
   font-weight: 600;
@@ -798,6 +823,10 @@ code {
   gap: 8px;
 }
 
+.song-item {
+  position: relative;
+}
+
 /* A song card: number, title (and a little equalizer while it plays), style and length */
 .song {
   width: 100%;
@@ -815,6 +844,49 @@ code {
 
 .song:hover {
   background: var(--raised);
+}
+
+.song-item .song {
+  padding-right: 44px;
+}
+
+/* On the card's right: + to add it to the playlist */
+.song-add {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  opacity: 0.6;
+}
+
+.song-item:hover .song-add,
+.song-add:focus-visible,
+.song-add[aria-pressed="true"] {
+  opacity: 1;
+}
+
+.song-add:hover {
+  color: var(--text);
+  background: var(--line);
+}
+
+.song-add[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.song-add svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
 }
 
 .song.active {
@@ -875,7 +947,8 @@ code {
   animation-delay: -0.6s;
 }
 
-.playing .song.active .eq {
+.playing .song.active .eq,
+.playing .entry.active .eq {
   display: flex;
 }
 
@@ -906,6 +979,209 @@ code {
 
 .library .hint {
   margin: 24px 0 0;
+}
+
+/* ── Playlist ───────────────────────────────────────────── */
+
+.playlist {
+  scroll-margin-top: 16px;
+}
+
+.playlist-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+}
+
+.playlist-head h2 {
+  outline-offset: 4px;
+}
+
+.playlist-summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.playlist-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.playlist-actions[hidden],
+.playlist-list[hidden] {
+  display: none;
+}
+
+.playlist-actions .link {
+  margin-left: 4px;
+  font-size: 0.8125rem;
+}
+
+.pill {
+  padding: 5px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.pill:hover:not(:disabled) {
+  border-color: var(--muted);
+  color: var(--text);
+}
+
+.pill[aria-pressed="true"] {
+  color: var(--bg);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.pill:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* One row per song: a grip to drag it by, the song (click to play), and × */
+.playlist-list {
+  list-style: none;
+  max-height: 340px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  background: var(--panel);
+  border-radius: 12px;
+}
+
+.entry {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+}
+
+.entry:hover,
+.entry.dragging {
+  background: var(--raised);
+}
+
+.entry.dragging {
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.entry-grip,
+.entry-remove {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  opacity: 0.5;
+}
+
+.entry:hover .entry-grip,
+.entry:hover .entry-remove,
+.entry-grip:focus-visible,
+.entry-remove:focus-visible,
+.entry.dragging .entry-grip {
+  opacity: 1;
+}
+
+.entry-grip {
+  width: 28px;
+  height: 36px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.entry.dragging .entry-grip {
+  cursor: grabbing;
+}
+
+.entry-remove {
+  width: 32px;
+  height: 32px;
+  margin-right: 2px;
+  border-radius: 50%;
+}
+
+.entry-remove:hover {
+  color: var(--text);
+  background: var(--line);
+}
+
+.entry-grip svg,
+.entry-remove svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
+.entry-play {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 9px 6px 9px 0;
+  text-align: left;
+  background: none;
+  border: 0;
+}
+
+.entry-number {
+  flex: none;
+  width: 1.75em;
+  text-align: right;
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.entry-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.entry.active .entry-title {
+  color: var(--accent);
+}
+
+.entry .eq {
+  flex: none;
+  align-self: center;
+}
+
+.entry-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.playlist .hint {
+  margin: 0;
+}
+
+.playlist-list:not([hidden]) + .hint:empty {
+  display: none;
 }
 
 /* ── Tags ───────────────────────────────────────────────── */

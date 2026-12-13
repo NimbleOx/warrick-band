@@ -21,11 +21,18 @@ Click a tag beneath the playing song’s title to find the others with that tag.
 
 Click a section name to cue its first bar. **Stop** returns there, which is handy when you want to hear the same transition again. You can change the tempo as you listen. Choosing another song restores its own tempo.
 
+### Playlist
+
+Press **+** on a song, or `A` while it plays, to add it to the playlist. To add every song your search and tags show, click **add these to the playlist** next to the song count. The playlist plays its songs in order, leaving two seconds between them for the last notes to ring out. Under the time, the player shows which song comes next. While a playlist song plays, the skip buttons and `Shift` + `←` / `→` move through the playlist rather than the library.
+
+Drag a song by its grip to reorder the playlist, or focus the grip and press `↑` / `↓`. **Shuffle** puts the songs in a random order, keeping the playing song first. With **Repeat** on, the playlist starts again from the top after the last song. A loop such as *First Light* has no ending, so in the playlist it plays for about three minutes and then fades out. The browser keeps the playlist, so it’s still there the next time you open the player.
+
 | Key | Action |
 | --- | --- |
 | `Space` | Play or stop |
 | `←` / `→` | Jump to the previous or next section |
-| `Shift` + `←` / `→` | Change songs within the filtered list |
+| `Shift` + `←` / `→` | Change songs within the playlist, or else the filtered list |
+| `A` | Add the song to the playlist, or take it out |
 | `V` / `Shift` + `V` | Cycle through visualizers in either direction |
 
 **Bars** shows the frequency spectrum with bass on the left. **Scope** traces the waveform. **Waterfall** scrolls the spectrum sideways and marks each section as it begins. In **Halo**, the spectrum forms a ring that expands on bass hits. The player remembers which view you picked.
@@ -61,7 +68,7 @@ export function createSong() {
 
 The sequence advances once per quarter note (`"4n"`). Each bass note lasts an eighth (`"8n"`), and `null` leaves beat three empty. Pass the callback’s `time` to each trigger so it lands on the beat. Register instruments, effects and patterns with `add()` so the player can dispose of the old ones when it rebuilds the song.
 
-For a song with an ending, set `info.length` in bars. Without it, the player keeps going until you stop. To mark sections, set `info.sections` to a list like `[{ name: "Intro", start: 0 }, { name: "Verse", start: 8 }]`. The score counts bars from zero, so the player shows the start of that verse as bar 9. Optional fields include `swing` (applied to sixteenths) and `tags`. Pick three or four tags for mood, sound and rhythm, then add a “made by” tag. The player groups them according to [src/tags.js](src/tags.js).
+For a song with an ending, set `info.length` in bars. Without it, the player keeps going until you stop (or, in the playlist, for about three minutes before it fades out). To mark sections, set `info.sections` to a list like `[{ name: "Intro", start: 0 }, { name: "Verse", start: 8 }]`. The score counts bars from zero, so the player shows the start of that verse as bar 9. Optional fields include `swing` (applied to sixteenths) and `tags`. Pick three or four tags for mood, sound and rhythm, then add a “made by” tag. The player groups them according to [src/tags.js](src/tags.js).
 
 ### How the songs are put together
 
