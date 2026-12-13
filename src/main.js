@@ -2,6 +2,7 @@
 // The music lives in src/songs/; this file only plays it.
 import * as Tone from "tone";
 import { createCodeView } from "./code/view.js";
+import { createPlaylist } from "./playlist/view.js";
 import { createTracksView } from "./tracks/view.js";
 import * as initialLibrary from "./library.js";
 import { sectionAt } from "./lib/music.js";
@@ -21,6 +22,8 @@ const ui = {
   kicker: $("kicker"),
   prev: $("prev-song"),
   next: $("next-song"),
+  add: $("playlist-add"),
+  upNext: $("up-next"),
   songTags: $("song-tags"),
   title: $("title"),
   description: $("description"),
@@ -51,6 +54,17 @@ const ui = {
     source: $("code-source"),
     note: $("code-note"),
   },
+  playlist: {
+    heading: $("playlist-heading"),
+    summary: $("playlist-summary"),
+    actions: $("playlist-actions"),
+    play: $("playlist-play"),
+    shuffle: $("playlist-shuffle"),
+    repeat: $("playlist-repeat"),
+    clear: $("playlist-clear"),
+    list: $("playlist-list"),
+    empty: $("playlist-empty"),
+  },
   steps: [...Array(16)].map((_, i) => {
     const el = document.createElement("span");
     if (i % 4 === 0) el.classList.add("beat");
@@ -77,6 +91,8 @@ let activeTags = new Set((params.get("tags") ?? params.get("tag") ?? "").split("
 let query = params.get("q") ?? "";
 let cueBar = 0; // where Play starts from, and where Stop returns to
 let needsRebuild = false; // the song played to its end, so its automation sits at the end
+let fadeEnd = null; // the bar a loop in the playlist fades out by, once the fade has begun
+let nextTimer = null; // between two songs of the playlist: starts the next one
 let shownStep = 0; // last 16th note shown on screen
 let markedSong = null; // the song and section the visualizer last marked
 let markedSection = null;
@@ -89,6 +105,16 @@ const codeView = createCodeView(ui.code, {
 });
 
 const tracksView = createTracksView(ui.tracks, { seek: (bar) => seek(bar) });
+
+const playlist = createPlaylist(ui.playlist, {
+  songs: () => songs,
+  current: () => current,
+  isPlaying: () => isPlaying(),
+  play: (song) => pickSong(song),
+  meta: (song) => [song.info.style, song.info.length ? lengthOf(song) : `loop, ${clock(playlistSeconds(song))}`].filter(Boolean).join(" · "),
+  seconds: (song) => playlistSeconds(song),
+  changed: () => showPlaylist(),
+});
 
 const transport = () => Tone.getTransport();
 // Not the transport's own state: that only turns to "started" when the start
@@ -113,6 +139,17 @@ const lengthOf = (song) => {
   const { bpm, length } = song.info;
   return length ? clock(secondsFor(length * 16, bpm)) : "loop";
 };
+
+// A loop has no end, so in the playlist it plays for about LOOP_SECONDS (in whole
+// 4-bar phrases) and fades out over its last LOOP_FADE bars, and the next song starts.
+const LOOP_SECONDS = 180;
+const LOOP_FADE = 4;
+const loopBars = (song) => Math.max(8, Math.round((LOOP_SECONDS * song.info.bpm) / 240 / 4) * 4);
+const playlistSeconds = (song) => secondsFor((song.info.length ?? loopBars(song)) * 16, song.info.bpm);
+const loopNote = () =>
+  playlist.has(current)
+    ? `Loops: in the playlist it plays for ${clock(playlistSeconds(current))}, then fades out`
+    : "Loops until you stop it";
 
 // ── Filtering ───────────────────────────────────────────────
 
@@ -239,9 +276,24 @@ function songCard(song) {
   button.title = `${song.info.title}: ${[song.info.style, `${song.info.bpm} bpm`, lengthOf(song), ...tagsOf(song)].filter(Boolean).join(" · ")}`;
   button.append(number, title, eq, meta);
   button.addEventListener("click", () => pickSong(song));
+  // + adds it to the playlist (a tick once it's in), and takes it out again
+  const add = document.createElement("button");
+  add.type = "button";
+  add.className = "song-add add";
+  add.dataset.id = song.id;
+  add.setAttribute("aria-label", `${song.info.title} in the playlist`);
+  add.innerHTML = ui.add.innerHTML; // the same + and tick as the player's button
+  markAdded(add, playlist.has(song));
+  add.addEventListener("click", () => playlist.toggle(song));
   const li = document.createElement("li");
-  li.append(button);
+  li.className = "song-item";
+  li.append(button, add);
   return li;
+}
+
+function markAdded(button, added, shortcut = "") {
+  button.setAttribute("aria-pressed", String(added));
+  button.title = (added ? "Take it out of the playlist" : "Add to the playlist") + shortcut;
 }
 
 function renderLibrary() {
@@ -249,15 +301,53 @@ function renderLibrary() {
   const shown = shownSongs();
   ui.list.replaceChildren(...shown.map(songCard));
   ui.noMatch.hidden = shown.length > 0;
+  showPlaylist(); // the count line, which offers to add these songs to the playlist
+}
+
+// How many songs are listed, and links to clear the filters and to add the
+// songs listed to the playlist
+function renderCount() {
+  const shown = shownSongs();
+  const link = (text, onClick) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "link";
+    button.textContent = text;
+    button.addEventListener("click", onClick);
+    return button;
+  };
   ui.count.replaceChildren(isFiltered() ? `${shown.length} of ${songs.length}` : `${songs.length}`);
-  if (isFiltered()) {
-    const clear = document.createElement("button");
-    clear.type = "button";
-    clear.className = "link";
-    clear.textContent = "clear";
-    clear.addEventListener("click", () => setFilters({ tags: [], search: "" }));
-    ui.count.append(" · ", clear);
+  if (isFiltered()) ui.count.append(" · ", link("clear", () => setFilters({ tags: [], search: "" })));
+  const missing = shown.filter((song) => !playlist.has(song));
+  if (missing.length && shown.length > 1) {
+    const text = missing.length === shown.length ? `add ${isFiltered() ? "these" : "all"} to the playlist` : `add the other ${missing.length} to the playlist`;
+    ui.count.append(" · ", link(text, () => {
+      playlist.add(missing);
+      ui.playlist.heading.focus({ preventScroll: true }); // the link has gone
+    }));
   }
+}
+
+// Everything that shows what's in the playlist: the panel, the + buttons, the
+// count line's offer, and in the player what comes next
+function showPlaylist() {
+  playlist.render();
+  for (const button of ui.list.querySelectorAll(".song-add")) {
+    markAdded(button, playlist.has(songs.find((song) => song.id === button.dataset.id)));
+  }
+  renderCount();
+  if (!current) return;
+  const listed = playlist.has(current);
+  markAdded(ui.add, listed, " (A)");
+  const next = playlist.step(current, 1);
+  ui.upNext.hidden = !listed;
+  ui.upNext.textContent = !listed ? "" : next ? `Next: ${next.info.title}` : "Last in the playlist";
+  const where = listed ? " in the playlist" : "";
+  ui.prev.setAttribute("aria-label", `Previous song${where}`);
+  ui.prev.title = `Previous song${where} (Shift ←)`;
+  ui.next.setAttribute("aria-label", `Next song${where}`);
+  ui.next.title = `Next song${where} (Shift →)`;
+  if (!current.info.length) ui.sections.textContent = loopNote();
 }
 
 // Clicking a song in the list plays it. If the player has scrolled out of sight,
@@ -269,9 +359,15 @@ function pickSong(song) {
   }
 }
 
-// Previous or next song in the list as it's filtered (all songs if nothing matches).
-// Keeps playing if it was playing.
+// Previous or next song in the playlist, if the song playing is in it; if not, in
+// the list as it's filtered (all songs if nothing matches). Keeps playing if it was
+// playing.
 function stepSong(direction) {
+  if (playlist.has(current)) {
+    const target = playlist.step(current, direction, { wrap: true });
+    if (target && target.id !== current.id) selectSong(target.id, { autoplay: isPlaying() });
+    return;
+  }
   const list = shownSongs().length ? shownSongs() : songs;
   const i = list.findIndex((song) => song.id === current.id);
   const target = i === -1
@@ -313,7 +409,7 @@ function renderSong() {
     playhead.className = "playhead";
     ui.sections.append(playhead);
   } else {
-    ui.sections.textContent = "Loops until you stop it";
+    ui.sections.textContent = loopNote();
   }
   codeView.setSong(current);
   tracksView.setSong(current);
@@ -478,11 +574,25 @@ function rebuild() {
 // Runs on every 16th note while playing. It runs on the audio clock, a moment
 // before the note is heard, and keeps running in a background tab.
 function onStep(time) {
-  if (!playing) return; // stopped, or the end came, earlier in this turn of the clock
+  // Stopped, or the end came, earlier in this turn of the clock
+  if (!playing || nextTimer !== null) return;
   const n = Math.floor(transport().getTicksAtTime(time) / (transport().PPQ / 4) + 0.01);
-  const { length } = current.info;
-  if (length && n >= length * 16) finish(time);
+  const end = endAt(n, time);
+  if (end && n >= end * 16) finish(time);
   else draw(() => showPosition(n), time);
+}
+
+// The bar the song ends at, if it ends: its length. A loop in the playlist fades
+// out once it's played for long enough (see loopBars), and ends when the fade
+// does. If it was put in the playlist later than that, the fade starts at once.
+function endAt(n, time) {
+  if (current.info.length) return current.info.length;
+  if (fadeEnd === null && playlist.has(current) && n >= (loopBars(current) - LOOP_FADE) * 16) {
+    fadeEnd = Math.floor(n / 16) + LOOP_FADE;
+    // From here on the next rebuild (a Stop, seek or the next song) puts the level back
+    audio.fader.gain.exponentialRampTo(0.001, secondsFor(fadeEnd * 16 - n, bpm), time);
+  }
+  return fadeEnd;
 }
 
 // Shows something on screen at `time`, when it's heard, unless something has
@@ -503,6 +613,8 @@ function draw(show, time) {
 // one tick early (about 3 ms) means the bar's first 16th always plays.
 function startAt(bar) {
   markedSection = null; // mark the section we start in, even if it's the same one
+  cancelNext();
+  fadeEnd = null;
   const ticks = bar * transport().PPQ * 4;
   transport().start("+0.05", ticks > 0 ? `${ticks - 1}i` : 0);
   playing = true;
@@ -533,6 +645,7 @@ async function play() {
 async function stop() {
   if (!playing) return;
   turns++;
+  cancelNext();
   transport().stop();
   playing = false;
   showPlaying();
@@ -545,15 +658,39 @@ async function stop() {
 // clock has worked up to, rather than at `time`: inside that stretch Tone
 // would count the rest of it from tick 0 again, replaying the song's first
 // tick. Nothing is played past the end, so the extra moment is silent.
+//
+// In the playlist, the next song follows once the last notes have rung out
+// (GAP seconds after the end): it's picked as if by hand. Until then the player
+// still counts as playing, so Stop, a seek or picking a song calls it off.
+const GAP = 2;
 function finish(time) {
   transport().stop();
-  playing = false;
   needsRebuild = true; // but not now: let the last notes ring out
   cueBar = 0;
-  draw(() => {
+  const ended = () => {
+    playing = false;
     showPlaying();
     showPosition(0, { lit: false });
-  }, time);
+  };
+  if (!playlist.step(current, 1)) {
+    playing = false;
+    draw(ended, time);
+    return;
+  }
+  const turn = turns;
+  const wait = Math.max(0, time - Tone.immediate()) + GAP;
+  nextTimer = setTimeout(() => {
+    nextTimer = null;
+    if (turn !== turns) return; // something was pressed meanwhile
+    const next = playlist.step(current, 1); // the playlist may have changed meanwhile
+    if (next) selectSong(next.id, { autoplay: true });
+    else ended();
+  }, wait * 1000);
+}
+
+function cancelNext() {
+  clearTimeout(nextTimer);
+  nextTimer = null;
 }
 
 async function seek(bar) {
@@ -581,6 +718,7 @@ function jumpSection(direction) {
 
 async function selectSong(id, { autoplay = false } = {}) {
   const turn = ++turns;
+  cancelNext();
   if (playing) transport().stop();
   playing = false;
   current = songs.find((s) => s.id === id) ?? songs[0];
@@ -662,6 +800,7 @@ ui.volume.addEventListener("input", () => {
 
 ui.prev.addEventListener("click", () => stepSong(-1));
 ui.next.addEventListener("click", () => stepSong(1));
+ui.add.addEventListener("click", () => current && playlist.toggle(current));
 
 ui.search.value = query;
 ui.search.addEventListener("input", () => setFilters({ search: ui.search.value }));
@@ -701,6 +840,8 @@ document.addEventListener("keydown", (e) => {
     tracksView.toggle();
   } else if (e.key === "c" || e.key === "C") {
     codeView.toggle();
+  } else if ((e.key === "a" || e.key === "A") && current) {
+    playlist.toggle(current);
   } else if (e.code === "ArrowRight" && !onSlider) {
     e.shiftKey ? stepSong(1) : jumpSection(1);
   } else if (e.code === "ArrowLeft" && !onSlider) {
