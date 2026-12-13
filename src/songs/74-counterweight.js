@@ -144,7 +144,7 @@ const lines = {
     "C5 - - . Ab4 G4 F4 .",
     ". . G4 Ab4 C5 - Eb5 -",
     "F5 - - Eb5 C5 Ab4 - .",
-    "G4 - E4 - . . C4 E4",
+    "G4 - Eb4 - . . C4 Eb4",
     "F4 - . C5 - Ab4 G4 .",
     ". G4 Bb4 C5 Eb5 - C5 .",
     "Db5 - C5 Bb4 Ab4 . F4 .",

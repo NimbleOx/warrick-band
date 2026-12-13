@@ -20,7 +20,7 @@ export const info = {
 
 const sound = {
   keys: "piano", lead: "marimba", reply: "flute",
-  gain: .84, room: 1.35, echo: .17, late: .013, tune: "A1", tail: .2,
+  gain: .81, room: 1.35, echo: .17, late: .013, tune: "A1", tail: .2,
   wave: { type: "custom", partials: [1, .2, .65, .18, .14] },
   bite: -7, sub: -8.5, decay: .145, hold: .06, slide: 5, chordDb: 0, leadDb: -3, replyDb: -4,
   coda({ step, drum, strike }) {
@@ -76,8 +76,11 @@ const beats = {
   step: {
     kick: "x...x...x...x...",
     claps: "....x.......x...",
-    hat: "x.oxx.oxx.oxx.ox",
+    // Closed hats only on the beat, so the off-beat open hats ring until the
+    // next one; the shaker keeps the sixteenths going between them.
+    hat: "x...x...x...x...",
     hatOpen: "..x...x...x...x.",
+    shaker: "...o...o...o...o",
     congaLow: "...x...o..x..o..",
     rim: "......x........o",
   },
@@ -145,7 +148,8 @@ export function createSong() {
     if (s.name === "Both hands" && b >= 8 && b % 4 === 3) sing("reply", "seed", .61, 12);
     if (s.tune === "flute") sing("reply", "flute", .76);
     else if (s.beat !== "step" || b % 8 >= 2) sing("lead", s.tune, .76);
-    // A second set of three accents goes out of phase and meets on bar four.
+    // From the fifth bar, claves every three sixteenths cross the four-four
+    // and land on a downbeat again every third bar.
     if (phase % 3 === 0 && b >= 4) drum("claves", phase % 6 ? .3 : .47);
     if (s.beat === "step" && b >= 8 && step === 7 && b % 4 !== 3) strike("reply", chord[3], 6, .69);
     if (b % 4 === 3 && step === 15) drum("tomLow", .72, .32, .72);

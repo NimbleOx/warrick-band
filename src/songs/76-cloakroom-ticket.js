@@ -64,7 +64,8 @@ const beats = {
     kick: "x...x...x...x...",
     snare: "....x.......x...",
     hatOpen: "..x...x...x...x.",
-    hat: "x..o.x..x..o.x.o",
+    // No closed hat right after an open one, which would choke it.
+    hat: "x....x..x....x..",
   },
   rim: {
     rim: "....x.......x...",

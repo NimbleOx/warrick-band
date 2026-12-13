@@ -14,7 +14,7 @@ export const info = {
     { name: "Raise", start: 56, chart: "a", beat: "burst", bass: "skip", cut: 1250, tune: "high", crash: true, fill: "roll" },
     { name: "Queen", start: 80, chart: "b", beat: "trap", bass: "long", cut: 400, tune: "piano", fill: "run" },
     { name: "Showdown", start: 96, chart: "a", beat: "burst", bass: "drop", cut: 910, tune: "call", crash: true, fill: "roll" },
-    { name: "Fold", start: 120, chart: "out", beat: "dry", bass: "long", cut: 300, weight: .7, tune: "low" },
+    { name: "Fold", start: 120, chart: "out", beat: "dry", bass: "long", cut: 300, weight: .7, tune: "fold" },
   ],
 };
 
@@ -110,7 +110,7 @@ const lines = {
     ". . F4 - Ab4 C5 Db5 -",
     "C5 - - . Ab4 G4 . .",
     ". Bb4 Db5 - F5 Eb5 Db5 C5",
-    "A4 - - - . . G4 A4",
+    "A4 - - - . . Gb4 A4",
     "Bb4 - . F4 Ab4 C5 Db5 F5",
     "Eb5 - C5 Ab4 - . . .",
     "Gb4 Bb4 C5 - Eb5 - Db5 C5",
@@ -131,6 +131,13 @@ const lines = {
     ". . C4 Eb4 - . . .",
     "Bb3 - Db4 F4 - - . .",
     "A3 - - . . . . .",
+  ],
+  // The low line over the closing chart, whose last bars are Bb minor, not F7.
+  fold: [
+    "F4 - - - . . Db4 C4",
+    ". . C4 Eb4 - . . .",
+    "Bb3 - Db4 F4 - - . .",
+    "Bb3 - - . . . . .",
   ],
   high: [
     "Db5 - C5 Bb4 F4 - - .",

@@ -39,7 +39,7 @@ Drag a song by its grip to reorder the playlist, or focus the grip and press `�
 
 ## Writing a song
 
-Add a `.js` file to [src/songs](src/songs/). The player reads the files in name order. Give yours a number and a distinct name, such as `74-missing-beat.js`. Each file exports `info` for the player and `createSong()` for the music.
+Add a `.js` file to [src/songs](src/songs/). The player reads the files in name order. Give yours a number and a distinct name, such as `84-missing-beat.js`. Each file exports `info` for the player and `createSong()` for the music.
 
 This bass line plays on beats one, two and four. Copy it into a song file and it will appear in the library.
 
@@ -79,6 +79,8 @@ For a song with an ending, set `info.length` in bars. Without it, the player kee
 [Tidal Relay](src/songs/33-tidal-relay.js) uses the [shared arrangement player](src/lib/arranged-song.js). Its `score` holds the chord voicings, melodies and drum patterns. The sections in `info` choose which of those parts to play. To change what you hear in the **Open Water** bridge, edit the notes in `score.melodies.B`.
 
 [Long Exposure](src/songs/64-long-exposure.js) builds its bass from the [bass-music helpers](src/lib/bass-music.js): a sine sub that is never distorted, under a reese that is cut below 110 Hz and darkened after its drive, so the low end stays clean and the grit never gets scratchy. Its bass lines are written one note per sixteenth, and `>Ab1` slides the sounding note there. Cue **Night Bus** and change a slide in `BASS.C`. [Spring Loaded](src/songs/65-spring-loaded.js) puts a talking wub and a knocking boing over the same sub, and a note's shape after the colon (`G1:y`, `D2:w`) says what the wub's filter does. Every song from 64 to 73 builds its low end on these helpers.
+
+[Counterweight](src/songs/74-counterweight.js) and the other songs from 74 to 83 are short score files played by the [rhythm-section engine](src/lib/backline.js). Each `charts` row is a bass root and a voicing, and the bass cells pick notes from it: `r` root, `o` octave, `t`, `f` and `s` the chord's own third, fifth and seventh, `n` the next root and `c` a half step under it. The sub folds into one octave under a filtered mid bass, the kick ducks them both, and panned parts keep everything under 220 Hz in the middle. Cue **Slip** and change a row of `bass.push`.
 
 ### Recorded instruments
 
@@ -360,7 +362,7 @@ Things to know about Magenta:
 
 ## Track list
 
-Each title opens its score. Times are for the song’s original tempo. In the player, the **made by** filter groups tracks by author. Tracks 01–32 are by Claude Opus 5.5 at extra effort (`opus-5-5-extra`). Tracks 33–47 carry the `astra-6-2-high` tag, 48–52 the `qwen-4-35b` tag and 53 the `opus-5-5` tag. Tracks 54–63 are by Claude Fable 5.2 at extra effort (`fable-5-2-extra`). Tracks 64–73 are by Claude Opus 5.5 (`opus-5-5`).
+Each title opens its score. Times are for the song’s original tempo. In the player, the **made by** filter groups tracks by author. Tracks 01–32 are by Claude Opus 5.5 at extra effort (`opus-5-5-extra`). Tracks 33–47 carry the `astra-6-2-high` tag, 48–52 the `qwen-4-35b` tag and 53 the `opus-5-5` tag. Tracks 54–63 are by Claude Fable 5.2 at extra effort (`fable-5-2-extra`). Tracks 64–73 are by Claude Opus 5.5 (`opus-5-5`). Tracks 74–83 carry the `astra-6-3-high` tag.
 
 | No. | Song | Style and key | BPM | Time | Tags |
 | --- | --- | --- | ---: | ---: | --- |
@@ -437,3 +439,13 @@ Each title opens its score. Times are for the song’s original tempo. In the pl
 | 71 | [Vigil](src/songs/71-vigil.js) | Deep dubstep, F♯ minor | 140 | 4:07 | night, bass-heavy, half-time, hypnotic |
 | 72 | [Low Ceiling](src/songs/72-low-ceiling.js) | Bass house, B minor | 126 | 4:19 | night, bass-heavy, dance, groovy |
 | 73 | [Ankle Breaker](src/songs/73-ankle-breaker.js) | Footwork-jungle, C♯ minor | 160 | 4:24 | dark, playful, bass-heavy, dance |
+| 74 | [Counterweight](src/songs/74-counterweight.js) | Rolling drum & bass, F minor | 174 | 3:40 | dark, bass-heavy, dance, cinematic |
+| 75 | [Tin Roof Sound](src/songs/75-tin-roof-sound.js) | Steppers dub, C minor | 78 | 4:06 | night, bass-heavy, global, groovy |
+| 76 | [Cloakroom Ticket](src/songs/76-cloakroom-ticket.js) | Speed garage, G minor | 134 | 3:49 | night, dance, bass-heavy, groovy |
+| 77 | [Pawnshop Stereo](src/songs/77-pawnshop-stereo.js) | Big beat, E minor | 98 | 3:45 | playful, retro, bass-heavy, groovy |
+| 78 | [House of Cards](src/songs/78-house-of-cards.js) | Jazz trap, B♭ minor | 144 | 3:33 | night, jazzy, bass-heavy, half-time |
+| 79 | [Palm Reader](src/songs/79-palm-reader.js) | Amapiano, A Dorian | 113 | 3:57 | uplifting, bass-heavy, global, groovy |
+| 80 | [Slag Glass](src/songs/80-slag-glass.js) | Industrial techno, E Phrygian | 138 | 4:24 | dark, dance, bass-heavy, hypnotic |
+| 81 | [Canary Express](src/songs/81-canary-express.js) | Samba jungle, G major | 168 | 3:48 | uplifting, global, bass-heavy, dance |
+| 82 | [Skip Trace](src/songs/82-skip-trace.js) | Footwork, C♯ minor | 160 | 3:24 | playful, bass-heavy, dance, half-time |
+| 83 | [Fault Block](src/songs/83-fault-block.js) | Cinematic bass rock, D minor | 92 | 4:20 | epic, cinematic, bass-heavy, half-time |

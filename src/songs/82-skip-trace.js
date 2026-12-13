@@ -15,13 +15,13 @@ export const info = {
     { name: "Break ranks", start: 72, chart: "turn", beat: "foot", bass: "sprint", cut: 1270, tune: "yell", crash: true, fill: "cut" },
     { name: "Floor", start: 88, chart: "a", beat: "heel", bass: "space", cut: 350, weight: .61, rise: 1800, lift: true, fill: "roll" },
     { name: "Six feet", start: 96, chart: "a", beat: "foot", bass: "switch", cut: 1500, tune: "cut", crash: true, fill: "roll" },
-    { name: "Dust", start: 128, chart: "end", beat: "heel", bass: "space", cut: 420, tune: "long" },
+    { name: "Dust", start: 128, chart: "end", beat: "heel", bass: "space", cut: 420, tune: "dust" },
   ],
 };
 
 const sound = {
   keys: "harp", lead: "clarinet", reply: "marimba",
-  gain: .79, room: .74, echo: .14, late: .002, tune: "B1", tail: .145, sweep: 5, shell: "F#3", drums: { snare: -7.5 },
+  gain: .75, room: .74, echo: .14, late: .002, tune: "B1", tail: .145, sweep: 5, shell: "F#3", drums: { snare: -7.5 },
   wave: { type: "custom", partials: [1, .64, .16, .3, .13, .18] },
   bite: -12, slide: -7, chordDb: -3, leadDb: -3, replyDb: -1,
   coda({ step, drum }) {
@@ -72,7 +72,8 @@ const beats = {
     kick: "x....x....x..... ..x..x..x.......",
     snare: "....x.......x... ........x.......",
     clap: "......x......x..",
-    hat: "xx..x.xx..x.x.xx",
+    // The last beat is left to the triplet hats in play().
+    hat: "xx..x.xx..x.....",
     rim: "...o.....o....o.",
   },
 };
@@ -119,6 +120,13 @@ const lines = {
     "C#5 - - . A4 - G#4 .",
     "A4 B4 C#5 - E5 - . .",
     "D#5 - C5 - G#4 - . .",
+  ],
+  // The long line again, bent to the closing chart: A, G#7, C#m.
+  dust: [
+    "E5 - C#5 B4 G#4 - . .",
+    "D#5 - - . C5 - G#4 .",
+    "G#4 B4 C#5 - E5 - . .",
+    "E5 - C#5 - G#4 - . .",
   ],
 };
 

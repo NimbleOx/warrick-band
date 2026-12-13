@@ -171,7 +171,9 @@ export function createSong() {
     if (s.name === "Passing lanes" && b >= 16 && b < 20) return;
     const answer = s.tune === "horn" || (s.beat === "cut" && b % 8 >= 4);
     sing(answer ? "reply" : "lead", s.tune, .82);
-    if (b >= 16 && s.crash && b % 2) sing(answer ? "lead" : "reply", s.tune, .48, -12, .1);
+    // The trumpet doubles an octave under the flute; the flute doubles an octave
+    // over the trumpet, since it has no recordings below C4.
+    if (b >= 16 && s.crash && b % 2) sing(answer ? "lead" : "reply", s.tune, .48, answer ? 12 : -12, .1);
     if (s.beat === "samba" && step === 14 && b % 2) drum("hatOpen", .58);
   });
 }

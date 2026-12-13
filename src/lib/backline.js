@@ -34,7 +34,7 @@ function subPitch(note) {
 function instruments(add, sound) {
   const out = add(new Tone.Gain(sound.gain).toDestination());
   const space = add(new Tone.Convolver(roomImpulse(sound.room, { bright: 5100 })));
-  space.chain(add(new Tone.Filter(230, "highpass")), add(new Tone.Gain(.85)), out);
+  space.chain(add(new Tone.Filter({ type: "highpass", frequency: 230, rolloff: -24 })), add(new Tone.Gain(.85)), out);
   const delay = add(new Tone.FeedbackDelay({ delayTime: sound.delay ?? "8n.", maxDelay: 3, feedback: .29, wet: 1 }));
   delay.chain(add(new Tone.Filter(2700, "lowpass")), add(new Tone.Gain(sound.echo)), out);
 
@@ -43,9 +43,31 @@ function instruments(add, sound) {
     kick: -11, snare: -6, ghost: -10, rim: -9, hat: -16, hatPedal: -17, hatOpen: -17, ride: -16,
     bell: -13, tom: -6, tomLow: -6, crash: -15, ...sound.drums,
   };
+  // Panned parts keep their low end in the middle: a crossover at 220 Hz sends
+  // it around the panner, so a low conga, harp or guitar string can't pull the
+  // bottom of the mix to one side. Each half is two Butterworth sections, so
+  // the halves add back up flat. Web Audio reads a lowpass or highpass Q in dB,
+  // where Butterworth is -3.01; Tone.Filter refuses a negative Q, so these are
+  // plain biquads.
+  function panned(pan, destination) {
+    const input = add(new Tone.Gain(1));
+    const half = (type) => {
+      const section = () => add(new Tone.BiquadFilter({ type, frequency: 220, Q: 20 * Math.log10(Math.SQRT1_2) }));
+      const first = section(), second = section();
+      first.connect(second);
+      return [first, second];
+    };
+    const [lowIn, lowOut] = half("lowpass"), [highIn, highOut] = half("highpass");
+    const panner = add(new Tone.Panner(pan));
+    input.fan(lowIn, highIn);
+    lowOut.chain(add(new Tone.Panner(0)), destination);
+    highOut.chain(panner, destination);
+    return { input, panner };
+  }
+
   const drums = add(kit("drums", { levels: kitLevels }).connect(drumBus));
   const hand = sound.hand && add(kit("hand-percussion", { volume: sound.handLevel ?? -10 }));
-  if (hand) hand.chain(add(new Tone.Panner(-.24)), drumBus);
+  if (hand) hand.connect(panned(-.24, drumBus).input);
   const kick = add(label(new Tone.MembraneSynth({
     octaves: sound.sweep ?? 4, pitchDecay: sound.pitchDecay ?? .022, volume: -6,
     envelope: { attack: .002, decay: sound.tail, sustain: 0, release: .04 },
@@ -73,8 +95,8 @@ function instruments(add, sound) {
 
   function voice(name, db, pan, send, release) {
     const player = add(label(sampler(name, { release, volume: db }), name));
-    const panner = add(new Tone.Panner(pan));
-    player.chain(panner, out);
+    const { input, panner } = panned(pan, out);
+    player.connect(input);
     panner.connect(add(new Tone.Gain(send).connect(space)));
     return { player, panner };
   }
@@ -85,20 +107,21 @@ function instruments(add, sound) {
   return { out, drums, hand, kick, snare, duck, sub, upper, edge, keys, lead, reply };
 }
 
-// Bass cells: r root, o octave, f fifth, t third from the chart, s flat
-// seventh, n next root, c chromatic approach to it.
+// Bass cells: r root, o octave, f fifth, t third, s seventh, n next root,
+// c chromatic approach to it. The third, fifth and seventh are the ones the
+// chart's voicing has: a flat fifth under a half-diminished chord, a sharp
+// fifth under Bb/D, a major seventh under a major-seventh chord.
 function bassPitch(symbol, root, chord, next) {
+  const tonic = Tone.Frequency(root).toMidi();
+  const has = (interval) => chord.some(n => (Tone.Frequency(n).toMidi() - tonic) % 12 === interval);
+  const first = (...intervals) => intervals.find(has) ?? intervals[0];
   switch (symbol) {
     case "n": return next;
     case "c": return transpose(next, -1);
-    case "t": {
-      const tonic = Tone.Frequency(root).toMidi();
-      const major = chord.some(n => (Tone.Frequency(n).toMidi() - tonic) % 12 === 4);
-      return transpose(root, major ? 4 : 3);
-    }
+    case "t": return transpose(root, has(4) ? 4 : 3);
     case "r": return root;
-    case "f": return transpose(root, 7);
-    case "s": return transpose(root, 10);
+    case "f": return transpose(root, first(7, 6, 8));
+    case "s": return transpose(root, first(10, 11));
     case "o": return transpose(root, 12);
     default: throw new Error("Unknown bass cell " + symbol);
   }

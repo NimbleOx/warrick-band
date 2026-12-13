@@ -146,8 +146,9 @@ export function createSong() {
       if (b === 7) sing("lead", "scratch", .74);
       return;
     }
-    if (step === 12 && b % 2 === 1) drum("snare", .56, .19, 1.08);
     if (inFill) return;
+    // A flam: the quiet grace note lands about 25 ms ahead of the backbeat on 12.
+    if (step === 11 && b % 2 === 1) drum("snare", .56, .75, 1.08);
     comp(b % 2 ? ".... ..x. ...o ..x." : "x-.. ...x ..o. .x..", .74);
     sing("lead", s.tune, .86);
     if (s.tune === "scratch" && (b >= 8 || s.name === "Buy it back")) sing("reply", "stab", .77);
