@@ -134,17 +134,17 @@ Songs built on `src/lib/arranged-song.js` choose recorded presets by name instea
 (`sound: { chords: "piano", lead: "piano", bass: "piano" }`) and export
 `load = () => loadArrangement(score)`. The recorded presets are `piano`, `felt` (the
 same piano, darkened), `strings` (also every song's pad), `guitar` (steel strings),
-`nylon`, `marimba`, `vibes`, `trumpet`, `horn`, `clarinet`, `violin` (solo) and
-`bassGuitar` (electric bass, for `bass:`; there `bassVolume` adjusts its level, as
+`nylon`, `marimba`, `vibes`, `trumpet`, `horn`, `clarinet`, `violin` (solo),
+`electric` (a Rhodes), `wurli` (a Wurlitzer) and `bassGuitar` (electric bass, for `bass:`; there `bassVolume` adjusts its level, as
 `leadVolume` does the lead's, where without a preset it sets the synth bass's).
 `mallet`, `brass` and `reed` are their synthesized counterparts, kept for songs that
-want a machine's sound, as are `electric`, `glass`, `organ`, `analog` and `pluck`.
+want a machine's sound, as are `glass`, `analog` and `pluck`; `organ` is synthesized
+because there is no free recording of a Hammond organ.
 `kit: true` plays the drums on the recorded kit, and an object swaps single drums
 for other hits: Red Mesa Wire's `kit: { rim: "hand-percussion/congaHigh", hat: "hand-percussion/shaker" }`.
 Ink on the Platform is the example.
 
-The shared engine plays with a player's feel. The recorded presets, `electric` and
-`organ` land a few milliseconds behind the beat, by a different amount on every note,
+The shared engine plays with a player's feel. The recorded presets and `organ` land a few milliseconds behind the beat, by a different amount on every note,
 and no two notes are quite as loud; guitars strum back up on the off-beats. A recorded
 kit gets the same feel, its snare laying back the most. Synthesizers and drum machines
 keep exact time. The feel is the same on every playback; `sound: { feel: .5 }` halves
@@ -156,11 +156,11 @@ The instruments (their names are what `sampler()` and `kit()` take):
 
 | Kind | Instruments |
 | --- | --- |
-| Keys | `piano`, `harmonium` (also a stand-in for bandoneon) |
-| Strings | `strings` (a section: cellos, violas, violins), `strings-spiccato` (the section's short bounced strokes), `violin` (solo), `contrabass` (bowed), `contrabass-pizz` (plucked: jazz and tango bass), `harp`, `guitar-nylon`, `guitar-acoustic`, `guitar-electric`, `bass-electric` |
-| Brass and wind | `trumpet`, `trumpet-harmon` (muted), `horn`, `trombone`, `flute`, `clarinet`, `bassoon`, `harmonica` (chromatic, with vibrato: also a stand-in for melodica) |
-| Tuned percussion | `marimba`, `vibraphone`, `glockenspiel`, `timpani` |
-| Kits | `drums` (kick, snare, ghost, rim, hat, hatOpen, hatPedal, tom, tomLow, ride, bell, crash), `orchestral-percussion` (bassDrum, cymbals, snare, gong), `hand-percussion` (cajonBass, cajonTone, cajonSlap, claps, clap, shaker, woodblock, claves, anvil, frameDrum, frameDrumMuted, handBell, conga, congaLow, congaHigh) |
+| Keys | `piano`, `rhodes`, `wurlitzer`, `fm-epiano` (a Yamaha TX81Z: the 1980s FM electric piano), `harpsichord`, `pipe-organ`, `harmonium` (also a stand-in for bandoneon) |
+| Strings | `strings` (a section: cellos, violas, violins), `strings-spiccato` (the section's short bounced strokes), `strings-pizzicato` (the section plucked), `violin` (solo), `cello` (solo), `contrabass` (bowed), `contrabass-pizz` (plucked: jazz and tango bass), `harp`, `guitar-nylon`, `guitar-acoustic`, `guitar-electric`, `bass-electric` |
+| Brass and wind | `trumpet`, `trumpet-harmon` (muted), `horn`, `trombone`, `tuba`, `sax-tenor`, `flute`, `recorder` (alto), `oboe`, `clarinet`, `bassoon`, `harmonica` (chromatic, with vibrato: also a stand-in for melodica) |
+| Tuned percussion | `marimba`, `vibraphone`, `xylophone`, `glockenspiel`, `tubular-bells`, `kalimba`, `timpani` |
+| Kits | `drums` (kick, snare, ghost, rim, hat, hatOpen, hatPedal, tom, tomLow, ride, bell, crash), `orchestral-percussion` (bassDrum, cymbals, snare, gong), `hand-percussion` (cajonBass, cajonTone, cajonSlap, claps, clap, shaker, woodblock, claves, anvil, frameDrum, frameDrumMuted, handBell, conga, congaLow, congaHigh), `hand-percussion-2` (bongoHigh, bongoLow, cowbell, agogoHigh, agogoLow, tambourine, tambourineShake, triangle, triangleMuted, guiro, guiroTap, cabasa, sleighBells) |
 
 `src/lib/sample-library.json` lists every file, note and dynamic.
 
@@ -168,8 +168,10 @@ The recordings come from the [VSCO 2 Community Edition](https://github.com/sgoss
 and the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) (both
 CC0), the Salamander Grand Piano by Alexander Holm (CC BY 3.0), and
 [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments) by Nicholaus
-Brosowsky (CC BY 3.0) for the guitars, electric bass and harmonium. Anything licensed CC BY needs a
-credit in the page footer.
+Brosowsky (CC BY 3.0) for the guitars, electric bass, harmonium, cello and tuba, Jeff Learman's
+[jRhodes3d](https://github.com/sfzinstruments/jlearman.jRhodes3d) (CC BY 4.0) for the Rhodes, and Greg
+Sullivan's [E-Pianos](https://github.com/sfzinstruments/GregSullivan.E-Pianos) (CC BY 3.0) for
+the Wurlitzer. Anything licensed CC BY needs a credit in the page footer.
 
 **Adding or changing one:** `scripts/samples.config.js` says which recordings each
 instrument uses, pinned to a commit of its source. `npm run samples -- <name>`

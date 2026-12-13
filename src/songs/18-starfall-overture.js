@@ -8,9 +8,9 @@
 //  violin line), double basses and cellos, horns, trombones, trumpets
 //  for the stabs (and the bark of a loud horn), a harp, a glockenspiel
 //  for the celesta, timpani, a concert bass drum for the big drums, a
-//  snare for rolls and clash cymbals. The choir is still synthesized, a
-//  saw pad sung through three formant filters ("ah"), and so are the
-//  swells and the falling star's whoosh (noise).
+//  snare for rolls and clash cymbals (played backwards for the swells).
+//  The choir is still synthesized, a saw pad sung through three formant
+//  filters ("ah"), and so is the falling star's whoosh (noise).
 //
 //  The heroic theme (THEME_MAJOR) leaps up a fourth and climbs in a
 //  3+3+2 rhythm, the same rhythm the ostinato accents, then falls back
@@ -294,7 +294,7 @@ const HARP_WAVE = [0, 2, 4, 6, 8, 6, 4, 2];
 // Instrument levels in dB: the first place to look when balancing.
 const VOLUME = {
   strings: -15, basses: -10.5, spiccato: -8.5, violins: -2, horns: -5, trombones: -10.5, stabs: -14.5,
-  celesta: -16.5, harp: -9, timpani: -10, drum: -8, snare: -19, crash: -22,
+  celesta: -16.5, harp: -9, timpani: -10, drum: -8, snare: -19, crash: -22, swell: -21,
 };
 
 // Strings brightness and level: dark and soft at the start, open in the
@@ -621,8 +621,14 @@ export function createSong() {
   crash.chain(add(new Tone.Filter(300, "highpass")), crashOut);
   crashOut.connect(toHall(0.4));
 
-  // Whoosh: noise through a moving bandpass. Rising, it's a cymbal swell
-  // into a new section; falling, it's the trail of the falling star.
+  // The cymbal swell into a new section: the clash cymbals' recording played
+  // backwards, so the ring grows towards the stroke
+  const swellCymbals = add(kit("orchestral-percussion", { levels: { cymbals: VOLUME.swell } }));
+  const swellOut = add(new Tone.Filter({ type: "lowpass", frequency: 7000, rolloff: -12 }).connect(mix));
+  swellCymbals.chain(add(new Tone.Filter(300, "highpass")), swellOut);
+  swellOut.connect(toHall(0.5));
+
+  // Whoosh: noise that falls from bright to dark, the trail of the falling star
   const whooshFilter = add(new Tone.Filter({ type: "bandpass", frequency: 600, Q: 0.9 }));
   const whoosh = add(
     new Tone.NoiseSynth({
@@ -762,17 +768,9 @@ export function createSong() {
     whoosh.triggerAttackRelease(0.35, time, 0.5);
   }
 
-  // Cymbal swell: noise that grows and brightens into the next downbeat
-  function swell(time, length) {
-    whoosh.envelope.attack = length;
-    whoosh.envelope.attackCurve = "exponential";
-    whoosh.envelope.release = 0.06;
-    const f = whooshFilter.frequency;
-    f.cancelAndHoldAtTime(time);
-    f.exponentialRampToValueAtTime(450, time + 0.02);
-    f.exponentialRampToValueAtTime(5500, time + length);
-    whoosh.triggerAttackRelease(length, time, 0.85);
-  }
+  // Cymbal swell: the backwards cymbals grow into the next downbeat (the
+  // recording is 5 s long, so a longer swell starts late)
+  const swell = (time, length) => swellCymbals.play("cymbals", time, 0.85, { reverse: length });
 
   const crashHit = (time, velocity = 1) => crash.play("cymbals", time + CRASH_LAG, velocity);
 

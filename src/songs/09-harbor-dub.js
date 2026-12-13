@@ -15,8 +15,9 @@
 //
 //  The drums and the guitar chops are recordings, and a recorded
 //  chromatic harmonica (a free reed, like the melodica) plays the tune
-//  with the player's own vibrato (see src/lib/samples.js). The bass,
-//  organ and siren are synthesized.
+//  with the player's own vibrato (see src/lib/samples.js). The bass is a
+//  recorded bass guitar over a sine sub. The organ and siren are
+//  synthesized.
 //
 //  Form (bars):
 //     0  Intro     echoing chops and organ, a melodica teaser, drums
@@ -445,11 +446,11 @@ function slidesIn(bar, step) {
 }
 
 // The recordings the song plays; the player loads them before it starts.
-export const load = () => Promise.all(["drums", "guitar-acoustic", "harmonica"].map(loadSamples));
+export const load = () => Promise.all(["drums", "guitar-acoustic", "harmonica", "bass-electric"].map(loadSamples));
 
 // Levels in dB of the recorded instruments: the first place to look when balancing.
 // rim, toms and crash are set against the rest of their kit.
-const VOLUME = { kick: 1, snare: -8.5, rim: 0, toms: 0, hats: -23, crash: 0, chops: -16.5, melodica: 1.5 };
+const VOLUME = { kick: 1, snare: -8.5, rim: 0, toms: 0, hats: -23, crash: 0, chops: -16.5, melodica: 1.5, bass: -8.5 };
 
 export function createSong() {
   const { add, dispose } = collector();
@@ -530,24 +531,17 @@ export function createSong() {
 
   const bassSub = add(
     new Tone.Synth({
-      oscillator: { type: "sine" }, volume: -11,
+      oscillator: { type: "sine" }, volume: -13.5,
       envelope: { attack: 0.01, decay: 0.4, sustain: 0.85, release: 0.12 },
     }).connect(bassBus),
   );
-  // The filter envelope gives each note a soft, round "thump" like a
-  // plucked bass string; the drive adds harmonics that small speakers can play.
+  // The bass guitar: a recording, rolled off the way a dub bass is (tone
+  // knob down, no click of the string), over the sine above. The sub has the
+  // weight; the guitar is what small speakers hear.
   const bassToneLevel = add(new Tone.Gain(1).connect(bassBus));
-  const bassTone = add(
-    new Tone.MonoSynth({
-      oscillator: { type: "triangle" },
-      filter: { type: "lowpass", rolloff: -24, Q: 1 },
-      envelope: { attack: 0.006, decay: 0.25, sustain: 0.8, release: 0.1 },
-      filterEnvelope: { attack: 0.005, decay: 0.3, sustain: 0.45, release: 0.2, baseFrequency: 160, octaves: 2.4 },
-      volume: -14,
-    }),
-  );
+  const bassTone = add(sampler("bass-electric", { release: 0.1, volume: VOLUME.bass }));
   bassTone.chain(
-    add(new Tone.Distortion({ distortion: 0.2, oversample: "4x" })),
+    add(new Tone.Filter({ type: "highpass", frequency: 70, rolloff: -12 })),
     add(new Tone.Filter({ type: "lowpass", frequency: 1100, rolloff: -24 })),
     bassToneLevel,
   );
@@ -617,15 +611,21 @@ export function createSong() {
   }
 
   // `held`: the next note slides in from this one, so it rings right up to it
+  // A note marked "~" slides in from the note before it: the sub glides, and
+  // the string is plucked at the old pitch and bent to the new one.
+  let lastBass = null;
   function bassNote(note, length, time, held = false) {
     const slide = note.endsWith("~");
     const name = note.replace("~", "");
     const glide = slide ? steps(1.5) : 0;
     bassSub.portamento = glide;
-    bassTone.portamento = glide;
     const duration = steps(length) * (slide || held ? 1 : 0.92);
     bassSub.triggerAttackRelease(name, duration, time);
-    bassTone.triggerAttackRelease(name, duration, time);
+    const midi = Tone.Frequency(name).toMidi();
+    const from = slide && lastBass !== null ? (lastBass - midi) * 100 : 0;
+    const bend = from ? [[0, from], [glide, 0]] : undefined;
+    bassTone.triggerAttackRelease(name, duration, time, 0.9, { bend });
+    lastBass = midi;
   }
 
   // A downstroke strums low to high; an upstroke hits the top two strings

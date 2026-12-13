@@ -184,10 +184,11 @@ function heardPitch(x) {
 
 const LETTERS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+// Sharps as # or s, flats as b, in either case ("C#4", "Cs4", "db4")
 const midiOf = (note) => {
-  const m = note.match(/^([A-G])([#s]?)(-?\d)$/);
+  const m = note.match(/^([A-Ga-g])([#sb]?)(-?\d)$/);
   if (!m) throw new Error(`Not a note: ${note}`);
-  return LETTERS[m[1]] + (m[2] ? 1 : 0) + 12 * (Number(m[3]) + 1);
+  return LETTERS[m[1].toUpperCase()] + ({ "#": 1, s: 1, b: -1 }[m[2]] ?? 0) + 12 * (Number(m[3]) + 1);
 };
 const nameOf = (midi) => `${NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
 const fileNameOf = (note) => note.replace("#", "s"); // C#4 → Cs4

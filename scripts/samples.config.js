@@ -26,6 +26,7 @@
 
 const CC0 = { license: "CC0 1.0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", credit: false };
 const CC_BY = { license: "CC BY 3.0", licenseUrl: "https://creativecommons.org/licenses/by/3.0/", credit: true };
+const CC_BY_4 = { license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/", credit: true };
 
 export const SOURCES = {
   salamander: {
@@ -45,18 +46,36 @@ export const SOURCES = {
     name: "tonejs-instruments", by: "Nicholaus Brosowsky", ...CC_BY,
     repo: "nbrosowsky/tonejs-instruments", ref: "622c2f1c32c8cfce4158ddc3eb26e518ddef37e5",
   },
+  jRhodes: {
+    name: "jRhodes3d", by: "Jeff Learman", ...CC_BY_4,
+    repo: "sfzinstruments/jlearman.jRhodes3d", ref: "4508215a0ec6613a2af19d6f4dc7b329e0e7bba0",
+  },
+  sullivanEPianos: {
+    name: "E-Pianos", by: "Greg Sullivan", ...CC_BY,
+    repo: "sfzinstruments/GregSullivan.E-Pianos", ref: "8c3e581acda3594b553948ff0222d4f84a698376",
+    note: "as mapped to SFZ by kinwie",
+  },
 };
 
 // File names like "VlnEns_susVib_A3_v1.wav" or "KSHarp_C#5_mf.wav"
 const NOTE = /_([A-G]#?)(-?\d)(?=[_.])/;
 // File names like "A3.wav" or "Cs4.wav" (s for sharp)
 const PLAIN_NOTE = /^([A-G]s?)(\d)\.wav$/;
+// File names like "ab3mp.flac": a note (b for flat) and a dynamic
+const NOTE_DYNAMIC = /^([a-g]b?)(\d)(?:pp|mp|ff|f)\.flac$/;
 
 const group = (dir, match, more = {}) => ({ dir, match, note: NOTE, ...more });
 
 // [note, cents sharp] of each timpano, for file names like "Timpani3_Hit_v1_rr1_Sum.wav"
 const TIMPANI = (file) =>
   ({ 1: ["F2", 43], 2: ["B2", -14], 3: ["C#3", 48], 4: ["E3", 44], 5: ["G3", -45] })[file.match(/Timpani(\d)/)[1]];
+
+// [note, cents sharp] of each kalimba tine, measured by hand: the instrument is
+// tuned by ear, up to 44 cents sharp of equal temperament. VCSL names the tines an
+// octave low. File names like "Mbira6_Normal_MainSpirit_G#3_k11_vl3_rr2.wav".
+const KALIMBA = (file) =>
+  ({ A4: ["A5", -36], B2: ["B3", -8], B3: ["B4", 18], "C#3": ["C#4", 20], "C#4": ["C#5", 20], "D#3": ["D#4", 10],
+    "D#4": ["D#5", 27], "F#3": ["F#4", 15], "F#4": ["F#5", 36], "G#3": ["G#4", 44] })[file.match(/_([A-G]#?\d)_k/)[1]];
 
 export const INSTRUMENTS = {
   // ── Keys ──
@@ -68,6 +87,38 @@ export const INSTRUMENTS = {
     title: "Harmonium (a reed organ; also stands in for bandoneon)", source: "tonejsInstruments", seconds: 4, level: 1.5,
     origin: "Recorded by donyaquick: https://freesound.org/people/donyaquick/sounds/330410/ (CC0)",
     layers: [{ groups: [{ dir: "samples/harmonium", match: /\.wav$/, note: PLAIN_NOTE }] }],
+  },
+  rhodes: {
+    title: "Rhodes electric piano (a 1977 Mark I Stage 73)", source: "jRhodes", seconds: 6, release: 0.3,
+    // Five layers in the source; the 2nd and 4th cover the whole keyboard. The
+    // 5th barks harder, which the songs don't need.
+    layers: [
+      { name: "soft", groups: [group("jRhodes3d-mono", /__[A-G]\d_2\.flac$/)] },
+      { name: "loud", groups: [group("jRhodes3d-mono", /__[A-G]\d_4\.flac$/)] },
+    ],
+  },
+  wurlitzer: {
+    title: "Wurlitzer electric piano (EP200)", source: "sullivanEPianos", seconds: 4, release: 0.3,
+    layers: [
+      { name: "soft", groups: [{ dir: "Wurlitzer EP200/Samples", match: /mp\.flac$/, note: NOTE_DYNAMIC }] },
+      { name: "loud", groups: [{ dir: "Wurlitzer EP200/Samples", match: /\df\.flac$/, note: NOTE_DYNAMIC }] },
+    ],
+  },
+  "fm-epiano": {
+    // A recording of a hardware FM synth: for the 1980s FM electric piano sound
+    title: "FM electric piano (Yamaha TX81Z)", source: "vcsl", seconds: 5, release: 0.4,
+    layers: [
+      { name: "soft", groups: [group("Electrophones/TX81Z/FM Piano", /_vl1\.wav$/, { from: "C1" })] },
+      { name: "loud", groups: [group("Electrophones/TX81Z/FM Piano", /_vl3\.wav$/, { from: "C1" })] },
+    ],
+  },
+  harpsichord: {
+    title: "Harpsichord (Italian, one stop)", source: "vcsl", seconds: 4, release: 0.25,
+    layers: [{ groups: [group("Chordophones/Zithers/Harpsichord, Italian/Sustains/stop1", /_1\.wav$/, { octave: 1 })] }],
+  },
+  "pipe-organ": {
+    title: "Pipe organ, a quiet stop", source: "vcsl", seconds: 5, level: 1.5, release: 0.5,
+    layers: [{ groups: [group("Aerophones/Edge-blown Aerophones/Pipe Organ/Quiet", /_rr1\.wav$/, { octave: 1 })] }],
   },
 
   // ── Strings ──
@@ -101,6 +152,26 @@ export const INSTRUMENTS = {
         group("Strings/Violin Section/Spic", /_v2_rr1\.wav$/, { octave: 1, from: "G3" }),
       ] },
     ],
+  },
+  "strings-pizzicato": {
+    title: "String section, plucked", source: "vsco", seconds: 2, release: 0.4,
+    layers: [
+      { name: "soft", groups: [
+        group("Strings/Cello Section/pizzT", /_v1_RR1\.wav$/, { octave: 1, below: "D3" }),
+        group("Strings/Viola Section/pizz", /_v1_rr1\.wav$/, { octave: 1, from: "D3", below: "G3" }),
+        group("Strings/Violin Section/Pizz", /_v1_rr1\.wav$/, { octave: 1, from: "G3", skip: ["VlnEns_Pizz_D5_v1_rr1.wav"] }),
+      ] },
+      { name: "loud", groups: [
+        group("Strings/Cello Section/pizzT", /_v2_RR1\.wav$/, { octave: 1, below: "D3" }),
+        group("Strings/Viola Section/pizz", /_v2_rr1\.wav$/, { octave: 1, from: "D3", below: "G3" }),
+        group("Strings/Violin Section/Pizz", /_v2_rr1\.wav$/, { octave: 1, from: "G3" }),
+      ] },
+    ],
+  },
+  cello: {
+    title: "Solo cello", source: "tonejsInstruments", seconds: 5, level: 1.5,
+    origin: "Recorded by flcellogrl: https://freesound.org/people/flcellogrl/packs/12408/ (CC BY 3.0)",
+    layers: [{ groups: [{ dir: "samples/cello", match: /^[A-G]s?\d\.wav$/, note: PLAIN_NOTE }] }],
   },
   violin: {
     title: "Solo violin", source: "vsco", seconds: 6, level: 4,
@@ -150,6 +221,29 @@ export const INSTRUMENTS = {
   },
 
   // ── Brass and woodwinds ──
+  tuba: {
+    title: "Tuba", source: "tonejsInstruments", seconds: 5, level: 1.5,
+    origin: "From Versilian Studios' VSCO 2",
+    layers: [{ groups: [{ dir: "samples/tuba", match: /\.wav$/, note: PLAIN_NOTE }] }],
+  },
+  "sax-tenor": {
+    title: "Tenor saxophone", source: "vcsl", seconds: 5, level: 1.5,
+    layers: [
+      { name: "soft", groups: [group("Aerophones/Reed Aerophones/Tenor Saxophone/Non-Vibrato", /_vl2_rr1\.wav$/, { octave: 1 })] },
+      { name: "loud", groups: [group("Aerophones/Reed Aerophones/Tenor Saxophone/Non-Vibrato", /_vl3_rr1\.wav$/, { octave: 1 })] },
+    ],
+  },
+  oboe: {
+    title: "Oboe", source: "vsco", seconds: 5, level: 1.5,
+    layers: [
+      { name: "soft", groups: [group("Woodwinds/Oboe/Vib", /_v1_Main\.wav$/, { octave: 1 })] },
+      { name: "loud", groups: [group("Woodwinds/Oboe/Vib", /_v3_Main\.wav$/, { octave: 1 })] },
+    ],
+  },
+  recorder: {
+    title: "Alto recorder", source: "vcsl", seconds: 4, level: 1.5,
+    layers: [{ groups: [group("Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/SusVib", /_rr1_Main\.wav$/, { octave: 1 })] }],
+  },
   trumpet: {
     title: "Trumpet", source: "vsco", seconds: 5, level: 1.5,
     layers: [
@@ -199,7 +293,10 @@ export const INSTRUMENTS = {
 
   // ── Tuned percussion ──
   // VCSL names these an octave below how they sound: the marimba is a 4.5-octave
-  // one (F2–C7), the vibraphone runs F3–F6, and a glockenspiel sounds G5–C8.
+  // one (F2–C7), the vibraphone runs F3–F6, a glockenspiel sounds G5–C8, the
+  // xylophone G4–C8. So do its harpsichord, pipe organ, recorder and kalimba. A
+  // tubular bell's strike tone isn't one of its partials, so the build can't
+  // check those; an octave up puts them at C4–E5, where tubular bells sound.
   marimba: {
     title: "Marimba", source: "vcsl", seconds: 3, release: 1,
     layers: [
@@ -220,6 +317,26 @@ export const INSTRUMENTS = {
       { name: "soft", groups: [group("Idiophones/Struck Idiophones/Glockenspiel", /^glock_soft_/, { octave: 1 })] },
       { name: "loud", groups: [group("Idiophones/Struck Idiophones/Glockenspiel", /^glock_medium_/, { octave: 1 })] },
     ],
+  },
+  xylophone: {
+    title: "Xylophone", source: "vcsl", seconds: 2, release: 0.6,
+    layers: [
+      { name: "soft", groups: [group("Idiophones/Struck Idiophones/Xylophone/Medium Mallets", /_pp_01_far\.wav$/, { octave: 1 })] },
+      { name: "loud", groups: [group("Idiophones/Struck Idiophones/Xylophone/Medium Mallets", /_ff_01_far\.wav$/, { octave: 1 })] },
+    ],
+  },
+  "tubular-bells": {
+    title: "Tubular bells", source: "vcsl", seconds: 6, release: 1.5,
+    layers: [
+      { name: "soft", groups: [group("Idiophones/Struck Idiophones/Tubular Bells 1", /_(pp|p)_rr\d\.wav$/, { octave: 1 })] },
+      { name: "loud", groups: [group("Idiophones/Struck Idiophones/Tubular Bells 1", /_(f|ff|fff)_rr\d\.wav$/, { octave: 1 })] },
+    ],
+  },
+  kalimba: {
+    title: "Kalimba (a Kenyan mbira)", source: "vcsl", seconds: 3, release: 1,
+    // B4 sounds B4, the same as B3's tine: left out
+    layers: [{ groups: [{ dir: "Idiophones/Plucked Idiophones/Kalimba, Kenya", match: /_rr2\.wav$/, note: KALIMBA,
+      skip: ["Mbira6_Normal_MainSpirit_B4_k15_vl3_rr2.wav"] }] }],
   },
   timpani: {
     title: "Timpani", source: "vsco", seconds: 4, release: 1,
@@ -280,6 +397,26 @@ export const INSTRUMENTS = {
       conga: { dir: "Membranophones/Struck Membranophones/Conga", match: /^Conga_HitN_v\d_rr\d_Sum\.wav$/, seconds: 1 },
       congaLow: { dir: "Membranophones/Struck Membranophones/Conga", match: /^Tumba_HitN_v\d_rr\d_Sum\.wav$/, seconds: 1 },
       congaHigh: { dir: "Membranophones/Struck Membranophones/Conga", match: /^Quinto_HitN_v\d_rr\d_Sum\.wav$/, seconds: 1 },
+    },
+  },
+  "hand-percussion-2": {
+    title: "More hand percussion: bongos, cowbell, agogô, tambourine, triangle, guiro, cabasa and sleigh bells",
+    source: "vcsl", kind: "kit",
+    choke: { triangleMuted: ["triangle"] }, // a hand on the triangle stops it
+    hits: {
+      bongoHigh: { dir: "Membranophones/Struck Membranophones/Bongos", match: /^BongoH_Hit1_v\d_rr\d_Mid\.wav$/, seconds: 0.8 },
+      bongoLow: { dir: "Membranophones/Struck Membranophones/Bongos", match: /^BongoL_Hit1_v\d_rr\d_Mid\.wav$/, seconds: 0.8 },
+      cowbell: { dir: "Idiophones/Struck Idiophones/Cowbells", match: /^Cowbell1_Hit_v\d_rr1_Mid\.wav$/, seconds: 0.8 },
+      agogoHigh: { dir: "Idiophones/Struck Idiophones/Agogo Bells", match: /^Agogo_High_v\d_rr1_Mid\.wav$/, seconds: 1 },
+      agogoLow: { dir: "Idiophones/Struck Idiophones/Agogo Bells", match: /^Agogo_Low_v\d_rr1_Mid\.wav$/, seconds: 1.2 },
+      tambourine: { dir: "Idiophones/Struck Idiophones/Tambourine 1", match: /^Tamb1_Hit_v\d_rr1_Mid\.wav$/, seconds: 1 },
+      tambourineShake: { dir: "Idiophones/Struck Idiophones/Tambourine 1", match: /^Tamb1_Shake_rr\d_Mid\.wav$/, seconds: 0.6 },
+      triangle: { dir: "Idiophones/Struck Idiophones/Triangles", match: /^Triangle1_Hit_v\d_rr\d_Mid\.wav$/, seconds: 4 },
+      triangleMuted: { dir: "Idiophones/Struck Idiophones/Triangles", match: /^Triangle1_HitM_v1_rr\d_Mid\.wav$/, seconds: 0.4 },
+      guiro: { dir: "Idiophones/Struck Idiophones/Guiro", match: /^Guiro_Fast_rr1_Mid\.wav$/, seconds: 0.8 },
+      guiroTap: { dir: "Idiophones/Struck Idiophones/Guiro", match: /^Guiro_Hit_rr\d_Mid\.wav$/, seconds: 0.5 },
+      cabasa: { dir: "Idiophones/Struck Idiophones/Cabasa", match: /^Cabasa1_Hit_rr\d_Mid\.wav$/, seconds: 0.5 },
+      sleighBells: { dir: "Idiophones/Struck Idiophones/Sleigh Bells", match: /^Sleighbells_Hit_rr\d_Mid\.wav$/, seconds: 1.5 },
     },
   },
 };
