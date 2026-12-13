@@ -39,7 +39,7 @@ Drag a song by its grip to reorder the playlist, or focus the grip and press `�
 
 ## Writing a song
 
-Add a `.js` file to [src/songs](src/songs/). The player reads the files in name order. Give yours a number and a distinct name, such as `64-missing-beat.js`. Each file exports `info` for the player and `createSong()` for the music.
+Add a `.js` file to [src/songs](src/songs/). The player reads the files in name order. Give yours a number and a distinct name, such as `66-missing-beat.js`. Each file exports `info` for the player and `createSong()` for the music.
 
 This bass line plays on beats one, two and four. Copy it into a song file and it will appear in the library.
 
@@ -77,6 +77,8 @@ For a song with an ending, set `info.length` in bars. Without it, the player kee
 [Gravity Well](src/songs/02-gravity-well.js) has three drops. Its `everyStep()` callback reads the current bar and sixteenth note to decide which groove to play. Cue the first **Drop** and edit the bass line in `GROOVES.A`. An `e` sets the filter wobbling in eighth notes, a `t` in triplets. A dash holds the note and a dot leaves a rest. The filter sweeps follow the same clock. Each `automation()` curve gives a value at a particular bar, so the filter is already in the right place when you jump into the song.
 
 [Tidal Relay](src/songs/33-tidal-relay.js) uses the [shared arrangement player](src/lib/arranged-song.js). Its `score` holds the chord voicings, melodies and drum patterns. The sections in `info` choose which of those parts to play. To change what you hear in the **Open Water** bridge, edit the notes in `score.melodies.B`.
+
+[Long Exposure](src/songs/64-long-exposure.js) builds its bass from the [bass-music helpers](src/lib/bass-music.js): a sine sub that is never distorted, under a reese that is cut below 110 Hz and darkened after its drive, so the low end stays clean and the grit never gets scratchy. Its bass lines are written one note per sixteenth, and `>Ab1` slides the sounding note there. Cue **Night Bus** and change a slide in `BASS.C`. [Spring Loaded](src/songs/65-spring-loaded.js) puts a talking wub and a knocking boing over the same sub, and a note's shape after the colon (`G1:y`, `D2:w`) says what the wub's filter does.
 
 ### Recorded instruments
 
@@ -358,7 +360,7 @@ Things to know about Magenta:
 
 ## Track list
 
-Each title opens its score. Times are for the song’s original tempo. In the player, the **made by** filter groups tracks by author. Tracks 01–32 are by Claude Opus 5.5 at extra effort (`opus-5-5-extra`). Tracks 33–47 carry the `astra-6-2-high` tag, 48–52 the `qwen-4-35b` tag and 53 the `opus-5-5` tag. Tracks 54–63 are by Claude Fable 5.2 at extra effort (`fable-5-2-extra`).
+Each title opens its score. Times are for the song’s original tempo. In the player, the **made by** filter groups tracks by author. Tracks 01–32 are by Claude Opus 5.5 at extra effort (`opus-5-5-extra`). Tracks 33–47 carry the `astra-6-2-high` tag, 48–52 the `qwen-4-35b` tag and 53 the `opus-5-5` tag. Tracks 54–63 are by Claude Fable 5.2 at extra effort (`fable-5-2-extra`). Tracks 64–65 are by Claude Opus 5.5 (`opus-5-5`).
 
 | No. | Song | Style and key | BPM | Time | Tags |
 | --- | --- | --- | ---: | ---: | --- |
@@ -425,3 +427,5 @@ Each title opens its score. Times are for the song’s original tempo. In the pl
 | 61 | [Halogen Summer](src/songs/61-halogen-summer.js) | Melodic breaks, C♯ minor to E major | 132 | 4:43 | dreamy, uplifting, bass-heavy, dance |
 | 62 | [Mirage Engine](src/songs/62-mirage-engine.js) | Psytrance, E Phrygian dominant | 142 | 5:10 | dark, global, dance, hypnotic |
 | 63 | [Papaya Riot](src/songs/63-papaya-riot.js) | Moombahton, B♭ minor | 104 | 4:09 | playful, bass-heavy, global, dance |
+| 64 | [Long Exposure](src/songs/64-long-exposure.js) | Rollers drum & bass, F minor | 174 | 4:24 | night, bass-heavy, dance, hypnotic |
+| 65 | [Spring Loaded](src/songs/65-spring-loaded.js) | Jump-up drum & bass, G minor | 175 | 3:50 | playful, bass-heavy, dance, groovy |
