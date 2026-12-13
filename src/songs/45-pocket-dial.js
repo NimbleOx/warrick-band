@@ -17,7 +17,7 @@ export const info = {
 };
 
 export const score = {
-  sound: { chords: "electric", lead: "mallet", accent: "organ", bassWave: "triangle", bassVolume: -8,
+  sound: { chords: "wurli", lead: "mallet", accent: "organ", bassWave: "triangle", bassVolume: -8,
     kickVolume: -14, room: .4, echo: .13, bassFilterEnvelope: { baseFrequency: 210, decay: .19, octaves: 2.5 } },
   harmony: {
     A: ["Bb1 Ab3 C4 Db4 F4", "Db2 Ab3 C4 Eb4 F4", "Eb2 G3 Bb3 Db4 F4", "F1 A3 C4 Eb4 G4"],

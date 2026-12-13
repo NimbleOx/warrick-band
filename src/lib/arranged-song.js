@@ -20,11 +20,12 @@ const PRESETS = {
   clarinet: { samples: "clarinet", attack: .02, release: .22, cutoff: 6000, ceiling: 7000, volume: -2.5 },
   violin: { samples: "violin", attack: .05, release: .45, cutoff: 6000, ceiling: 7000, volume: -2.5 }, // solo, for a soaring line
   bassGuitar: { samples: "bass-electric", release: .12, cutoff: 2400, ceiling: 2400, volume: -3 }, // electric bass, for bass:
+  electric: { samples: "rhodes", release: .5, cutoff: 3800, ceiling: 5000, volume: -1 }, // a Rhodes electric piano
+  wurli: { samples: "wurlitzer", release: .4, cutoff: 4200, ceiling: 5500, volume: -.5 }, // a Wurlitzer, reedier
   // Synthesized: sounds of their own (mallet, brass and reed are the machine
-  // versions of marimba, trumpet and clarinet), or instruments with no free
-  // recordings (electric piano, organ: played: true gives them a player's feel)
+  // versions of marimba, trumpet and clarinet), or an instrument with no free
+  // recordings (organ, a Hammond's drawbars: played: true gives it a player's feel)
   mallet: { fm: true, harmonicity: 3, index: 1.1, attack: .002, decay: .9, sustain: 0, release: .35, cutoff: 4600, volume: -3 },
-  electric: { fm: true, harmonicity: 2, index: 1.8, attack: .004, decay: 1.6, sustain: .16, release: .7, cutoff: 3800, volume: -5, played: true },
   glass: { fm: true, harmonicity: 2.01, index: 3, attack: .005, decay: 1.8, sustain: .04, release: .8, cutoff: 4300, volume: -5 },
   reed: { wave: "triangle", attack: .035, decay: .15, sustain: .7, release: .22, cutoff: 3200, volume: -17 },
   brass: { wave: "sawtooth", attack: .025, decay: .2, sustain: .5, release: .16, cutoff: 1800, volume: -21 },
@@ -52,8 +53,7 @@ const grid = (text) => text.replace(/[\s|]/g, "");
 const roomDecay = (size) => Math.max(.5, .12 / -Math.log10(Math.min(size, .95)));
 const ROOM_LEVEL = 1.85;
 
-// A player's feel. Played instruments (the recordings, electric piano and
-// organ) land up to LATE milliseconds behind the beat, by a different amount
+// A player's feel. Played instruments (the recordings and the organ) land up to LATE milliseconds behind the beat, by a different amount
 // every note, and no two notes are quite as loud. A recorded kit gets the same,
 // its snare laying back the most. Synthesizers and drum machines keep their
 // exact timing and only vary in loudness. hash() makes the feel the same on

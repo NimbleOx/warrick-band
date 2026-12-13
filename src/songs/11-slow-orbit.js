@@ -18,10 +18,9 @@
 //    80  Outro      the theme one last time, a tag on E minor, then the beat
 //                   slows into a tape stop and only the record is left
 //
-//  The drums, strings, cello and vibraphone are recordings (see
-//  src/lib/samples.js). The bass, the Rhodes and the theremin are
-//  synthesized: an analog bass and a theremin are synthesizers anyway,
-//  and the library has no electric piano.
+//  The drums, the Rhodes, strings, cello and vibraphone are recordings
+//  (see src/lib/samples.js). The bass and the theremin are synthesized:
+//  an analog bass and a theremin are synthesizers anyway.
 //
 //  Like Gravity Well, one conductor function (at the bottom) runs on
 //  every 16th note and works everything out from the bar and step, so
@@ -337,13 +336,13 @@ function bowBars(bar) {
 const inLine = (sectionBar, step) => (sectionBar % 2) * 16 + step;
 
 // The recordings the song plays; the player loads them before it starts.
-export const load = () => Promise.all(["drums", "strings", "vibraphone"].map(loadSamples));
+export const load = () => Promise.all(["drums", "rhodes", "strings", "vibraphone"].map(loadSamples));
 
 // Levels in dB of the recorded instruments: the first place to look when balancing.
 // toms and ghost are set against the rest of their kit.
 const VOLUME = {
   shells: 0, toms: 0, snare: -10, ghost: -9.5, hats: -23, crash: -26,
-  strings: -12.5, cello: -7, vibes: -13.5,
+  strings: -12.5, cello: -7, vibes: -13.5, keys: -10,
 };
 
 export function createSong() {
@@ -434,29 +433,14 @@ export function createSong() {
     g.linearRampToValueAtTime(1, time + 0.28);
   }
 
-  // ── Rhodes: FM electric piano (the modulator fades quickly, so each
-  //    chord starts with a bark and settles into a warm tone), through
-  //    a stereo tremolo like an old suitcase piano ──────────────
+  // ── Rhodes: a recorded one, through a stereo tremolo like an old
+  //    suitcase piano ──────────────────────────────────────────
   const keysTremolo = add(new Tone.Tremolo({ frequency: 4.2, depth: 0.45, spread: 120 }).connect(music).start());
   const keysSpace = add(new Tone.Gain(0.2).connect(reverb));
   keysTremolo.connect(keysSpace);
   const keysGain = add(new Tone.Gain(1).connect(keysTremolo)); // follows KEYS_LEVEL
   const keysTone = add(new Tone.Filter({ type: "lowpass", frequency: 3200, rolloff: -12 }).connect(keysGain));
-  const keys = add(
-    new Tone.PolySynth({
-      voice: Tone.FMSynth,
-      maxPolyphony: 12,
-      volume: -11,
-      options: {
-        harmonicity: 1,
-        modulationIndex: 3.5,
-        oscillator: { type: "sine" },
-        modulation: { type: "sine" },
-        envelope: { attack: 0.004, decay: 2.2, sustain: 0.3, release: 0.6 },
-        modulationEnvelope: { attack: 0.003, decay: 0.6, sustain: 0.15, release: 0.6 },
-      },
-    }).connect(keysTone),
-  );
+  const keys = add(sampler("rhodes", { release: 0.6, volume: VOLUME.keys }).connect(keysTone));
 
   // ── Strings: slow attacks, through a lowpass that the automation
   //    opens and closes ───────────────────────────────────────

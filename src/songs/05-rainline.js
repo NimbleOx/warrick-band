@@ -23,8 +23,8 @@
 //  160  Finale    everything open: bright pads and piano, the hook with a harmony
 //  192  Outro     the beat sinks into the rain, one last Cm9 rings out
 //
-//  The drums are a recorded kit (see src/lib/samples.js); the electric
-//  piano, pads, bass and vocal are synthesized.
+//  The drums and the electric piano (a Rhodes) are recordings (see
+//  src/lib/samples.js); the pads, bass and vocal are synthesized.
 //
 //  Everything is driven by one function that runs on every 16th note
 //  (the conductor, at the bottom), so you can jump anywhere and it
@@ -41,7 +41,7 @@ import {
   sectionAt,
   steps,
 } from "../lib/music.js";
-import { kit as recordedKit, loadSamples } from "../lib/samples.js";
+import { kit as recordedKit, loadSamples, sampler } from "../lib/samples.js";
 
 export const info = {
   title: "Rainline",
@@ -421,11 +421,11 @@ function fillFor(section, bar) {
 }
 
 // The recordings the song plays; the player loads them before it starts.
-export const load = () => loadSamples("drums");
+export const load = () => Promise.all(["drums", "rhodes"].map(loadSamples));
 
 // Levels in dB of the recorded instruments: the first place to look when balancing.
 // ghost and toms are set against the snare, ride against the hats.
-const VOLUME = { kick: 1.5, snare: -7, ghost: 0, toms: 0, hats: -23, ride: 0, crash: -25 };
+const VOLUME = { kick: 1.5, snare: -7, ghost: 0, toms: 0, hats: -23, ride: 0, crash: -25, keys: -18.5 };
 
 export function createSong() {
   const { add, dispose } = collector();
@@ -586,24 +586,10 @@ export function createSong() {
     sub.frequency.exponentialRampToValueAtTime(low / 4, time + length);
   }
 
-  // ── Electric piano: 1:1 FM, bright on the attack and mellowing as
-  //    the modulation fades, through a stereo tremolo ────────────
+  // ── Electric piano: a recorded Rhodes, through a stereo tremolo ──
   const epTone = add(new Tone.Filter({ type: "lowpass", frequency: 2500, rolloff: -12 }));
   const tremolo = add(new Tone.Tremolo({ frequency: 3.2, depth: 0.35, spread: 140 }).start());
-  const ep = add(
-    new Tone.PolySynth(Tone.FMSynth, {
-      harmonicity: 1,
-      modulationIndex: 3.2,
-      oscillator: { type: "sine" },
-      modulation: { type: "sine" },
-      envelope: { attack: 0.004, decay: 1.6, sustain: 0.25, release: 0.3 },
-      modulationEnvelope: { attack: 0.004, decay: 0.45, sustain: 0.12, release: 0.3 },
-      volume: -18,
-    }),
-  );
-  // Voices stay claimed until their release has fully ended (and are claimed a
-  // little before they sound), so leave plenty of room: unused voices cost nothing.
-  ep.maxPolyphony = 16;
+  const ep = add(sampler("rhodes", { release: 0.3, volume: VOLUME.keys }));
   const epLevel = add(new Tone.Gain(1));
   ep.chain(tremolo, epTone, epLevel, keysBus);
   epLevel.connect(toReverb(0.28));

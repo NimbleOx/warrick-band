@@ -5,9 +5,7 @@
 //  shaker and a bell that plays three against four keep rolling over
 //  a four-on-the-floor kick. A log drum knocks out a pitched line, and
 //  a deep bass rolls underneath, ducking out of the kick's way. The
-//  hook is a kalimba (FM synthesis: a bright metal "tine" at the start
-//  of each note that fades to a pure tone) playing a 3+3+2 figure, and
-//  a chant (sawtooth voices through vowel formant filters) answers it.
+//  hook is a kalimba playing a 3+3+2 figure, and a chant (sawtooth voices through vowel formant filters) answers it.
 //  The F sharp (the Dorian sixth, heard in the D9 chord) gives the
 //  minor key its warm, hopeful glow.
 //
@@ -29,8 +27,8 @@
 //                   until only the drums are left at dusk; a last kalimba note
 //                   and hum ring out over the final two bars as they fade
 //
-//  The congas, bongos, shaker, marimba and crash are recordings (see
-//  src/lib/samples.js); the kick, hats, bell, log drum, kalimba and
+//  The congas, bongos, shaker, agogô bell, kalimba, marimba and crash are
+//  recordings (see src/lib/samples.js); the kick, hats, log drum and
 //  chant are synthesized, as house music's often are.
 //
 //  Like Gravity Well, one conductor function runs on every 16th note
@@ -352,10 +350,10 @@ function chordRun(section, b) {
 }
 
 // The recordings the song plays; the player loads them before it starts.
-export const load = () => Promise.all(["hand-percussion", "marimba", "drums"].map(loadSamples));
+export const load = () => Promise.all(["hand-percussion", "hand-percussion-2", "kalimba", "marimba", "drums"].map(loadSamples));
 
 // Levels in dB of the recorded instruments: the first place to look when balancing.
-const VOLUME = { congas: -6.5, shaker: -22.5, marimba: -13.5, crash: -28 };
+const VOLUME = { congas: -6.5, shaker: -22.5, marimba: -13.5, crash: -28, bell: -26.5, kalimba: -8 };
 
 export function createSong() {
   const { add, dispose } = collector();
@@ -473,21 +471,13 @@ export function createSong() {
     if (v) hatSynth.triggerAttackRelease("16n", time, v * level * (0.8 + 0.2 * hash(bar, step, 2)));
   }
 
-  // ── Bell: an agogo-like FM bell, two pitches ───────────────
-  const bellSynth = add(
-    new Tone.FMSynth({
-      harmonicity: 1.5,
-      modulationIndex: 3.5,
-      oscillator: { type: "sine" },
-      modulation: { type: "sine" },
-      envelope: { attack: 0.002, decay: 0.16, sustain: 0, release: 0.05 },
-      modulationEnvelope: { attack: 0.002, decay: 0.08, sustain: 0, release: 0.05 },
-      volume: -24,
-    }),
-  );
-  const bellTone = add(new Tone.Filter({ type: "lowpass", frequency: 5000, rolloff: -12 }));
-  bellSynth.chain(add(new Tone.Filter({ type: "highpass", frequency: 400 })), bellTone, percBus);
+  // ── Bell: a recorded agogô. Its two bells ring at about C6 and F#6;
+  //    slowed a little they are A5 and E6, the key's root and fifth ──
+  const BELL = [{ hit: "agogoLow", rate: 880 / 1046.5 }, { hit: "agogoHigh", rate: 1318.5 / 1497 }];
+  const bellTone = add(new Tone.Filter({ type: "lowpass", frequency: 5000, rolloff: -12 }).connect(percBus));
   bellTone.connect(echo(0.12));
+  const bells = add(kit("hand-percussion-2", { volume: VOLUME.bell }));
+  bells.chain(add(new Tone.Filter({ type: "highpass", frequency: 400 })), bellTone);
 
   // Three against four: a strike on every third 16th, counted from the top
   // of the song, so the pattern drifts across the bar lines and comes back
@@ -498,7 +488,8 @@ export function createSong() {
     if (n % 3 !== 0) return;
     const accent = n % 12 === 0;
     const velocity = level * (accent ? 1 : 0.55) * (0.9 + 0.1 * hash(bar, step, 7));
-    bellSynth.triggerAttackRelease(accent ? "A5" : "E5", "32n", time, velocity);
+    const { hit, rate } = BELL[accent ? 1 : 0];
+    bells.play(hit, time, velocity, { rate });
   }
 
   // ── Log drum: a pitched, woody knock with a little drive ───
@@ -564,24 +555,9 @@ export function createSong() {
   const padChord = (time, run, velocity = 0.7) =>
     pad.triggerAttackRelease(run.chord.pad, steps(run.bars * 16) - 0.05, time, velocity);
 
-  // ── Kalimba: FM. A sine carrier with a modulator at an inharmonic
-  //    ratio (5.9) gives the metal "tine" sound; the modulation dies in
-  //    60 ms, leaving a pure tone that fades over a second. ───────
-  const kalimba = add(
-    new Tone.PolySynth({
-      voice: Tone.FMSynth,
-      maxPolyphony: 24, // notes ring over each other, doubled in Main
-      options: {
-        harmonicity: 5.9,
-        modulationIndex: 5, // FM depth: 5 / 5.9, a bright but brief tine
-        oscillator: { type: "sine" },
-        modulation: { type: "sine" },
-        envelope: { attack: 0.003, decay: 1.3, sustain: 0, release: 0.9 },
-        modulationEnvelope: { attack: 0.002, decay: 0.06, sustain: 0, release: 0.05 },
-      },
-      volume: -4.5,
-    }),
-  );
+  // ── Kalimba: a recorded Tanzanian mbira; its notes ring on past the
+  //    written length and fade over about a second ─────────────
+  const kalimba = add(sampler("kalimba", { release: 0.9, volume: VOLUME.kalimba }));
   const kalimbaTone = add(new Tone.Filter({ type: "lowpass", frequency: 5200, rolloff: -12 }));
   kalimba.chain(kalimbaTone, musicBus);
   kalimbaTone.connect(echo(0.22));
@@ -598,7 +574,7 @@ export function createSong() {
     const accent = step === 0 ? 0.85 : step === 3 || step === 6 ? 1 : 0.78;
     const velocity = level * accent * (0.88 + 0.12 * hash(bar, step, 9));
     pluck(n.note, time, velocity);
-    if (double) pluck(transpose(n.note, -12), time, velocity * 0.5);
+    if (double) pluck(transpose(n.note, -12), time, velocity * 0.35); // soft: the plucks stack into peaks
   }
 
   // ── Chant: sawtooth voices through three bandpass filters tuned to

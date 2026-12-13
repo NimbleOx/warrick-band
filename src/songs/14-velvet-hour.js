@@ -26,10 +26,10 @@
 //    72  Outro         the band thins out, the lead sings the hook one last time,
 //                      and the Rhodes fades out alone
 //
-//  The drums and the bass are recordings, and a recorded French horn,
-//  soft and mellow, stands in for the flugelhorn (see src/lib/samples.js).
-//  The Rhodes, the oohs and the lead are synthesized: the library has no
-//  electric piano or voices, and the lead's glides are a synth's.
+//  The drums, the bass and the Rhodes are recordings, and a recorded
+//  French horn, soft and mellow, stands in for the flugelhorn (see
+//  src/lib/samples.js). The oohs and the lead are synthesized: the
+//  library has no voices, and the lead's glides are a synth's.
 //
 //  Like Gravity Well, one conductor function (at the bottom) runs on
 //  every 16th note and works everything out from the bar and step, so
@@ -508,11 +508,11 @@ function bassLength(n) {
 }
 
 // The recordings the song plays; the player loads them before it starts.
-export const load = () => Promise.all(["drums", "horn", "bass-electric"].map(loadSamples));
+export const load = () => Promise.all(["drums", "horn", "bass-electric", "rhodes"].map(loadSamples));
 
 // Levels in dB of the recorded instruments: the first place to look when balancing.
 // ghost is set against the snare.
-const VOLUME = { kick: -2.5, snare: -10, ghost: -16, hats: -32, rim: -14.5, crash: -27, horn: -4.5, bass: -4 };
+const VOLUME = { kick: -2.5, snare: -10, ghost: -16, hats: -32, rim: -14.5, crash: -27, horn: -4.5, bass: -4, keys: -4.5 };
 
 export function createSong() {
   const { add, dispose } = collector();
@@ -602,30 +602,15 @@ export function createSong() {
     g.linearRampToValueAtTime(1, time + 0.16);
   }
 
-  // ── Rhodes: FM electric piano. The modulator fades fast, so each
-  //    note starts with a bell-like bark and settles into a warm
-  //    tone, then a stereo tremolo, like an old suitcase piano ──────
+  // ── Rhodes: a recorded one, through a stereo tremolo, like an old
+  //    suitcase piano ──────────────────────────────────────────
   const keysGain = add(new Tone.Gain(1).connect(music));
   const tremolo = add(new Tone.Tremolo({ frequency: 3.6, depth: 0.4, spread: 150 }).connect(keysGain).start());
   const keysSpace = add(new Tone.Gain(0.4).connect(reverb));
   tremolo.connect(keysSpace);
   tremolo.connect(echoSend(0.08));
   const keysTone = add(new Tone.Filter({ type: "lowpass", frequency: 2600, rolloff: -12 }).connect(tremolo));
-  const keys = add(
-    new Tone.PolySynth({
-      voice: Tone.FMSynth,
-      maxPolyphony: 24,
-      volume: -5, // FM voices come out quiet, so this sits high
-      options: {
-        harmonicity: 1,
-        modulationIndex: 3.2,
-        oscillator: { type: "sine" },
-        modulation: { type: "sine" },
-        envelope: { attack: 0.004, decay: 2.6, sustain: 0.25, release: 0.75 },
-        modulationEnvelope: { attack: 0.003, decay: 0.5, sustain: 0.15, release: 0.5 },
-      },
-    }).connect(keysTone),
-  );
+  const keys = add(sampler("rhodes", { release: 0.75, volume: VOLUME.keys }).connect(keysTone));
 
   // ── Pad "oohs": soft saws through two bandpass filters at the
   //    formants of an "oo" vowel, then a slow stereo chorus ────────
