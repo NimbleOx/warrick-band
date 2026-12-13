@@ -93,15 +93,29 @@ function instruments(add, sound) {
       });
   add(label(upper, sound.finger ? "bass guitar" : "mid bass").connect(edge));
 
-  function voice(name, db, pan, send, release) {
-    const player = add(label(sampler(name, { release, volume: db }), name));
+  // An electric guitar recorded straight from its pickups sounds like a synth
+  // pluck until it goes through an amplifier. `amp` is one: a drive that makes
+  // the notes sing and sustain, then a speaker, which passes little under
+  // 110 Hz or over `top`. The drive sets its own output level whatever goes
+  // in, so the part's level (db) comes after it and `input` only says how hard
+  // the guitar hits the drive.
+  function voice(name, db, pan, send, release, amp) {
+    const player = add(label(sampler(name, { release, volume: amp ? amp.input ?? 0 : db }), name));
     const { input, panner } = panned(pan, out);
-    player.connect(input);
+    if (amp) {
+      player.chain(
+        add(new Tone.Filter({ type: "highpass", frequency: 110, rolloff: -12 })),
+        add(new Tone.Distortion({ distortion: amp.drive ?? .4, oversample: "4x" })),
+        add(new Tone.Filter({ type: "lowpass", frequency: amp.top ?? 4000, rolloff: -24 })),
+        add(new Tone.Volume(db)),
+        input,
+      );
+    } else player.connect(input);
     panner.connect(add(new Tone.Gain(send).connect(space)));
     return { player, panner };
   }
   const keys = voice(sound.keys, sound.chordDb, -.23, .27, sound.release ?? .29);
-  const lead = voice(sound.lead, sound.leadDb, .06, .36, .19);
+  const lead = voice(sound.lead, sound.leadDb, .06, .36, .19, sound.amp);
   const reply = voice(sound.reply, sound.replyDb, .32, .32, .21);
   lead.panner.connect(delay);
   return { out, drums, hand, kick, snare, duck, sub, upper, edge, keys, lead, reply };
@@ -232,7 +246,15 @@ export function perform(info, { sound, charts, beats, lines, bass, fills }, play
       const event = melodicEvent(pick(lines[name], b), step);
       if (!event) return;
       const pitch = shift ? transpose(event.note, shift) : event.note;
-      const bend = part === "lead" && sound.scoop && event.length >= 4 ? [[0, -sound.scoop], [.065, 0]] : undefined;
+      let bend = part === "lead" && sound.scoop && event.length >= 4 ? [[0, -sound.scoop], [.065, 0]] : undefined;
+      // A guitarist's vibrato on a held note: the string pushed up `vibrato`
+      // cents and let back, about five times a second, starting once the
+      // note has settled
+      const held = event.length * .89 * unit;
+      if (part === "lead" && sound.vibrato && held > .5) {
+        bend ??= [[0, 0]];
+        for (let t = .3, up = true; t < held; t += .095, up = !up) bend.push([t, up ? sound.vibrato : 0]);
+      }
       strike(part, pitch, event.length * .89, volume * (step % 4 ? .9 : 1), delay, bend);
     }
 
