@@ -230,12 +230,15 @@ export class Sampled extends Tone.ToneAudioNode {
 }
 
 /**
- * A recorded kit: play(hit, time, velocity, { rate, reverse }) plays one hit.
- * Velocity sets how loud and picks a recording of that dynamic, taking turns
- * between recordings of the same one so a repeated hit doesn't sound like a
- * machine. `rate` retunes a hit (2 is an octave up). `reverse` (seconds) plays
- * it backwards, swelling up into its own attack that long after `time`: a
- * reversed cymbal. Options: volume, and levels ({ hit: dB }) to set the hits
+ * A recorded kit: play(hit, time, velocity, { rate, reverse, take }) plays one
+ * hit. Velocity sets how loud and picks a recording of that dynamic, taking
+ * turns between recordings of the same one so a repeated hit doesn't sound
+ * like a machine. `rate` retunes a hit (2 is an octave up). `reverse`
+ * (seconds) plays it backwards, swelling up into its own attack that long
+ * after `time`: a reversed cymbal. `take` picks one recording (0 is the
+ * first) instead of taking turns: for a hit that is tuned, when its
+ * recordings are of different instruments (the hand bells are three bells:
+ * C♯6, E7 and B6). Options: volume, and levels ({ hit: dB }) to set the hits
  * against each other.
  */
 export function kit(name, options = {}) {
@@ -263,7 +266,7 @@ export class Kit extends Tone.ToneAudioNode {
     this.playing = new Map(); // hit → [{ source, start }]
   }
 
-  play(hit, time, velocity = 1, { rate = 1, reverse = 0 } = {}) {
+  play(hit, time, velocity = 1, { rate = 1, reverse = 0, take } = {}) {
     const sound = this.hits[hit];
     if (!sound) throw new Error(`No "${hit}" in this kit: it has ${Object.keys(this.hits).join(", ")}`);
     const start = this.toSeconds(time);
@@ -271,7 +274,7 @@ export class Kit extends Tone.ToneAudioNode {
       for (const { source, start: began } of this.playing.get(choked) ?? []) if (began <= start) stopBy(source, start);
     }
     const takes = sound.layers[layerFor(velocity, sound.layers.length)];
-    const buffer = takes[sound.turn++ % takes.length];
+    const buffer = takes[(take ?? sound.turn++) % takes.length];
     const length = buffer.duration / rate;
     const source = new Tone.ToneBufferSource({
       context: this.context, url: reverse > 0 ? reversed(buffer, this.context) : buffer, playbackRate: rate,
