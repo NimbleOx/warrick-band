@@ -1,7 +1,7 @@
 import { perform, preload } from "../lib/backline.js";
 
 export const info = {
-  title: "Spring Loaded",
+  title: "Counterweight",
   style: "Rolling drum & bass",
   description: "A clipped string riff snaps back against a sliding F-minor reese. Muted brass takes the long way round it, then the drums turn half-time.",
   bpm: 174, swing: 0, length: 160,
