@@ -198,9 +198,12 @@ export function playBass(voices, event, time, stepSeconds, { velocity = 1, gap =
     let from = event.midi;
     for (const slide of event.slides) {
       const start = time + slide.at * stepSeconds;
-      // Hold the pitch until the slide starts, then glide (exponentially, so it sounds even)
+      // Hold the pitch until the slide starts, then glide (exponentially, so it
+      // sounds even). A glide ends by the time its note does: a ramp still
+      // running when the next note starts would bend that note instead.
+      const end = Math.max(start + 0.005, Math.min(start + glide, time + length));
       synth.frequency.setValueAtTime(at(from), start);
-      synth.frequency.exponentialRampToValueAtTime(at(slide.midi), start + glide);
+      synth.frequency.exponentialRampToValueAtTime(at(slide.midi), end);
       from = slide.midi;
     }
   }
