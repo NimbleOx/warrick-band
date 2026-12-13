@@ -39,7 +39,7 @@ Drag a song by its grip to reorder the playlist, or focus the grip and press `�
 
 ## Writing a song
 
-Add a `.js` file to [src/songs](src/songs/). The player reads the files in name order. Give yours a number and a distinct name, such as `84-missing-beat.js`. Each file exports `info` for the player and `createSong()` for the music.
+Add a `.js` file to [src/songs](src/songs/). The player reads the files in name order. Give yours a number and a distinct name, such as `101-missing-beat.js`. Each file exports `info` for the player and `createSong()` for the music.
 
 This bass line plays on beats one, two and four. Copy it into a song file and it will appear in the library.
 
@@ -82,6 +82,8 @@ For a song with an ending, set `info.length` in bars. Without it, the player kee
 
 [Counterweight](src/songs/74-counterweight.js) and the other songs from 74 to 83 are short score files played by the [rhythm-section engine](src/lib/backline.js). Each `charts` row is a bass root and a voicing, and the bass cells pick notes from it: `r` root, `o` octave, `t`, `f` and `s` the chord's own third, fifth and seventh, `n` the next root and `c` a half step under it. The sub folds into one octave under a filtered mid bass, the kick ducks them both, and panned parts keep everything under 220 Hz in the middle. Cue **Slip** and change a row of `bass.push`. An electric guitar recorded straight from its pickups sounds like a synth until it goes through an amplifier: [Fault Block](src/songs/83-fault-block.js) gives its lead one with `amp` (a drive, then a speaker's lowpass) and `vibrato` on held notes.
 
+[Flywheel](src/songs/84-flywheel.js) is the first of seventeen songs, 84 to 100, that use nothing but drums and basses (the `rhythm-section` tag finds them). With no chords or lead, the bass line is the tune and the kit is the orchestra: its toms are retuned (`rate` in `TOM_HITS`) so the fills climb and fall, and a second bass answers the first an octave up through an echo. The builds are made from the same parts: claps and toms rolling, and one long bass note sliding up an octave. Cue **Idle** to hear the percussion talk with the kick gone, then the bass alone.
+
 ### Recorded instruments
 
 Synths are good at synth sounds, but a piano or a string section built from
@@ -115,6 +117,7 @@ export function createSong() {
   // drums.play("snare", time, 0.7);
   // drums.play("tom", time, 0.8, { rate: 0.8 }); // rate retunes a hit
   // drums.play("crash", time, 0.6, { reverse: 2 }); // backwards, ending on its attack 2 s on
+  // drums.play("tom", time, 0.8, { take: 0 }); // always its first recording, not each in turn (for a hit you tune)
 }
 ```
 
@@ -362,7 +365,7 @@ Things to know about Magenta:
 
 ## Track list
 
-Each title opens its score. Times are for the song’s original tempo. In the player, the **made by** filter groups tracks by author. Tracks 01–32 are by Claude Opus 5.5 at extra effort (`opus-5-5-extra`). Tracks 33–47 carry the `astra-6-2-high` tag, 48–52 the `qwen-4-35b` tag and 53 the `opus-5-5` tag. Tracks 54–63 are by Claude Fable 5.2 at extra effort (`fable-5-2-extra`). Tracks 64–73 are by Claude Opus 5.5 (`opus-5-5`). Tracks 74–83 carry the `astra-6-3-high` tag.
+Each title opens its score. Times are for the song’s original tempo. In the player, the **made by** filter groups tracks by author. Tracks 01–32 are by Claude Opus 5.5 at extra effort (`opus-5-5-extra`). Tracks 33–47 carry the `astra-6-2-high` tag, 48–52 the `qwen-4-35b` tag and 53 the `opus-5-5` tag. Tracks 54–63 are by Claude Fable 5.2 at extra effort (`fable-5-2-extra`). Tracks 64–73 are by Claude Opus 5.5 (`opus-5-5`). Tracks 74–83 carry the `astra-6-3-high` tag. Tracks 84–100 are by Claude Fable 5.2 (`fable-5-2`) and are for drums and basses alone (`rhythm-section`).
 
 | No. | Song | Style and key | BPM | Time | Tags |
 | --- | --- | --- | ---: | ---: | --- |
@@ -449,3 +452,20 @@ Each title opens its score. Times are for the song’s original tempo. In the pl
 | 81 | [Canary Express](src/songs/81-canary-express.js) | Samba jungle, G major | 168 | 3:48 | uplifting, global, bass-heavy, dance |
 | 82 | [Skip Trace](src/songs/82-skip-trace.js) | Footwork, C♯ minor | 160 | 3:24 | playful, bass-heavy, dance, half-time |
 | 83 | [Fault Block](src/songs/83-fault-block.js) | Cinematic bass rock, D minor | 92 | 4:20 | epic, cinematic, bass-heavy, half-time |
+| 84 | [Flywheel](src/songs/84-flywheel.js) | Hardgroove techno, G minor | 134 | 4:03 | dark, bass-heavy, rhythm-section, dance, hypnotic |
+| 85 | [Silver Box](src/songs/85-silver-box.js) | Acid house, C minor | 124 | 4:00 | night, retro, rhythm-section, dance, hypnotic |
+| 86 | [Taxi Rank](src/songs/86-taxi-rank.js) | Gqom, F minor | 127 | 3:46 | dark, night, bass-heavy, rhythm-section, hypnotic |
+| 87 | [Skip Rope](src/songs/87-skip-rope.js) | UK funky, D minor | 130 | 3:41 | playful, global, rhythm-section, dance, groovy |
+| 88 | [Five to the Bar](src/songs/88-five-to-the-bar.js) | Jersey club, F♯ minor | 140 | 3:25 | playful, bass-heavy, rhythm-section, dance, groovy |
+| 89 | [Ladeira](src/songs/89-ladeira.js) | Baile funk, A minor | 130 | 3:48 | playful, bass-heavy, global, rhythm-section, dance |
+| 90 | [Eight Bar Switch](src/songs/90-eight-bar-switch.js) | Grime, B minor | 140 | 3:56 | dark, bass-heavy, rhythm-section, dance, half-time |
+| 91 | [Slide Rule](src/songs/91-slide-rule.js) | UK drill, C♯ minor | 142 | 3:53 | dark, night, bass-heavy, rhythm-section, half-time |
+| 92 | [Negative Space](src/songs/92-negative-space.js) | Minimal drum & bass, B♭ minor | 170 | 3:45 | chill, night, acoustic, rhythm-section, hypnotic |
+| 93 | [Crowbar](src/songs/93-crowbar.js) | Dance-punk, G minor | 122 | 3:56 | playful, bass-heavy, rhythm-section, dance, groovy |
+| 94 | [Trunk Rattle](src/songs/94-trunk-rattle.js) | Miami bass, E♭ minor | 128 | 3:45 | playful, bass-heavy, retro, rhythm-section, dance |
+| 95 | [Candongueiro](src/songs/95-candongueiro.js) | Kuduro, G♯ minor | 138 | 3:42 | playful, bass-heavy, global, rhythm-section, dance |
+| 96 | [Yard Tape](src/songs/96-yard-tape.js) | Digital dancehall, A major | 98 | 3:35 | uplifting, playful, retro, rhythm-section, groovy |
+| 97 | [Step Forward](src/songs/97-step-forward.js) | Motorik, D Mixolydian | 140 | 3:46 | uplifting, retro, rhythm-section, hypnotic |
+| 98 | [Mano a Mano](src/songs/98-mano-a-mano.js) | Afro-Cuban descarga, G Mixolydian | 100 | 4:09 | playful, acoustic, global, rhythm-section, groovy |
+| 99 | [Two-Man Job](src/songs/99-two-man-job.js) | Funk, E Dorian | 102 | 3:45 | playful, retro, rhythm-section, groovy |
+| 100 | [Hundredweight](src/songs/100-hundredweight.js) | Cinematic percussion, D minor | 100 | 3:50 | epic, bass-heavy, cinematic, rhythm-section, half-time |

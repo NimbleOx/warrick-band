@@ -1,5 +1,6 @@
 // Every file in src/songs/ is a song. Add one and it shows up in the player.
-// Files are listed in name order, so a number prefix (03-...) sets the order.
+// Files are listed in name order, numbers counted as numbers, so a number
+// prefix (03-...) sets the order and 100 comes after 99.
 //
 // A song file exports:
 //   info        { title, description, bpm, swing?, length?, sections?, tags? }
@@ -30,7 +31,7 @@ export const sourceOf = (song) => read(sources, song.path);
 export const libSource = (name) => read(libSources, `./lib/${name}`);
 
 export const songs = Object.keys(modules)
-  .sort()
+  .sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
   .flatMap((path) => {
     const module = modules[path];
     if (!module.info || typeof module.createSong !== "function") {

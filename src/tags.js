@@ -9,7 +9,7 @@ export const TAG_GROUPS = [
   },
   {
     name: "sound",
-    tags: ["acoustic", "bass-heavy", "cinematic", "global", "jazzy", "lo-fi", "retro"],
+    tags: ["acoustic", "bass-heavy", "cinematic", "global", "jazzy", "lo-fi", "retro", "rhythm-section"],
   },
   {
     name: "rhythm",
@@ -17,7 +17,7 @@ export const TAG_GROUPS = [
   },
   {
     name: "made by",
-    tags: ["opus-5-5-extra", "astra-6-2-high", "qwen-4-35b", "opus-5-5", "fable-5-2-extra", "astra-6-3-high"],
+    tags: ["opus-5-5-extra", "astra-6-2-high", "qwen-4-35b", "opus-5-5", "fable-5-2-extra", "astra-6-3-high", "fable-5-2"],
   },
 ];
 
