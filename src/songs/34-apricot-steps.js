@@ -19,7 +19,7 @@ export const info = {
   ],
 };
 export const score = {
-  sound: { chords: "electric", lead: "clarinet", accent: "trumpet", kit: true, kickVolume: -8.5, room: .45, echo: .08 },
+  sound: { chords: "electric", lead: "clarinet", accent: "trumpet", bass: "bassGuitar", kit: true, kickVolume: -8.5, room: .45, echo: .08 },
   harmony: {
     A: ["Eb2 G3 Bb3 D4 F4", "Ab1 G3 Bb3 C4 Eb4", "G2 F3 Bb3 D4 F4", "C2 E3 Bb3 D4 A4", "F2 Ab3 C4 Eb4 G4", "Bb1 Ab3 C4 D4 G4", "Eb2 G3 Bb3 D4 F4", "Bb1 Ab3 B3 D4 G4"],
     B: ["Ab1 Gb3 B3 Eb4 Ab4", "Db2 F3 B3 Eb4 Ab4", "Gb2 F3 Ab3 Bb3 Db4", "Gb2 F3 Ab3 Bb3 Db4", "F2 Eb3 Ab3 C4 Eb4", "Bb1 Ab3 C4 D4 G4", "G2 F3 Bb3 D4 F4", "C2 E3 Bb3 Db4 G4"],

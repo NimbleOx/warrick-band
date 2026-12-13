@@ -21,7 +21,8 @@
 //
 // `release` (seconds) is how long a note takes to fade once let go; plucked and
 // struck instruments get a long one so they ring on as they would. `origin` says
-// who made a recording when the source collected it from someone else.
+// who made a recording when the source collected it from someone else. `filter`
+// is an ffmpeg audio filter the recordings go through before anything else.
 
 const CC0 = { license: "CC0 1.0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", credit: false };
 const CC_BY = { license: "CC BY 3.0", licenseUrl: "https://creativecommons.org/licenses/by/3.0/", credit: true };
@@ -133,6 +134,19 @@ export const INSTRUMENTS = {
     title: "Steel-string acoustic guitar", source: "tonejsInstruments", seconds: 4, release: 1,
     origin: "Recorded by the University of Iowa Electronic Music Studios: https://theremin.music.uiowa.edu/ (free to use)",
     layers: [{ groups: [{ dir: "samples/guitar-acoustic", match: /\.wav$/, note: PLAIN_NOTE }] }],
+  },
+  "guitar-electric": {
+    title: "Electric guitar", source: "tonejsInstruments", seconds: 4, release: 0.2,
+    origin: "Recorded by Karoryfer Samples: https://www.karoryfer.com/karoryfer-samples",
+    layers: [{ groups: [{ dir: "samples/guitar-electric", match: /\.wav$/, note: PLAIN_NOTE }] }],
+  },
+  "bass-electric": {
+    title: "Electric bass", source: "tonejsInstruments", seconds: 4, release: 0.12,
+    origin: "Recorded by Karoryfer Samples: https://www.karoryfer.com/karoryfer-samples",
+    // Recorded thin: the fundamentals sit about 10 dB under the harmonics
+    // above them. This gives back the weight a bass line stands on.
+    filter: "lowshelf=f=150:g=12",
+    layers: [{ groups: [{ dir: "samples/bass-electric", match: /\.wav$/, note: PLAIN_NOTE }] }],
   },
 
   // ── Brass and woodwinds ──

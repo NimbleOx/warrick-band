@@ -29,7 +29,7 @@
 //                   until only the drums are left at dusk; a last kalimba note
 //                   and hum ring out over the final two bars as they fade
 //
-//  The congas, bongos, shaker and marimba are recordings (see
+//  The congas, bongos, shaker, marimba and crash are recordings (see
 //  src/lib/samples.js); the kick, hats, bell, log drum, kalimba and
 //  chant are synthesized, as house music's often are.
 //
@@ -352,10 +352,10 @@ function chordRun(section, b) {
 }
 
 // The recordings the song plays; the player loads them before it starts.
-export const load = () => Promise.all(["hand-percussion", "marimba"].map(loadSamples));
+export const load = () => Promise.all(["hand-percussion", "marimba", "drums"].map(loadSamples));
 
 // Levels in dB of the recorded instruments: the first place to look when balancing.
-const VOLUME = { congas: -6.5, shaker: -22.5, marimba: -13.5 };
+const VOLUME = { congas: -6.5, shaker: -22.5, marimba: -13.5, crash: -28 };
 
 export function createSong() {
   const { add, dispose } = collector();
@@ -714,17 +714,11 @@ export function createSong() {
     sweepNoise.triggerAttackRelease(length, time, velocity);
   }
 
-  const crashSynth = add(
-    new Tone.NoiseSynth({
-      noise: { type: "white" },
-      envelope: { attack: 0.002, decay: 1.7, sustain: 0, release: 0.3 },
-      volume: -28,
-    }),
-  );
+  const crashes = add(kit("drums", { volume: VOLUME.crash }));
   const crashTone = add(new Tone.Filter({ type: "lowpass", frequency: 7000, rolloff: -12 }));
-  crashSynth.chain(add(new Tone.Filter({ type: "highpass", frequency: 3000 })), crashTone, out);
+  crashes.chain(add(new Tone.Filter({ type: "highpass", frequency: 400 })), crashTone, out);
   crashTone.connect(send(0.45));
-  const crash = (time, velocity = 1) => crashSynth.triggerAttackRelease("1m", time, velocity);
+  const crash = (time, velocity = 1) => crashes.play("crash", time, velocity);
 
   // ── Sections ────────────────────────────────────────────────
   // Each gets { time, bar, step, b, chord, run, last, progress }:

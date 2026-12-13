@@ -18,7 +18,7 @@ export const info = {
   ],
 };
 export const score = {
-  sound: { chords: "guitar", lead: "guitar", accent: "pluck", chordsVolume: 1, leadVolume: .5, room: .4, echo: .2, delay: "8n",
+  sound: { chords: "guitar", lead: "guitar", accent: "guitar", bass: "bassGuitar", accentVolume: -5.5, chordsVolume: 1, leadVolume: .5, room: .4, echo: .2, delay: "8n",
     kit: { rim: "hand-percussion/congaHigh", tom: "hand-percussion/congaLow", hat: "hand-percussion/shaker" },
     kickVolume: -9.5, rimVolume: -17, hatVolume: -22 }, strum: .015,
   harmony: {

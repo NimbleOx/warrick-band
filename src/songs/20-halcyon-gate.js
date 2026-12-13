@@ -25,9 +25,9 @@
 //   144  Groove 2   back to the groove; the pluck, then the piano, echo the theme
 //   176  Outro      DJ-friendly again: layers peel away, a D flat major sunrise, one last kick
 //
-//  The breakdown's piano and strings are recordings (see
-//  src/lib/samples.js); everything else is the synthesizers trance is
-//  made of.
+//  The breakdown's piano and strings, and the crash cymbal, are
+//  recordings (see src/lib/samples.js); everything else is the
+//  synthesizers trance is made of.
 //
 //  Like Gravity Well, one function (the conductor, at the bottom) runs
 //  on every 16th note and works everything out from (bar, step,
@@ -36,7 +36,7 @@
 // ─────────────────────────────────────────────────────────────
 import * as Tone from "tone";
 import { automation, collector, everyStep, hit, lineAt, noteAt, sectionAt, steps } from "../lib/music.js";
-import { loadSamples, sampler } from "../lib/samples.js";
+import { kit, loadSamples, sampler } from "../lib/samples.js";
 
 export const info = {
   title: "Halcyon Gate",
@@ -296,10 +296,10 @@ function chordLength(bar, max) {
 }
 
 // The recordings the song plays; the player loads them before it starts.
-export const load = () => Promise.all(["piano", "strings"].map(loadSamples));
+export const load = () => Promise.all(["piano", "strings", "drums"].map(loadSamples));
 
 // Levels in dB of the recorded instruments: the first place to look when balancing.
-const VOLUME = { piano: -6, strings: -1 };
+const VOLUME = { piano: -6, strings: -1, crash: -35 };
 
 export function createSong() {
   const { add, dispose } = collector();
@@ -429,17 +429,12 @@ export function createSong() {
   const openHat = (time, v) => once("open", time) && openSynth.triggerAttackRelease(0.25, time, v);
   const ride = (time, v) => once("ride", time) && rideSynth.triggerAttackRelease(0.6, time, v);
 
-  // Crash: a long burst of noise, kept soft and dark (it rings a long time)
+  // Crash: a recorded cymbal, kept soft and dark (it rings a long time)
   const crashTone = add(new Tone.Filter({ type: "lowpass", frequency: 6000, rolloff: -24 }).connect(out));
   send(crashTone, reverbIn, 0.3);
-  const crashSynth = add(
-    new Tone.NoiseSynth({
-      noise: { type: "white" }, volume: -34,
-      envelope: { attack: 0.002, decay: 1.8, sustain: 0, release: 0.1 },
-    }),
-  );
-  crashSynth.chain(add(new Tone.Filter({ type: "highpass", frequency: 3200 })), crashTone);
-  const crash = (time, v = 1) => once("crash", time) && crashSynth.triggerAttackRelease(1.5, time, v);
+  const crashes = add(kit("drums", { volume: VOLUME.crash }));
+  crashes.chain(add(new Tone.Filter({ type: "highpass", frequency: 400 })), crashTone);
+  const crash = (time, v = 1) => once("crash", time) && crashes.play("crash", time, v);
 
   // The four-to-the-floor beat. fill: "small" (snare on the last beat) or
   // "big" (snare 16ths through the second half of the bar, no kick on beat 4).

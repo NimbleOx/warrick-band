@@ -21,10 +21,9 @@
 //    bar 128  Dawn           one last hit, the collapse, the arpeggio alone,
 //                            and a final chord
 //
-//  The clean guitar, glockenspiel, strings and drums are recordings
-//  (see src/lib/samples.js). The tremolo guitars, the bass guitar, the
-//  brushes and the swells are synthesized: the library has no electric
-//  guitars or brushes.
+//  The guitars, bass, glockenspiel, strings and drums are recordings
+//  (see src/lib/samples.js), and the swells are the crash played
+//  backwards. Only the brushes are synthesized: the library has none.
 //
 //  Two melodies tell the story: THEME (the light, D major), first on the
 //  glockenspiel and finally on the guitars, and STORM_THEME (B minor).
@@ -328,13 +327,13 @@ function thirdBelow(note) {
 }
 
 // The recordings the song plays; the player loads them before it starts.
-export const load = () => Promise.all(["guitar-acoustic", "glockenspiel", "strings", "drums"].map(loadSamples));
+export const load = () => Promise.all(["guitar-acoustic", "guitar-electric", "bass-electric", "glockenspiel", "strings", "drums"].map(loadSamples));
 
 // Levels in dB of the recorded instruments: the first place to look when balancing.
 // rim, toms, bell and crash are set against the rest of their kit.
 const VOLUME = {
-  guitar: -2, glock: -18, strings: -12,
-  kick: -1, shells: -6, rim: 0, toms: 0.5, cymbals: -14.5, bell: 0, crash: 0,
+  guitar: -2, glock: -18, strings: -12, bass: -0.5, leads: -13,
+  kick: -1, shells: -6, rim: 0, toms: 0.5, cymbals: -14.5, bell: 0, crash: 0, swell: -34,
 };
 
 export function createSong() {
@@ -427,20 +426,12 @@ export function createSong() {
     strings.triggerAttackRelease(notes, steps(16 * chordBars(bar)) + 0.3, time, velocity);
   }
 
-  // ── Bass guitar: a rounded saw through a lowpass ────────────
+  // ── Bass guitar, warmed by a lowpass ─────────────────────────
   // bassBus dips on every kick (sidechain) so the two don't pile up.
   const bassLevel = add(new Tone.Gain(0.55).connect(out));
   const bassBus = add(new Tone.Gain(1).connect(bassLevel));
-  const bass = add(
-    new Tone.MonoSynth({
-      oscillator: { type: "sawtooth" },
-      filter: { type: "lowpass", rolloff: -24, Q: 1 },
-      filterEnvelope: { attack: 0.005, decay: 0.3, sustain: 0.35, release: 0.2, baseFrequency: 160, octaves: 2.3 },
-      envelope: { attack: 0.006, decay: 0.25, sustain: 0.8, release: 0.12 },
-      volume: -12,
-    }),
-  );
-  bass.chain(add(new Tone.Filter({ type: "lowpass", frequency: 1100, rolloff: -12 })), bassBus);
+  const bass = add(sampler("bass-electric", { volume: VOLUME.bass }));
+  bass.chain(add(new Tone.Filter({ type: "lowpass", frequency: 1600, rolloff: -12 })), bassBus);
 
   function duck(time, depth) {
     const g = bassBus.gain;
@@ -462,10 +453,10 @@ export function createSong() {
     bassNote(note, time + late(5, bar, step, 33), steps(b.length) * 0.92, velocity * (0.92 + 0.08 * hash(bar, step, 2)));
   }
 
-  // ── Tremolo guitars: overdriven saws picked as fast as they go ─
-  // Each melody note is re-picked every 32nd (or 16th): the envelope
-  // restarts on every pick, which is the tremolo. Drive is oversampled
-  // and the lowpass after it takes off the fizz.
+  // ── Tremolo guitars: overdriven, picked as fast as they go ────
+  // Each melody note is re-picked every 32nd (or 16th), each pick a
+  // fresh recording of the note: that is the tremolo. Drive is
+  // oversampled and the lowpass after it takes off the fizz.
   const leadBus = add(new Tone.Gain(0).connect(out));
   leadBus.connect(toEcho(0.15));
   leadBus.connect(toReverb(0.35));
@@ -473,18 +464,12 @@ export function createSong() {
   leadTone.chain(add(new Tone.Filter(140, "highpass")), leadBus);
 
   function tremoloGuitar(pan, volume) {
-    const synth = add(
-      new Tone.Synth({
-        oscillator: { type: "fatsawtooth", count: 3, spread: 16 },
-        envelope: { attack: 0.004, decay: 0.07, sustain: 0.6, release: 0.03 },
-        volume,
-      }),
-    );
-    synth.chain(add(new Tone.Distortion({ distortion: 0.3, oversample: "4x" })), add(new Tone.Panner(pan)), leadTone);
-    return synth;
+    const guitar = add(sampler("guitar-electric", { volume, release: 0.03 }));
+    guitar.chain(add(new Tone.Distortion({ distortion: 0.3, oversample: "4x" })), add(new Tone.Panner(pan)), leadTone);
+    return guitar;
   }
-  const leadA = tremoloGuitar(0.18, -16); // the melody
-  const leadB = tremoloGuitar(-0.22, -19); // its double (octave or harmony), other side
+  const leadA = tremoloGuitar(0.18, VOLUME.leads); // the melody
+  const leadB = tremoloGuitar(-0.22, VOLUME.leads - 3); // its double (octave or harmony), other side
 
   // rate: picks per 16th note (2 = 32nds, 1 = 16ths, 0.5 = 8ths)
   function tremolo(synth, note, time, bar, step, rate, level, salt) {
@@ -536,17 +521,11 @@ export function createSong() {
   snareNoise.chain(add(new Tone.Filter(250, "highpass")), snareTone, drumBus);
   snareTone.connect(toReverb(0.2));
 
-  // Swell: a reversed-cymbal whoosh that rises into the next section
-  const swellBand = add(new Tone.Filter({ type: "bandpass", frequency: 600, Q: 1 }));
-  const swellSynth = add(
-    new Tone.NoiseSynth({
-      noise: { type: "pink" },
-      envelope: { attack: 2, attackCurve: "exponential", decay: 0.05, sustain: 1, release: 0.05 },
-      volume: -27,
-    }),
-  );
-  swellSynth.chain(swellBand, add(new Tone.Filter({ type: "lowpass", frequency: 6500, rolloff: -24 })), out);
-  swellBand.connect(toReverb(0.4));
+  // Swell: a reversed cymbal that rises into the next section
+  const swells = add(recordedKit("drums", { volume: VOLUME.swell }));
+  const swellTone = add(new Tone.Filter({ type: "lowpass", frequency: 6500, rolloff: -24 }));
+  swells.chain(add(new Tone.Filter(300, "highpass")), swellTone, out);
+  swellTone.connect(toReverb(0.4));
 
   const kick = (time, velocity = 1) => {
     if (!ok(kick1, time)) return;
@@ -568,15 +547,8 @@ export function createSong() {
   const ride = (time, velocity) => cymbals.play("ride", time, velocity);
   const rideBell = (time, velocity) => cymbals.play("bell", time, velocity);
   const crash = (time, velocity = 1) => cymbals.play("crash", time, velocity);
-  // The filter only ever ramps, never jumps, so there are no clicks
-  function swell(time, length, velocity) {
-    if (!ok(swellSynth, time)) return;
-    swellSynth.envelope.attack = length;
-    swellBand.frequency.cancelAndHoldAtTime(time);
-    swellBand.frequency.exponentialRampToValueAtTime(600, time + 0.02);
-    swellBand.frequency.exponentialRampToValueAtTime(5000, time + length);
-    swellSynth.triggerAttackRelease(length, time, velocity);
-  }
+  // The cymbal's attack, now its end, lands on the next section's first beat
+  const swell = (time, length, velocity) => swells.play("crash", time, velocity, { reverse: length });
   // The first beat of a big section: kick, crash and floor tom together
   // (the tom softer, so the three don't stack into a peak)
   function impact(time, level = 1) {

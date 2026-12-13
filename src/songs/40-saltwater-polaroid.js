@@ -18,7 +18,7 @@ export const info = {
   ],
 };
 export const score = {
-  sound: { chords: "nylon", lead: "marimba", accent: "nylon", room: .65, echo: .3, bassVolume: -18,
+  sound: { chords: "nylon", lead: "marimba", accent: "nylon", room: .65, echo: .3, bass: "bassGuitar", bassVolume: -3,
     kit: { rim: "hand-percussion/conga" }, kickVolume: -7, rimVolume: -17.5 }, strum: .014,
   harmony: {
     A: ["D2 F#3 A3 C#4 E4", "A1 E3 A3 B3 C#4", "B1 F#3 A3 D4 E4", "G1 F#3 A3 B3 D4", "D2 F#3 A3 C#4 E4", "E2 G3 B3 D4 F#4", "G1 F#3 A3 B3 D4", "A1 G3 B3 C#4 E4"],

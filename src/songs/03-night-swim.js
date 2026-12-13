@@ -20,7 +20,7 @@
 //  moves to Dbmaj9 → Eb9 → Cm11 → Fm9). The stabs play rootless
 //  voicings and leave the roots to the bass.
 //
-//  The shaker, congas and rim clicks are recordings (see
+//  The shaker, congas, rim clicks and crash cymbal are recordings (see
 //  src/lib/samples.js); the kick, hats and claps are drum-machine
 //  sounds, as in the style.
 //
@@ -251,7 +251,7 @@ export const load = () => Promise.all(["drums", "hand-percussion"].map(loadSampl
 
 // Levels in dB of the recorded instruments: the first place to look when balancing.
 // rim and toms are set against the congas.
-const VOLUME = { shaker: -27, congas: -9, rim: 0, toms: 0 };
+const VOLUME = { shaker: -27, congas: -9, rim: 0, toms: 0, crash: -26 };
 
 export function createSong() {
   const { add, dispose } = collector();
@@ -614,17 +614,11 @@ export function createSong() {
   }
 
   // Crash: a soft cymbal wash at the start of sections
-  const crashSynth = add(
-    new Tone.NoiseSynth({
-      noise: { type: "white" },
-      envelope: { attack: 0.002, decay: 1.8, sustain: 0, release: 0.3 },
-      volume: -27,
-    }),
-  );
+  const crashes = add(kit("drums", { volume: VOLUME.crash }));
   const crashTone = add(new Tone.Filter(9000, "lowpass"));
-  crashSynth.chain(add(new Tone.Filter(3500, "highpass")), crashTone, out);
+  crashes.chain(add(new Tone.Filter(400, "highpass")), crashTone, out);
   crashTone.connect(verbSend(0.5));
-  const crash = (time, velocity = 1) => crashSynth.triggerAttack(time, velocity);
+  const crash = (time, velocity = 1) => crashes.play("crash", time, velocity);
 
   // ── Sections ────────────────────────────────────────────────
   // Each gets { time, bar, step, section, progress }: section.bar counts
