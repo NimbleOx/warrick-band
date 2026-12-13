@@ -106,8 +106,10 @@ function run(command, args, input) {
   });
 }
 
-async function decode(file) {
-  const bytes = await run("ffmpeg", ["-v", "error", "-i", file, "-f", "f32le", "-ac", "1", "-ar", String(SR), "-"]);
+/** The recording as mono samples; `filter` is an ffmpeg audio filter to run it through first (an EQ, say). */
+async function decode(file, filter) {
+  const eq = filter ? ["-af", filter] : [];
+  const bytes = await run("ffmpeg", ["-v", "error", "-i", file, ...eq, "-f", "f32le", "-ac", "1", "-ar", String(SR), "-"]);
   return new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 }
 
@@ -254,7 +256,7 @@ async function buildPitched(name, spec, source, folder, report) {
   const layers = [];
   for (const layer of await choosePitched(spec, source)) {
     const processed = await pool(layer.takes, 6, async (take) => {
-      const x = trim(await decode(await download(source, take.file)), spec.seconds ?? 5);
+      const x = trim(await decode(await download(source, take.file), spec.filter), spec.seconds ?? 5);
       const hz = heardPitch(x);
       const heard = hz ? 69 + 12 * Math.log2(hz / 440) : null;
       const { midi } = take;

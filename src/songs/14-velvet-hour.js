@@ -26,10 +26,10 @@
 //    72  Outro         the band thins out, the lead sings the hook one last time,
 //                      and the Rhodes fades out alone
 //
-//  The drums are a recorded kit, and a recorded French horn, soft and
-//  mellow, stands in for the flugelhorn (see src/lib/samples.js). The
-//  Rhodes, the bass, the oohs and the lead are synthesized: the library
-//  has no electric piano or voices, and the lead's glides are a synth's.
+//  The drums and the bass are recordings, and a recorded French horn,
+//  soft and mellow, stands in for the flugelhorn (see src/lib/samples.js).
+//  The Rhodes, the oohs and the lead are synthesized: the library has no
+//  electric piano or voices, and the lead's glides are a synth's.
 //
 //  Like Gravity Well, one conductor function (at the bottom) runs on
 //  every 16th note and works everything out from the bar and step, so
@@ -508,11 +508,11 @@ function bassLength(n) {
 }
 
 // The recordings the song plays; the player loads them before it starts.
-export const load = () => Promise.all(["drums", "horn"].map(loadSamples));
+export const load = () => Promise.all(["drums", "horn", "bass-electric"].map(loadSamples));
 
 // Levels in dB of the recorded instruments: the first place to look when balancing.
 // ghost is set against the snare.
-const VOLUME = { kick: -2.5, snare: -10, ghost: -16, hats: -32, rim: -14.5, crash: -27, horn: -4.5 };
+const VOLUME = { kick: -2.5, snare: -10, ghost: -16, hats: -32, rim: -14.5, crash: -27, horn: -4.5, bass: -4 };
 
 export function createSong() {
   const { add, dispose } = collector();
@@ -588,19 +588,11 @@ export function createSong() {
     }).connect(swellFilter),
   );
 
-  // ── Bass: a rounded saw (only the first few harmonics) through a
-  //    low filter that blooms a little at the start of each note ──
+  // ── Bass: a recorded electric bass, warm under a lowpass ─────
   const bassLevel = add(new Tone.Gain(0.9).connect(music));
   const bassBus = add(new Tone.Gain(1).connect(bassLevel));
-  const bass = add(
-    new Tone.MonoSynth({
-      oscillator: { type: "custom", partials: [1, 0.42, 0.2, 0.1, 0.05, 0.025] },
-      filter: { type: "lowpass", rolloff: -24, Q: 0.9 },
-      filterEnvelope: { attack: 0.01, decay: 0.4, sustain: 0.4, release: 0.3, baseFrequency: 150, octaves: 2.3 },
-      envelope: { attack: 0.008, decay: 0.35, sustain: 0.8, release: 0.12 },
-      volume: -17,
-    }).connect(bassBus),
-  );
+  const bass = add(sampler("bass-electric", { volume: VOLUME.bass }));
+  bass.chain(add(new Tone.Filter({ type: "lowpass", frequency: 1100, rolloff: -24, Q: 0.7 })), bassBus);
 
   // A gentle dip under each kick, so the low end stays clean
   function duck(time, amount = 1) {
@@ -753,17 +745,12 @@ export function createSong() {
 
   // The bass. Slides: capitals start a whole step low and slide up in
   // 70 ms; a held note slides to the new root when the chord changes.
+  // Both are bends of the note, worked out when it starts.
   let first = true; // the first 16th since playback started (wherever that is)
   function bassStep(n, time, level = 1) {
     const sym = symbolAt(BASS, "bass", n);
     const chord = chordAt(n);
-    if (sym === ".") return;
-    if (sym === "-") {
-      if (!chordStartsAt(n) || first) return;
-      bass.portamento = 0.16;
-      bass.setNote(transpose(chord.root, 0), time);
-      return;
-    }
+    if (sym === "." || sym === "-") return;
     const q = QUALITY[chord.q];
     const nextRoot = chordAt(nextChange(n)).root;
     const interval = { r: 0, o: 12, f: q.fifth, s: q.seventh }[sym.toLowerCase()];
@@ -774,9 +761,16 @@ export function createSong() {
     const slide = sym !== sym.toLowerCase();
     const accent = { r: 0.9, f: 0.78, o: 0.72, s: 0.75, a: 0.7, n: 0.85 }[sym.toLowerCase()];
     const velocity = level * accent * (0.9 + 0.1 * hash(n, 31));
-    bass.portamento = 0;
-    bass.triggerAttackRelease(slide ? frequency * 2 ** (-2 / 12) : frequency, steps(bassLength(n)), time, velocity);
-    if (slide) bass.frequency.exponentialRampToValueAtTime(frequency, time + 0.07);
+    const length = bassLength(n);
+    // [seconds, cents] from the note's start: the scoop, then a 160 ms
+    // slide to each new root that arrives while the note is held
+    const bend = slide ? [[0, -200], [0.07, 0]] : [[0, 0]];
+    for (let m = n + 1; m < n + length; m++) {
+      if (!chordStartsAt(m)) continue;
+      const at = steps(m - n);
+      bend.push([at, bend.at(-1)[1]], [at + 0.16, 1200 * Math.log2(transpose(chordAt(m).root, 0) / frequency)]);
+    }
+    bass.triggerAttackRelease(frequency, steps(length), time, velocity, { bend: bend.length > 1 ? bend : undefined });
   }
 
   // A chord on the Rhodes, rolled from the bottom up like a real hand

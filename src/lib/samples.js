@@ -8,6 +8,7 @@
 //
 //   sampler("strings", { volume: -6 })  plays notes, like a PolySynth
 //   kit("drums").play("snare", time, .8) plays hits from a kit
+//   kit("drums").play("crash", time, .8, { reverse: 2 }) plays one backwards
 //
 // Every recording was levelled when it was built, so volume 0 is about as loud on
 // one instrument as on another. A note's velocity sets how loud it is and, where
@@ -68,6 +69,18 @@ function stopBy(source, time) {
   if (time >= (stopsAt.get(source) ?? Infinity)) return;
   stopsAt.set(source, time);
   source.stop(time);
+}
+
+// Each recording played backwards, made the first time it's asked for. An
+// AudioBuffer belongs to no context, so one copy serves every song.
+const backwards = new WeakMap(); // AudioBuffer → the same, reversed
+function reversed(buffer, context) {
+  if (!backwards.has(buffer)) {
+    const copy = context.rawContext.createBuffer(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
+    for (let c = 0; c < buffer.numberOfChannels; c++) copy.getChannelData(c).set(buffer.getChannelData(c).slice().reverse());
+    backwards.set(buffer, copy);
+  }
+  return backwards.get(buffer);
 }
 
 /** The recording in a layer nearest to a note, preferring one above: { from, distance } in semitones. */
@@ -217,11 +230,13 @@ export class Sampled extends Tone.ToneAudioNode {
 }
 
 /**
- * A recorded kit: play(hit, time, velocity, { rate }) plays one hit. Velocity sets
- * how loud and picks a recording of that dynamic, taking turns between recordings
- * of the same one so a repeated hit doesn't sound like a machine. `rate` retunes
- * a hit (2 is an octave up). Options: volume, and levels ({ hit: dB }) to set the
- * hits against each other.
+ * A recorded kit: play(hit, time, velocity, { rate, reverse }) plays one hit.
+ * Velocity sets how loud and picks a recording of that dynamic, taking turns
+ * between recordings of the same one so a repeated hit doesn't sound like a
+ * machine. `rate` retunes a hit (2 is an octave up). `reverse` (seconds) plays
+ * it backwards, swelling up into its own attack that long after `time`: a
+ * reversed cymbal. Options: volume, and levels ({ hit: dB }) to set the hits
+ * against each other.
  */
 export function kit(name, options = {}) {
   const entry = entryOf(name);
@@ -248,7 +263,7 @@ export class Kit extends Tone.ToneAudioNode {
     this.playing = new Map(); // hit → [{ source, start }]
   }
 
-  play(hit, time, velocity = 1, { rate = 1 } = {}) {
+  play(hit, time, velocity = 1, { rate = 1, reverse = 0 } = {}) {
     const sound = this.hits[hit];
     if (!sound) throw new Error(`No "${hit}" in this kit: it has ${Object.keys(this.hits).join(", ")}`);
     const start = this.toSeconds(time);
@@ -257,8 +272,19 @@ export class Kit extends Tone.ToneAudioNode {
     }
     const takes = sound.layers[layerFor(velocity, sound.layers.length)];
     const buffer = takes[sound.turn++ % takes.length];
-    const source = new Tone.ToneBufferSource({ context: this.context, url: buffer, playbackRate: rate, fadeOut: 0.03 });
-    source.connect(this.output).start(start, 0, undefined, velocity * sound.gain);
+    const length = buffer.duration / rate;
+    const source = new Tone.ToneBufferSource({
+      context: this.context, url: reverse > 0 ? reversed(buffer, this.context) : buffer, playbackRate: rate,
+      fadeIn: reverse > 0 ? Math.min(reverse, length) / 2 : 0, fadeOut: 0.03,
+    }).connect(this.output);
+    if (reverse > 0) {
+      // Start far enough into the reversed recording that its attack, now
+      // its end, lands `reverse` seconds on; it fades in from wherever that is.
+      source.start(start + Math.max(0, reverse - length), Math.max(0, length - reverse) * rate, undefined, velocity * sound.gain);
+      stopBy(source, start + reverse - 0.03);
+    } else {
+      source.start(start, 0, undefined, velocity * sound.gain);
+    }
     const list = this.playing.get(hit) ?? [];
     const playing = { source, start };
     list.push(playing);

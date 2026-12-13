@@ -35,8 +35,9 @@
 //   128  Outro      the minor hook once more, the filter closes, a falling
 //                   string run and a last chord that rings out
 //
-//  The strings are recordings (see src/lib/samples.js); the rest of
-//  the band is the synthesizers and drum machines of the style.
+//  The strings, the guitar and the crash cymbal are recordings (see
+//  src/lib/samples.js); the rest of the band is the synthesizers and
+//  drum machines of the style.
 //
 //  Like Gravity Well, one conductor function (at the bottom) runs on
 //  every 16th note and works everything out from (bar, step, section),
@@ -53,7 +54,7 @@ import {
   sectionAt,
   steps,
 } from "../lib/music.js";
-import { loadSamples, sampler } from "../lib/samples.js";
+import { kit, loadSamples, sampler } from "../lib/samples.js";
 
 export const info = {
   title: "Mirrorball Motel",
@@ -326,10 +327,10 @@ function whiteKeys(from, to) {
 }
 
 // The recordings the song plays; the player loads them before it starts.
-export const load = () => loadSamples("strings");
+export const load = () => Promise.all(["strings", "drums", "guitar-electric"].map(loadSamples));
 
 // Levels in dB of the recorded instruments: the first place to look when balancing.
-const VOLUME = { pad: -8, runs: -4 };
+const VOLUME = { pad: -8, runs: -4, crash: -27, guitar: -13.5 };
 
 export function createSong() {
   const { add, dispose } = collector();
@@ -467,15 +468,9 @@ export function createSong() {
   tomSynth.connect(send(0.2));
 
   // Crash and riser skip the loop filter so they stay bright
-  const crashSynth = add(
-    new Tone.NoiseSynth({
-      noise: { type: "white" },
-      envelope: { attack: 0.002, decay: 1.6, sustain: 0, release: 0.3 },
-      volume: -28,
-    }),
-  );
+  const crashes = add(kit("drums", { volume: VOLUME.crash }));
   const crashTone = add(new Tone.Filter({ type: "lowpass", frequency: 8500, rolloff: -12 }));
-  crashSynth.chain(add(new Tone.Filter(3500, "highpass")), crashTone, post);
+  crashes.chain(add(new Tone.Filter(400, "highpass")), crashTone, post);
   crashTone.connect(send(0.3));
 
   const riserFilter = add(new Tone.Filter({ type: "bandpass", frequency: 400, Q: 1.4 }));
@@ -532,7 +527,7 @@ export function createSong() {
     tomSynth.octaves = 3;
     tomSynth.triggerAttackRelease("A2", 0.45, time, velocity);
   }
-  const crash = (time, velocity = 1) => crashSynth.triggerAttackRelease(1.5, time, velocity);
+  const crash = (time, velocity = 1) => crashes.play("crash", time, velocity);
 
   // A noise sweep that rises over `length` seconds and stops on the downbeat.
   function riser(time, length, velocity = 1) {
@@ -653,18 +648,11 @@ export function createSong() {
     if (n) runSynth.triggerAttackRelease(n.note, steps(n.length) * 0.95, ctx.time, velocity);
   }
 
-  // ── Guitar: short, muted saw chords with a quick "wah" blip ──
-  const gtrSynth = add(
-    new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: "sawtooth" },
-      envelope: { attack: 0.003, decay: 0.07, sustain: 0, release: 0.03 },
-      volume: -14,
-    }),
-  );
-  gtrSynth.maxPolyphony = 12;
+  // ── Guitar: short, muted chords with a quick "wah" blip ──────
+  const gtr = add(sampler("guitar-electric", { volume: VOLUME.guitar, release: 0.03 }));
   const gtrWah = add(new Tone.Filter({ type: "lowpass", frequency: 1200, rolloff: -12, Q: 3 }));
   const gtrOut = add(new Tone.Panner(0.3).connect(pump));
-  gtrSynth.chain(
+  gtr.chain(
     add(new Tone.Filter(380, "highpass")),
     gtrWah,
     add(new Tone.Filter({ type: "lowpass", frequency: 4000, rolloff: -12 })),
@@ -681,7 +669,7 @@ export function createSong() {
     // Strum: downstrokes on the 8ths, upstrokes on the 16ths in between
     const notes = step % 2 ? [...chord.gtr].reverse() : chord.gtr;
     const velocity = level * (scratch ? 0.35 : 0.8) * (0.9 + 0.1 * hash(bar, step, 5));
-    notes.forEach((note, i) => gtrSynth.triggerAttackRelease(note, scratch ? 0.02 : 0.06, time + i * 0.005, velocity));
+    notes.forEach((note, i) => gtr.triggerAttackRelease(note, scratch ? 0.02 : 0.06, time + i * 0.005, velocity));
     const f = gtrWah.frequency;
     f.cancelAndHoldAtTime(time);
     f.exponentialRampToValueAtTime(scratch ? 1600 : 2800, time + 0.012);

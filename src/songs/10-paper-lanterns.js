@@ -20,8 +20,8 @@
 //                 floating lift (bars 96-99), a quick rebuild, a final run
 //   112  Outro    the piano returns, the beat sinks, home on F major
 //
-//  The piano is a recording (see src/lib/samples.js); the rest is the
-//  synthesizers future bass is made of.
+//  The piano and the crash cymbal are recordings (see src/lib/samples.js);
+//  the rest is the synthesizers future bass is made of.
 //
 //  Like Gravity Well, one function (the conductor, at the bottom) runs
 //  on every 16th note and works everything out from (bar, step,
@@ -30,7 +30,7 @@
 // ─────────────────────────────────────────────────────────────
 import * as Tone from "tone";
 import { automation, collector, everyStep, hit, lineAt, noteAt, sectionAt, steps } from "../lib/music.js";
-import { loadSamples, sampler } from "../lib/samples.js";
+import { kit, loadSamples, sampler } from "../lib/samples.js";
 
 export const info = {
   title: "Paper Lanterns",
@@ -457,10 +457,10 @@ function cellAt(pattern, step) {
 }
 
 // The recordings the song plays; the player loads them before it starts.
-export const load = () => loadSamples("piano");
+export const load = () => Promise.all(["piano", "drums"].map(loadSamples));
 
 // Levels in dB of the recorded instruments: the first place to look when balancing.
-const VOLUME = { piano: -8 };
+const VOLUME = { piano: -8, crash: -27 };
 
 export function createSong() {
   const { add, dispose } = collector();
@@ -578,17 +578,12 @@ export function createSong() {
     }
   }
 
-  // Crash: a long burst of bright noise
+  // Crash: a recorded cymbal
   const crashTone = add(new Tone.Filter({ type: "lowpass", frequency: 7000 }).connect(out));
   send(crashTone, reverb, 0.35);
-  const crashSynth = add(
-    new Tone.NoiseSynth({
-      noise: { type: "white" }, volume: -27,
-      envelope: { attack: 0.001, decay: 1.6, sustain: 0, release: 0.1 },
-    }),
-  );
-  crashSynth.chain(add(new Tone.Filter({ type: "highpass", frequency: 3000 })), crashTone);
-  const crash = (time, velocity = 1) => crashSynth.triggerAttackRelease(1.6, time, velocity);
+  const crashes = add(kit("drums", { volume: VOLUME.crash }));
+  crashes.chain(add(new Tone.Filter({ type: "highpass", frequency: 400 })), crashTone);
+  const crash = (time, velocity = 1) => crashes.play("crash", time, velocity);
 
   // ── 808: a sine with a little drive (so it's heard on small speakers) ──
   const sub = add(

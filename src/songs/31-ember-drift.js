@@ -31,8 +31,8 @@
 //   152  Outro      the piano alone (the pad fading under it), and a rolled
 //                   C#m9 at 164 that rings out while the fire crackles on
 //
-//  The piano is a recording (see src/lib/samples.js); the rest is
-//  synthesized.
+//  The piano and the crash cymbal are recordings (see
+//  src/lib/samples.js); the rest is synthesized.
 //
 //  Like Gravity Well, one conductor (at the bottom) runs on every 16th
 //  note and works everything out from the bar and step, so you can jump
@@ -40,7 +40,7 @@
 // ─────────────────────────────────────────────────────────────
 import * as Tone from "tone";
 import { automation, collector, everyStep, hit, lineAt, sectionAt, steps } from "../lib/music.js";
-import { loadSamples, sampler } from "../lib/samples.js";
+import { kit, loadSamples, sampler } from "../lib/samples.js";
 
 export const info = {
   title: "Ember Drift",
@@ -445,10 +445,10 @@ function chordBars(bar) {
 const isLastBar = (section) => section.bar === section.bars - 1;
 
 // The recordings the song plays; the player loads them before it starts.
-export const load = () => loadSamples("piano");
+export const load = () => Promise.all(["piano", "drums"].map(loadSamples));
 
 // Levels in dB of the recorded instruments: the first place to look when balancing.
-const VOLUME = { piano: -7 };
+const VOLUME = { piano: -7, crash: -27 };
 
 export function createSong() {
   const { add, dispose } = collector();
@@ -817,15 +817,9 @@ export function createSong() {
   // Crash: dark and washy, mostly reverb
   const crashTone = add(new Tone.Filter({ type: "lowpass", frequency: 6500, rolloff: -24 }).connect(mix));
   crashTone.connect(reverbSend(0.5));
-  const crash = add(
-    new Tone.NoiseSynth({
-      noise: { type: "white" },
-      envelope: { attack: 0.002, decay: 2.4, sustain: 0, release: 0.3 },
-      volume: -28,
-    }),
-  );
-  crash.chain(add(new Tone.Filter({ type: "highpass", frequency: 2800 })), crashTone);
-  const crashHit = (time, velocity = 1) => crash.triggerAttackRelease("1m", time, velocity);
+  const crashes = add(kit("drums", { volume: VOLUME.crash }));
+  crashes.chain(add(new Tone.Filter({ type: "highpass", frequency: 400 })), crashTone);
+  const crashHit = (time, velocity = 1) => crashes.play("crash", time, velocity);
 
   // Boom: the deep thud under the first beat of a drop
   const boom = add(

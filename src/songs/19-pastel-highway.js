@@ -32,9 +32,9 @@
 //   104  Outro         the hook again with the brass under it, resolving to
 //                      the tonic as everything fades
 //
-//  The drums, claps, strings and flute are recordings (see
-//  src/lib/samples.js). The bass, electric piano, guitar chops and brass
-//  are the synthesizers they were on records like this.
+//  The drums, claps, strings, flute, bass and guitar are recordings
+//  (see src/lib/samples.js). The electric piano and brass are the
+//  synthesizers they were on records like this.
 //
 //  Like Gravity Well, one conductor function runs on every 16th note
 //  (at the bottom) and works everything out from (bar, step, section),
@@ -279,12 +279,14 @@ const BASS = {
     "R  -  -  x   .  R  5  -   O  -  7  -   5  -  3  a",
   ],
 };
-// Slap articulations: filter peak and resting cutoff (Hz), decay (s), level, sub level
+// Bass articulations, played on a fingered bass: the lowpass's peak and
+// resting cutoff (Hz), how fast it closes (s), level, sub level. A slap
+// opens it wide and snaps shut; a pop, an octave up, stays brighter.
 const ARTICULATION = {
-  slap: { peak: 2000, base: 380, decay: 0.12, level: 0.9, sub: 0.8 },
-  finger: { peak: 1100, base: 420, decay: 0.2, level: 0.85, sub: 0.85 },
-  pop: { peak: 3400, base: 900, decay: 0.16, level: 0.72, sub: 0 },
-  ghost: { peak: 650, base: 250, decay: 0.03, level: 0.3, sub: 0 },
+  slap: { peak: 4000, base: 1100, decay: 0.12, level: 0.9, sub: 0.8 },
+  finger: { peak: 2200, base: 1000, decay: 0.2, level: 0.85, sub: 0.85 },
+  pop: { peak: 5000, base: 2000, decay: 0.16, level: 0.72, sub: 0 },
+  ghost: { peak: 1200, base: 500, decay: 0.03, level: 0.3, sub: 0 },
 };
 
 // ── Comping rhythms (x = play, - = hold, . = rest; 2-bar patterns) ──
@@ -455,11 +457,11 @@ function closeHarmony(top, c, key) {
 const fold = (m) => (m > 40 ? fold(m - 12) : m);
 
 // The recordings the song plays; the player loads them before it starts.
-export const load = () => Promise.all(["drums", "hand-percussion", "strings", "flute"].map(loadSamples));
+export const load = () => Promise.all(["drums", "hand-percussion", "strings", "flute", "bass-electric", "guitar-electric"].map(loadSamples));
 
 // Levels in dB of the recorded instruments: the first place to look when balancing.
 // ghost, toms and openHat are set against the rest of their kit.
-const VOLUME = { kick: 0, snare: -8.5, ghost: -13, toms: 0, claps: -21, hats: -31, openHat: 0, crash: -39, strings: -19.5, flute: 1 };
+const VOLUME = { kick: 0, snare: -8.5, ghost: -13, toms: 0, claps: -21, hats: -31, openHat: 0, crash: -39, strings: -19.5, flute: 1, bass: -5.5, guitar: -15.5 };
 
 export function createSong() {
   const { add, dispose } = collector();
@@ -542,8 +544,8 @@ export function createSong() {
   const openHat = (time, velocity) => hats.play("hatOpen", time, velocity);
   const crash = (time, velocity = 1) => crashes.play("crash", time, velocity);
 
-  // ── Bass: a saw through a resonant lowpass with a very fast filter
-  //    envelope (thumbs thump, pops snap, ghosts tick), plus a sine sub
+  // ── Bass: a recorded electric bass through a lowpass with a very
+  //    fast envelope (thumbs thump, pops snap, ghosts tick), plus a sine sub
   const sub = add(
     new Tone.Synth({
       oscillator: { type: "sine" },
@@ -551,15 +553,9 @@ export function createSong() {
       volume: -16,
     }).connect(bassLevel),
   );
-  const bassFilter = add(new Tone.Filter({ type: "lowpass", frequency: 400, rolloff: -24, Q: 0.9 })); // -24 stacks two filters, so keep Q low
-  const bassSynth = add(
-    new Tone.Synth({
-      oscillator: { type: "sawtooth" },
-      envelope: { attack: 0.003, decay: 0.25, sustain: 0.5, release: 0.06 },
-      volume: -14,
-    }),
-  );
-  bassSynth.chain(bassFilter, add(new Tone.Filter(35, "highpass")), bassLevel);
+  const bassFilter = add(new Tone.Filter({ type: "lowpass", frequency: 1000, rolloff: -24, Q: 0.9 })); // -24 stacks two filters, so keep Q low
+  const bassGuitar = add(sampler("bass-electric", { volume: VOLUME.bass }));
+  bassGuitar.chain(bassFilter, add(new Tone.Filter(35, "highpass")), bassLevel);
 
   function bassNote(token, length, bar, step, time, style) {
     let note;
@@ -585,7 +581,7 @@ export function createSong() {
     f.exponentialRampToValueAtTime(a.peak, time + 0.004);
     f.exponentialRampToValueAtTime(a.base, time + a.decay);
     const duration = kind === "ghost" ? 0.04 : length * 0.9;
-    bassSynth.triggerAttackRelease(hz(note), duration, time, a.level);
+    bassGuitar.triggerAttackRelease(hz(note), duration, time, a.level);
     if (a.sub) sub.triggerAttackRelease(hz(fold(note)), duration, time, a.sub);
   }
 
@@ -616,19 +612,10 @@ export function createSong() {
   const epChord = ({ chord: c, key }, time, duration, velocity) =>
     ep.triggerAttackRelease(c.ep.map((m) => hz(m + key)), duration, time, velocity);
 
-  // ── Guitar: short saw plucks through a bandpass, panned left ──
-  const guitarTone = add(new Tone.Filter({ type: "bandpass", frequency: 1500, Q: 1.3 }));
-  const guitar = add(
-    new Tone.PolySynth({
-      voice: Tone.Synth,
-      maxPolyphony: 16,
-      options: {
-        oscillator: { type: "sawtooth" },
-        envelope: { attack: 0.002, decay: 0.09, sustain: 0, release: 0.05 },
-      },
-      volume: -13,
-    }),
-  );
+  // ── Guitar: short chops of a recorded electric guitar through a
+  //    bandpass, panned left
+  const guitarTone = add(new Tone.Filter({ type: "bandpass", frequency: 1500, Q: 0.8 }));
+  const guitar = add(sampler("guitar-electric", { volume: VOLUME.guitar, release: 0.04 }));
   const guitarPan = add(new Tone.Panner(-0.35).connect(musicBus));
   guitar.chain(
     add(new Tone.Filter(250, "highpass")),

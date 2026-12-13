@@ -26,7 +26,8 @@
 //                     and one last chord rings out
 //
 //  The horn section is recorded (see src/lib/samples.js): trumpets
-//  and trombones. The rest is synthesized, robots and all.
+//  and trombones. So are the bass and the crash cymbal. The rest is
+//  synthesized, robots and all.
 //
 //  Like Gravity Well, one conductor function runs on every 16th note
 //  (at the bottom) and works everything out from (bar, step, section),
@@ -43,7 +44,7 @@ import {
   sectionAt,
   steps,
 } from "../lib/music.js";
-import { loadSamples, sampler } from "../lib/samples.js";
+import { kit, loadSamples, sampler } from "../lib/samples.js";
 
 export const info = {
   title: "Gearbox Funk",
@@ -280,11 +281,12 @@ const CHOP = "xxxx xxxx x.x. xx..";
 const REPEAT = [[0], [], [0], [], [0], [0], [0, 0.5], [0, 0.5]];
 const REPEAT_COUNT = [0, 1, 1, 2, 2, 3, 4, 6];
 
-// Slap articulations: filter envelope peak / resting cutoff (Hz), decay (s), level
+// Slap articulations, played on a fingered bass: filter envelope peak /
+// resting cutoff (Hz), decay (s), level
 const SLAP = {
-  thumb: { peak: 1900, base: 320, decay: 0.12, level: 0.85 },
-  pop: { peak: 3600, base: 700, decay: 0.2, level: 0.8 },
-  ghost: { peak: 600, base: 220, decay: 0.04, level: 0.35 },
+  thumb: { peak: 3200, base: 900, decay: 0.12, level: 0.85 },
+  pop: { peak: 5000, base: 1800, decay: 0.2, level: 0.8 },
+  ghost: { peak: 1200, base: 450, decay: 0.04, level: 0.35 },
 };
 
 // Robot chatter: the notes the bleeps pick from (B flat Dorian)
@@ -357,10 +359,10 @@ function harmonyAt(section, b) {
 }
 
 // The recordings the song plays; the player loads them before it starts.
-export const load = () => Promise.all(["trumpet", "trombone"].map(loadSamples));
+export const load = () => Promise.all(["trumpet", "trombone", "drums", "bass-electric"].map(loadSamples));
 
 // Levels in dB of the recorded instruments: the first place to look when balancing.
-const VOLUME = { trumpets: -16, trombones: -18 };
+const VOLUME = { trumpets: -16, trombones: -18, crash: -23, bass: -2 };
 
 export function createSong() {
   const { add, dispose } = collector();
@@ -529,27 +531,22 @@ export function createSong() {
     sub.triggerAttackRelease(subFreq(note), length, time, velocity);
   }
 
-  // ── Slap bass: a square wave through a resonant lowpass with a
-  //    very fast filter envelope. Thumbs thump, pops snap, ghosts tick.
-  const slapFilter = add(new Tone.Filter({ type: "lowpass", frequency: 300, rolloff: -24, Q: 2.5 }));
-  const slapSynth = add(
-    new Tone.Synth({
-      oscillator: { type: "square" },
-      envelope: { attack: 0.003, decay: 0.22, sustain: 0.55, release: 0.05 },
-      volume: -15,
-    }),
-  );
-  slapSynth.chain(slapFilter, add(new Tone.Filter(38, "highpass")), bassBus);
+  // ── Slap bass: a recorded electric bass through a lowpass with a
+  //    very fast filter envelope (the library has no slap bass: this is
+  //    how it slaps). Thumbs thump, pops snap, ghosts tick.
+  const slapFilter = add(new Tone.Filter({ type: "lowpass", frequency: 900, rolloff: -24, Q: 1.2 }));
+  const slapBass = add(sampler("bass-electric", { volume: VOLUME.bass }));
+  slapBass.chain(slapFilter, add(new Tone.Filter(38, "highpass")), bassBus);
 
-  function slap(note, time, length, kind = "thumb", velocity = 1) {
+  // bend: [[seconds, cents], ...] from the note's start (see samples.js)
+  function slap(note, time, length, kind = "thumb", velocity = 1, bend) {
     const s = SLAP[kind];
     const f = slapFilter.frequency;
     f.cancelAndHoldAtTime(time);
     f.exponentialRampToValueAtTime(s.peak, time + 0.004);
     f.exponentialRampToValueAtTime(s.base, time + s.decay);
-    resetDetune(slapSynth, time);
     const duration = kind === "ghost" ? 0.045 : length;
-    slapSynth.triggerAttackRelease(note, duration, time, s.level * velocity);
+    slapBass.triggerAttackRelease(note, duration, time, s.level * velocity, { bend });
     if (kind === "thumb") subNote(note, time, duration, 0.85 * velocity);
   }
 
@@ -788,17 +785,11 @@ export function createSong() {
     whooshNoise.triggerAttackRelease(length, time, velocity);
   }
 
-  const crashNoise = add(
-    new Tone.NoiseSynth({
-      noise: { type: "white" },
-      envelope: { attack: 0.001, decay: 1.8, sustain: 0, release: 0.2 },
-      volume: -25,
-    }),
-  );
+  const crashes = add(kit("drums", { volume: VOLUME.crash }));
   const crashTone = add(new Tone.Filter(9000, "lowpass"));
-  crashNoise.chain(add(new Tone.Filter(3200, "highpass")), crashTone, out);
+  crashes.chain(add(new Tone.Filter(400, "highpass")), crashTone, out);
   crashTone.connect(send(0.5));
-  const crash = (time, velocity = 1) => crashNoise.triggerAttackRelease("1m", time, velocity);
+  const crash = (time, velocity = 1) => crashes.play("crash", time, velocity);
 
   // Boom: the low hit at the start of a drop
   const boom = add(
@@ -846,13 +837,13 @@ export function createSong() {
       dropFilter.frequency.cancelAndHoldAtTime(time + 0.01);
       dropFilter.frequency.exponentialRampToValueAtTime(220, end);
     } else {
-      slap(chord.root, time, length, "thumb");
+      slap(chord.root, time, length, "thumb", 1, [[0.005, 0], [length, -2400]]);
       slapFilter.frequency.cancelAndHoldAtTime(time + 0.01);
       slapFilter.frequency.exponentialRampToValueAtTime(1500, time + 0.03);
       slapFilter.frequency.exponentialRampToValueAtTime(200, end);
     }
     if (leadActive(section, b)) talk(chord.top, time, length, 0.8, "wow");
-    for (const synth of [slapSynth, sub, dropBass, lead]) {
+    for (const synth of [sub, dropBass, lead]) {
       synth.detune.cancelAndHoldAtTime(time + 0.005);
       synth.detune.linearRampToValueAtTime(-2400, end);
     }

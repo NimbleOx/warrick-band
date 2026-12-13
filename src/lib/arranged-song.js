@@ -19,6 +19,7 @@ const PRESETS = {
   horn: { samples: "horn", attack: .02, release: .3, cutoff: 5000, ceiling: 6000, volume: -12.5 },
   clarinet: { samples: "clarinet", attack: .02, release: .22, cutoff: 6000, ceiling: 7000, volume: -2.5 },
   violin: { samples: "violin", attack: .05, release: .45, cutoff: 6000, ceiling: 7000, volume: -2.5 }, // solo, for a soaring line
+  bassGuitar: { samples: "bass-electric", release: .12, cutoff: 2400, ceiling: 2400, volume: -3 }, // electric bass, for bass:
   // Synthesized: sounds of their own (mallet, brass and reed are the machine
   // versions of marimba, trumpet and clarinet), or instruments with no free
   // recordings (electric piano, organ: played: true gives them a player's feel)

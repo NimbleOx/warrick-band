@@ -16,7 +16,7 @@ export const info = {
   ],
 };
 export const score = {
-  sound: { kit: true, chords: "electric", lead: "clarinet", accent: "mallet", pad: "strings", bassWave: "triangle", room: .55, echo: .35, chordEcho: .25, leadVolume: 2.9, delay: "8n." },
+  sound: { kit: true, chords: "electric", lead: "clarinet", accent: "mallet", pad: "strings", bass: "bassGuitar", room: .55, echo: .35, chordEcho: .25, leadVolume: 2.9, delay: "8n." },
   harmony: {
     // Eb major: I – vi – ii – V – I – IV – ii – V, ninth chords that keep it warm
     A: ["Eb2 G3 Bb3 D4 F4", "C2 Eb3 G3 Bb3 D4", "F2 Ab3 C4 Eb4 G4", "Bb1 Db3 F3 Ab3 C4",

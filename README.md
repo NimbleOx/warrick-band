@@ -79,7 +79,8 @@ They live in `public/samples/` (each folder has a README with its source and
 license), and `src/lib/samples.js` plays them.
 
 Most songs play their acoustic instruments this way: drums, pianos, strings,
-guitars, brass, mallets and hand percussion. What is meant to sound like a machine
+guitars, electric bass, brass, mallets and hand percussion, and the crash
+cymbals even of the electronic songs. What is meant to sound like a machine
 stays synthesized: most basses, leads and synth pads in the electronic songs, the
 drum-machine kicks, hats and claps of house and techno, and every sound in
 Gravity Well, Neon Causeway, Acid Cathedral and Cartridge.
@@ -102,6 +103,7 @@ export function createSong() {
   const drums = kit("drums", { volume: -6, levels: { hatPedal: -8 } }).toDestination();
   // drums.play("snare", time, 0.7);
   // drums.play("tom", time, 0.8, { rate: 0.8 }); // rate retunes a hit
+  // drums.play("crash", time, 0.6, { reverse: 2 }); // backwards, ending on its attack 2 s on
 }
 ```
 
@@ -111,13 +113,16 @@ was recorded at more than one dynamic, which recording plays, so a soft note
 sounds soft rather than just quiet. Kits take turns between recordings of the
 same hit, so a repeated hit doesn't sound like a machine. Blue Ledger is a full
 example: a recorded kit, plucked bass, piano and muted trumpet, whose scoops and
-falls are bends.
+falls are bends. Velvet Hour's electric bass slides the same way, and Gearbox
+Funk's tape stop is a bend two octaves down.
 
 Songs built on `src/lib/arranged-song.js` choose recorded presets by name instead
 (`sound: { chords: "piano", lead: "piano", bass: "piano" }`) and export
 `load = () => loadArrangement(score)`. The recorded presets are `piano`, `felt` (the
 same piano, darkened), `strings` (also every song's pad), `guitar` (steel strings),
-`nylon`, `marimba`, `vibes`, `trumpet`, `horn`, `clarinet` and `violin` (solo).
+`nylon`, `marimba`, `vibes`, `trumpet`, `horn`, `clarinet`, `violin` (solo) and
+`bassGuitar` (electric bass, for `bass:`; there `bassVolume` adjusts its level, as
+`leadVolume` does the lead's, where without a preset it sets the synth bass's).
 `mallet`, `brass` and `reed` are their synthesized counterparts, kept for songs that
 want a machine's sound, as are `electric`, `glass`, `organ`, `analog` and `pluck`.
 `kit: true` plays the drums on the recorded kit, and an object swaps single drums
@@ -138,7 +143,7 @@ The instruments (their names are what `sampler()` and `kit()` take):
 | Kind | Instruments |
 | --- | --- |
 | Keys | `piano`, `harmonium` (also a stand-in for bandoneon) |
-| Strings | `strings` (a section: cellos, violas, violins), `strings-spiccato` (the section's short bounced strokes), `violin` (solo), `contrabass` (bowed), `contrabass-pizz` (plucked: jazz and tango bass), `harp`, `guitar-nylon`, `guitar-acoustic` |
+| Strings | `strings` (a section: cellos, violas, violins), `strings-spiccato` (the section's short bounced strokes), `violin` (solo), `contrabass` (bowed), `contrabass-pizz` (plucked: jazz and tango bass), `harp`, `guitar-nylon`, `guitar-acoustic`, `guitar-electric`, `bass-electric` |
 | Brass and wind | `trumpet`, `trumpet-harmon` (muted), `horn`, `trombone`, `flute`, `clarinet`, `bassoon`, `harmonica` (chromatic, with vibrato: also a stand-in for melodica) |
 | Tuned percussion | `marimba`, `vibraphone`, `glockenspiel`, `timpani` |
 | Kits | `drums` (kick, snare, ghost, rim, hat, hatOpen, hatPedal, tom, tomLow, ride, bell, crash), `orchestral-percussion` (bassDrum, cymbals, snare, gong), `hand-percussion` (cajonBass, cajonTone, cajonSlap, claps, clap, shaker, woodblock, claves, anvil, frameDrum, frameDrumMuted, handBell, conga, congaLow, congaHigh) |
@@ -149,13 +154,14 @@ The recordings come from the [VSCO 2 Community Edition](https://github.com/sgoss
 and the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) (both
 CC0), the Salamander Grand Piano by Alexander Holm (CC BY 3.0), and
 [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments) by Nicholaus
-Brosowsky (CC BY 3.0) for the guitars and harmonium. Anything licensed CC BY needs a
+Brosowsky (CC BY 3.0) for the guitars, electric bass and harmonium. Anything licensed CC BY needs a
 credit in the page footer.
 
 **Adding or changing one:** `scripts/samples.config.js` says which recordings each
 instrument uses, pinned to a commit of its source. `npm run samples -- <name>`
-(it needs [ffmpeg](https://ffmpeg.org/)) downloads them, trims the silence in front
-so notes land on the beat, checks each note's pitch against its file name, levels
+(it needs [ffmpeg](https://ffmpeg.org/)) downloads them, applies any EQ the config
+gives (`filter`; the electric bass gets its low end back this way), trims the silence
+in front so notes land on the beat, checks each note's pitch against its file name, levels
 them, writes mono MP3s to `public/samples/<name>/` and updates the library. Run
 `npm run samples -- --list` first to see which files it would take and how big the
 result will be. Keep the total small: every song that uses an instrument downloads it.
