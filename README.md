@@ -242,7 +242,7 @@ Tone's.
 
 The electronic styles' basses, hooks and pads are synths, like the songs'. The drums, and the
 other styles' instruments, are recorded (`src/magenta/samples.js`), downloaded the first time a
-song needs them, from about 30 KB (a drum machine) to 4 MB a style:
+song needs them, from about 200 KB (drum & bass) to 4 MB a style:
 
 - **Piano** (house, lo-fi, hip-hop, jazz): the Salamander Grand Piano by Alexander Holm
   (CC BY 3.0), as Tone.js hosts it, a note every minor third.
@@ -251,14 +251,19 @@ song needs them, from about 30 KB (a drum machine) to 4 MB a style:
   [web-audio-samples](https://github.com/cwilso/web-audio-samples) (his MIT-licensed
   [MIDIDrums](https://github.com/cwilso/MIDIDrums) has the same kits): `acoustic-kit` for rock
   and jazz; `breakbeat13` for hip-hop and `breakbeat8` for drum & bass, cut from breakbeats;
-  and drum machines: `Techno` for techno, the Roland R-8 for house (with congas from
-  `Bongos`), the LinnDrum for synthwave (its snare through the gated reverb), the Korg KPR-77
+  and drum machines: `Techno` for techno, the Roland R-8 for house, the LinnDrum for synthwave (its snare through the gated reverb), the Korg KPR-77
   for lo-fi. A kit plays the drums its style gives a level (`kit` in a style); their levels
   were matched, hit by hit, to the synth drums they replaced. A drum machine's one hi-hat
   plays whole as the open hat and cut short as the closed one. Hats and snares cut from a
-  loop are high-passed to clear the kick's bleed, and bright hats low-passed. Claps, rims,
-  rides and house's shaker are still synthesized (jazz's ride is a metallic FM synth).
-- **Electric guitar, electric bass, upright bass, saxophone, trumpet**: Nicholaus Brosowsky's
+  loop are high-passed to clear the kick's bleed, and bright hats low-passed. No drum is
+  synthesized; only the risers and the electronic styles' drop impacts are (filtered noise).
+- **The drums a kit doesn't have** (`recorded` in a style's `kit`): rides, rims, claps, open
+  hats, toms, house's shaker and congas, and rock's crash, from the songbook's own library
+  (`public/samples/`, VCSL by Versilian Studios, CC0). Each drum downloads on its own
+  (`LIBRARY_DRUMS` in `samples.js`), and a harder hit plays a harder recording where there is one.
+- **Vibraphone** (lo-fi) and **plucked double bass** (lo-fi, jazz): also from the songbook's
+  library (VCSL and VSCO 2, CC0).
+- **Electric guitar, electric bass, saxophone, trumpet**: Nicholaus Brosowsky's
   [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments) (samples CC BY 3.0),
   a note every three or four semitones. Rock's guitars go through an overdrive and a
   speaker-like low-pass; its chords are double-tracked, left and right 17 ms apart.

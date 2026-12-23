@@ -96,16 +96,12 @@ export default {
     room: { size: 0.82, dampening: 2600, level: 0.24 },
     echo: { time: "4n", feedback: 0.35 },
     // Drums cut from a breakbeat (the hats and snare high-passed to clear the
-    // kick's bleed); the ride stays synthesized
+    // kick's bleed), and a recorded ride, rim and clap
     kit: {
       samples: "break8-kit", kick: -6, snare: -10, closed: -29, open: -25, tom: -12, room: 0.3, closedLength: 0.08,
       highpass: { closed: 400, open: 400, snare: 120 }, lowpass: { closed: 8000, open: 8000 },
+      recorded: { ride: -33.5, rim: -16, clap: -17 },
     },
-    kick: { note: "C2", pitchDecay: 0.03, octaves: 6, decay: 0.24, volume: -6 },
-    snare: { volume: -14, decay: 0.16, body: true, lowpass: 6000 },
-    hats: { closed: -30, open: -33 },
-    tom: { volume: -17, octaves: 2.5, decay: 0.22, above: 12 },
-    ride: -35,
     bass: { type: "reese", volume: -1, range: [150, 1600] },
     hook: { type: "bell", volume: -6, range: [800, 3800], echo: 1.2, room: 0.5 },
     chords: { type: "pad", volume: -25, range: [300, 2400], room: 0.9 },

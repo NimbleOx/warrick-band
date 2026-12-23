@@ -107,13 +107,12 @@ export default {
     master: { trim: 0.68 }, // a loud style: a little less overall
     room: { size: 0.6, dampening: 3000, level: 0.2 },
     echo: { time: "8n.", feedback: 0.25 },
-    kit: { samples: "acoustic-kit", kick: -6, snare: -6, closed: -22, tom: -12, room: 0.35 },
-    kick: { note: "B1", pitchDecay: 0.05, octaves: 4, decay: 0.3, volume: -6 },
-    snare: { volume: -14, decay: 0.15 },
-    hats: { closed: -30, open: -30, lowpass: 7000 },
-    tom: { volume: -14, octaves: 2, decay: 0.3, above: 12 },
-    ride: -40,
-    impact: { noise: "white", decay: 1.8, volume: -27, lowpass: 7000 }, // a crash into the choruses
+    // A drum kit, and a recorded open hat, rim, ride and clap
+    kit: {
+      samples: "acoustic-kit", kick: -6, snare: -6, closed: -22, tom: -12, room: 0.35,
+      recorded: { open: -29.5, rim: -16, ride: -38, clap: -17 },
+    },
+    impact: { recorded: "crash", volume: -22, lowpass: 9000, room: 0.3 }, // a crash into the choruses
     bass: { samples: "bass", volume: -4, range: [250, 2500], duck: 0.7 },
     hook: { samples: "guitar", volume: -12, drive: 0.45, cabinet: 4000, range: [1200, 4500], echo: 0.5, room: 0.35 },
     chords: { samples: "guitar", label: "Guitars", volume: -16, drive: 0.75, cabinet: 3800, double: true, range: [1500, 5000], room: 0.15 },

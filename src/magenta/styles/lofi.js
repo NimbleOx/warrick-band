@@ -101,19 +101,15 @@ export default {
     room: { size: 0.6, dampening: 2000, level: 0.2 },
     echo: { time: "8n.", feedback: 0.3 },
     master: { lowpass: 7500 }, // a little tape darkness over everything
-    // The Korg KPR-77, its hats darkened like the rest; the rim stays synthesized
+    // The Korg KPR-77, its hats darkened like the rest, and a recorded rim, toms,
+    // ride and clap
     kit: {
       samples: "kpr77-kit", kick: -8, snare: -11.5, closed: -36, open: -34, closedLength: 0.06,
       highpass: { closed: 300, open: 300 }, lowpass: { closed: 5500, open: 5500 },
+      recorded: { rim: -17, tom: -10, ride: -36.5, clap: -17 },
     },
-    kick: { note: "A1", pitchDecay: 0.06, octaves: 3, decay: 0.32, volume: -5 },
-    snare: { volume: -13, decay: 0.18, body: true, lowpass: 4500 },
-    rim: -21,
-    hats: { closed: -30, open: -33, lowpass: 5500 },
-    tom: { volume: -18, octaves: 2, decay: 0.2, above: 12 },
-    ride: -40,
-    bass: { type: "sub", volume: -5, range: [180, 1200], duck: 0.75 },
-    hook: { type: "mallet", volume: 0, range: [700, 3200], echo: 0.6, room: 0.45 },
+    bass: { samples: "contrabass-pizz", volume: 0, range: [180, 1200], duck: 0.75 }, // a plucked upright
+    hook: { samples: "vibraphone", volume: -8, range: [700, 3200], echo: 0.6, room: 0.45 },
     chords: { samples: "piano", label: "Piano", volume: -1, range: [600, 4000], room: 0.35, strum: 0.018 },
   },
 };
