@@ -305,7 +305,7 @@ function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music
       p.R.at.copy(contact).addScaledVector(B, -(0.05 + bowU * (bowLong - 0.08))).addScaledVector(Z, hop + slack * 0.05);
       p.R.dir.copy(B);
       p.R.palm.copy(Z).negate().addScaledVector(B, 0.2);
-      p.R.grip = 0.7;
+      p.R.grip = 0.86;
       // The bow comes off the strings and the arm drops in a long rest
       if (slack > 0) {
         tmp.set(-0.3, (sitting ? sitting + 0.28 : fig.size.hip + 0.1), 0.3);

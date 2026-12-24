@@ -8,7 +8,7 @@
 //
 // A figure faces +z. Its left is +x.
 import * as THREE from "three";
-import { V, aim, clamp, ease, facing, lathe, limb, matte, gloss, mesh, sphere, cylinder, box, torus, group, UP } from "./parts.js";
+import { V, aim, clamp, ease, facing, lathe, limb, matte, gloss, merged, mesh, once, pebble, reshape, rod, sheet, smooth, sphere, cylinder, box, ticks, torus, group, UP } from "./parts.js";
 
 const SKIN = [0xf1c9a5, 0xe0ac7e, 0xc68a5c, 0xa66d45, 0x7c4a2c, 0x54321f];
 const HAIR = [0x17120f, 0x2c1d14, 0x4a2f1c, 0x7a4a26, 0xb07a3c, 0x8d8d92, 0xd8c8a4, 0x7b2d26];
@@ -39,95 +39,235 @@ export function makeLook(random) {
   };
 }
 
-const R = 0.118; // the head
+// ── The head ────────────────────────────────────────────────
+
+const R = 0.118; // the head: half its depth
+const WIDE = 0.95; // and how wide and how tall it is for that
+const TALL = 1.07;
+
+// Where a point on a ball (radius 1) goes to make the top and back of a head,
+// `k` times as far out: hair is the same shape, further out
+function scalp(point, k = 1) {
+  return point.set(point.x * WIDE, point.y * TALL, point.z * (point.z < 0 ? 1.05 : 1)).multiplyScalar(k * R);
+}
+const jaw = (y) => 1 - 0.26 * smooth(-y, 0.05, 1);
+const chin = (y, front) => 1 - (front ? 0.07 : 0.14) * smooth(-y, 0.25, 1);
+// The same with a face: below the eyes a head narrows to the chin
+function skull(point, k = 1) {
+  point.x *= jaw(point.y);
+  point.z *= chin(point.y, point.z > 0);
+  return scalp(point, k);
+}
+/** How far forward the face is at (x, y) from the middle of the head. */
+function faceAt(x, y) {
+  const up = y / (TALL * R);
+  const across = x / (WIDE * R * jaw(up));
+  return Math.sqrt(Math.max(0, 1 - up * up - across * across)) * chin(up, true) * R;
+}
+
+const rounded = (t) => (t >= 1 ? 1 : Math.sqrt(1 - (1 - t) * (1 - t)));
+
+/**
+ * A piece of hair (or a hat): part of a shell round the head. Down from the
+ * crown it runs from `from` to `to` (in half turns: 0.5 is level with the
+ * ears), and round the head between the two angles in `around` (half turns
+ * from the face; left out, it goes all the way round). `thick` is how far it
+ * stands off the scalp, in head sizes. Its edges curl in under it within
+ * `lip`, so it has no rim to see. `tip` leans it back, which lifts the
+ * hairline off the forehead; `drop` lets it hang straight down that far past
+ * its lower edge; `dip` starts it that much lower in the middle than at its
+ * sides (a beard goes under the mouth); `face` has it follow the jaw.
+ */
+function hairPiece(shape) {
+  const { from = 0, to = 0.5, around = null, thick = 0.07, tip = 0, lip = 0.22, drop = 0, dip = 0, face = false } = shape;
+  return once(`hair:${JSON.stringify(shape)}`, () => {
+    const [a0, a1] = around ? [around[0] * Math.PI, around[1] * Math.PI] : [-Math.PI, Math.PI];
+    const longest = (to - from) * Math.PI + drop;
+    const us = around ? ticks(a0, a1, 24, lip, "ab") : ticks(a0, a1, 40);
+    const vs = ticks(0, 1, 14 + Math.round(drop * 5), lip / longest, from > 0 || dip ? "ab" : "b");
+    const [cos, sin] = [Math.cos(tip), Math.sin(tip)];
+    return sheet(us, vs, (u, v, point) => {
+      const top = from + dip * Math.cos(((u - (a0 + a1) / 2) / (a1 - a0)) * Math.PI) ** 2;
+      const span = (to - top) * Math.PI;
+      const along = v * (span + drop);
+      const down = top * Math.PI + Math.min(along, span);
+      const hang = Math.max(0, along - span);
+      const ring = Math.sin(down);
+      const fromEnd = Math.min(top > 0 ? along : Infinity, span + drop - along);
+      // Near the crown there are no sides to tuck in
+      const fromSide = around ? Math.min(u - a0, a1 - u) * Math.max(0.4, ring) + lip * (1 - smooth(ring, 0.1, 0.55)) : Infinity;
+      const k = 0.985 + (thick + 0.015) * rounded(fromEnd / lip) * rounded(fromSide / lip);
+      point.set(ring * Math.sin(u), Math.cos(down), ring * Math.cos(u));
+      point.set(point.x, point.y * cos + point.z * sin, point.z * cos - point.y * sin);
+      if (hang > 0) {
+        point.y -= hang;
+        point.x *= 1 - 0.12 * (hang / drop);
+      }
+      (face ? skull : scalp)(point, k);
+    });
+  });
+}
+
+const headShape = () => once("head", () => reshape(new THREE.SphereGeometry(1, 44, 32), (point) => skull(point)));
 
 function makeHead(look) {
   const skin = matte(look.skin, 0.7);
   const hair = matte(look.hair, 0.9);
   const dark = gloss(0x0c0c10, 0.25);
-  const head = group();
-  head.add(mesh(sphere(1, 28), skin, { scale: [R * 0.95, R * 1.07, R] }));
-  head.add(mesh(sphere(0.019, 10), skin, { at: [0, -0.014, R * 0.97] })); // the nose
+  const head = group([], { name: "head" });
+  head.add(mesh(headShape(), skin));
+  head.add(mesh(sphere(1, 16), skin, { at: [0, -0.016, faceAt(0, -0.016) + 0.004], scale: [0.018, 0.02, 0.019] })); // the nose
   for (const side of [-1, 1]) {
-    head.add(mesh(sphere(0.0135, 10), dark, { at: [side * 0.041, 0.012, R * 0.9], shadow: false }));
-    head.add(mesh(sphere(0.023, 10), skin, { at: [side * R * 0.92, -0.004, -0.004], scale: [0.5, 1, 0.75] }));
+    head.add(mesh(sphere(0.0135, 14), dark, { at: [side * 0.041, 0.012, faceAt(0.041, 0.012) - 0.0035], shadow: false }));
+    head.add(mesh(sphere(1, 14), skin, { at: [side * R * WIDE * 0.985, -0.006, -0.006], scale: [0.011, 0.025, 0.017], turn: [0, side * 0.25, 0] }));
   }
-  const mouth = mesh(sphere(1, 10), dark, { at: [0, -0.056, R * 0.865], scale: [0.02, 0.004, 0.012], shadow: false });
+  const mouth = mesh(sphere(1, 14), dark, { at: [0, -0.056, faceAt(0, -0.056) - 0.004], scale: [0.02, 0.004, 0.012], shadow: false });
   head.add(mouth);
 
-  // Hair: a cap tipped back so the hairline is high at the front, plus whatever the style adds
-  const cap = (radius, reach, tip, material = hair) => {
-    const made = mesh(new THREE.SphereGeometry(radius, 24, 12, 0, Math.PI * 2, 0, Math.PI * reach), material);
-    made.rotation.x = -tip;
-    return made;
-  };
-  // What hangs behind and beside the face, leaving the face clear
-  const drape = (radius, top, bottom, material = hair) =>
-    mesh(new THREE.SphereGeometry(radius, 20, 10, Math.PI * 0.9, Math.PI * 1.2, Math.PI * top, Math.PI * (bottom - top)), material);
+  const piece = (shape, material = hair) => mesh(hairPiece(shape), material);
   const { style } = look;
-  if (style === "short" || style === "bun" || style === "tail") head.add(cap(R * 1.07, 0.5, 0.42));
-  if (style === "crop") head.add(cap(R * 1.045, 0.43, 0.3));
+  // What hangs behind and beside the face, leaving the face clear
+  const sides = [0.38, 1.62];
+  if (style === "short" || style === "bun" || style === "tail") head.add(piece({ to: 0.5, thick: 0.075, tip: 0.42 }));
+  if (style === "crop") head.add(piece({ to: 0.46, thick: 0.035, tip: 0.3, lip: 0.14 }));
   if (style === "bob" || style === "long") {
-    head.add(cap(R * 1.09, 0.5, 0.36));
-    const sides = drape(R * 1.1, 0.3, style === "long" ? 0.93 : 0.8);
-    sides.scale.set(1.04, style === "long" ? 1.75 : 1.12, 1.06);
-    sides.position.set(0, style === "long" ? -0.07 : -0.012, -0.012);
-    head.add(sides);
+    // A fringe, and over it the rest: one sweep from the crown down the back and both sides
+    head.add(piece({ to: 0.5, thick: 0.08, tip: 0.36 }));
+    head.add(piece({ to: 0.5, around: sides, thick: 0.13, drop: style === "long" ? 1.9 : 0.72, lip: 0.26 }));
   }
-  if (style === "bun") head.add(mesh(sphere(0.047, 14), hair, { at: [0, R * 0.98, -R * 0.42] }));
+  if (style === "bun") head.add(mesh(sphere(0.047, 20), hair, { at: [0, R * 0.98, -R * 0.5] }));
   if (style === "tail") {
-    const tail = mesh(limb(0.03, 0.014, 0.2), hair, { at: [0, R * 0.42, -R * 0.98] });
-    tail.rotation.x = Math.PI - 0.5;
+    const tail = mesh(limb(0.032, 0.012, 0.2), hair, { at: [0, R * 0.58, -R * 1.0] });
+    tail.rotation.x = -(Math.PI - 0.36); // down the back
     head.add(tail);
   }
-  if (style === "afro") {
-    const afro = cap(R * 1.42, 0.62, 0.5);
-    afro.position.set(0, 0.03, -0.022);
-    head.add(afro);
-  }
+  if (style === "afro") head.add(piece({ to: 0.53, thick: 0.4, tip: 0.42, lip: 0.62 }));
   if (style === "beanie" || style === "cap") {
     const cloth = matte(look.hat, 0.9);
-    head.add(cap(R * 1.09, style === "cap" ? 0.44 : 0.5, 0.3, cloth));
     if (style === "beanie") {
-      const rim = mesh(torus(R * 1.05, 0.016), cloth, { at: [0, R * 0.16, -0.012] });
-      rim.rotation.x = Math.PI / 2 - 0.3;
-      head.add(rim);
+      head.add(piece({ to: 0.5, thick: 0.1, tip: 0.3 }, cloth));
+      head.add(piece({ from: 0.33, to: 0.51, thick: 0.135, tip: 0.3, lip: 0.1 }, cloth)); // its turned-up edge
     } else {
-      head.add(mesh(cylinder(0.075, 0.075, 0.008, 20), cloth, { at: [0, R * 0.5, R * 1.02], turn: [0.18, 0, 0], scale: [1, 1, 1.15] }));
+      head.add(piece({ to: 0.45, thick: 0.09, tip: 0.3 }, cloth));
+      // The peak: a flat lens, bent down at its sides
+      const peak = once("peak", () => reshape(pebble(0.08, 0.0045, 0.095, { square: 0.3, detail: 20 }), (point) => (point.y -= 1.9 * point.x * point.x)));
+      head.add(mesh(peak, cloth, { at: [0, R * 0.5, R * 1.0], turn: [0.2, 0, 0] }));
+      head.add(mesh(sphere(0.008, 10), cloth, { at: [0, R * TALL * 1.075, -R * 0.3] })); // and the button on top
     }
-    head.add(drape(R * 1.045, 0.42, 0.72)); // a little hair under it
+    head.add(piece({ from: 0.4, to: 0.68, around: [0.56, 1.44], thick: 0.05, lip: 0.16 })); // a little hair under it, behind the ears
   }
   if (look.beard) {
-    const beard = mesh(new THREE.SphereGeometry(R * 1.02, 20, 8, Math.PI * 0.08, Math.PI * 0.84, Math.PI * 0.6, Math.PI * 0.34), hair);
-    beard.scale.set(0.97, 1.1, 1.02);
-    head.add(beard);
+    // Round the jaw and under the mouth, and a moustache over it
+    head.add(piece({ from: 0.545, to: 0.97, around: [-0.47, 0.47], thick: 0.05, lip: 0.17, dip: 0.165, face: true }));
+    head.add(piece({ from: 0.568, to: 0.628, around: [-0.19, 0.19], thick: 0.045, lip: 0.08, face: true }));
   }
   if (look.glasses) {
     const frame = gloss(0x101014, 0.3);
-    for (const side of [-1, 1]) head.add(mesh(torus(0.027, 0.004), frame, { at: [side * 0.041, 0.012, R * 0.955], shadow: false }));
-    head.add(mesh(box(0.03, 0.005, 0.005), frame, { at: [0, 0.016, R * 0.97], shadow: false }));
+    const front = faceAt(0.041, 0.012) + 0.011;
+    for (const side of [-1, 1]) {
+      head.add(mesh(torus(0.027, 0.0036), frame, { at: [side * 0.041, 0.012, front], shadow: false }));
+      // An arm, out to the temple and back to the ear
+      const arm = [[side * 0.066, 0.015, front], [side * 0.081, 0.015, front - 0.006], [side * 0.117, 0.01, 0.004]];
+      for (let i = 0; i < 2; i++) {
+        const part = rod(arm[i], arm[i + 1], 0.0027, frame, { sides: 6 });
+        part.castShadow = false;
+        head.add(part);
+      }
+    }
+    head.add(mesh(box(0.03, 0.005, 0.005), frame, { at: [0, 0.018, front], shadow: false }));
   }
   if (look.headphones) {
     const shell = gloss(0x16171c, 0.35);
     head.add(mesh(torus(R * 1.1, 0.011, Math.PI), shell));
     for (const side of [-1, 1]) {
-      head.add(mesh(cylinder(0.04, 0.04, 0.035, 18), shell, { at: [side * R * 1.02, -0.004, -0.002], turn: [0, 0, Math.PI / 2] }));
+      head.add(mesh(cylinder(0.04, 0.04, 0.035, 24), shell, { at: [side * R * 1.02, -0.004, -0.002], turn: [0, 0, Math.PI / 2] }));
     }
   }
   return { head, mouth };
 }
 
+// ── A hand ──────────────────────────────────────────────────
+
+// A hand lies along +y from the wrist, its palm facing -z and its thumb on
+// the side it's told. The four fingers bend together at each of their three
+// joints, so each row of finger bones is one shape, hinged where the joints line up.
+const KNUCKLES = 0.09; // from the wrist to the knuckles
+const BONES = [0.042, 0.025]; // from the knuckles to the next joints, and to the last ones
+// Across the hand from the thumb's side: where each finger starts, how far
+// back its knuckle is, how it fans out, how thick it is, and how long its end is
+const FINGERS = [
+  { x: 0.031, back: 0.005, fan: 0.075, thick: 0.0108, end: 0.022 },
+  { x: 0.0104, back: 0, fan: 0.02, thick: 0.0112, end: 0.026 },
+  { x: -0.0104, back: 0.004, fan: -0.045, thick: 0.0106, end: 0.022 },
+  { x: -0.0305, back: 0.012, fan: -0.11, thick: 0.0095, end: 0.016 },
+];
+
+// Row `row` of the fingers' bones (0: from the knuckles), for the hand whose thumb is on `side`
+function fingerBones(side, row) {
+  return once(`fingers:${side}:${row}`, () =>
+    merged(
+      FINGERS.map((finger) => {
+        const slope = Math.tan(finger.fan) * side;
+        // Each bone runs from one line of joints to the next, along its finger
+        const starts = [-finger.back, BONES[0], BONES[0] + BONES[1]];
+        const ends = [BONES[0], BONES[0] + BONES[1], BONES[0] + BONES[1] + finger.end * Math.cos(finger.fan)];
+        const length = (ends[row] - starts[row]) / Math.cos(finger.fan);
+        const thin = [1, 0.94, 0.87, 0.76];
+        const bone = limb(finger.thick * thin[row], finger.thick * thin[row + 1], length, 8).clone();
+        bone.rotateZ(-finger.fan * side);
+        // Measured from this row's own line of joints
+        return bone.translate(finger.x * side + (starts[row] + finger.back) * slope, row === 0 ? -finger.back : 0, 0);
+      }),
+    ),
+  );
+}
+
 function makeHand(look, side) {
   const skin = matte(look.skin, 0.7);
-  const hand = group();
-  hand.add(mesh(box(0.082, 0.1, 0.032, 0.014), skin, { at: [0, 0.05, 0] }));
-  // The four fingers as one piece, hinged at the knuckles
-  const fingers = group([mesh(box(0.078, 0.088, 0.026, 0.012), skin, { at: [0, 0.04, 0] })], { at: [0, 0.095, 0] });
-  hand.add(fingers);
-  const thumb = mesh(limb(0.014, 0.011, 0.055, 8), skin, { at: [side * 0.036, 0.03, -0.006] });
-  thumb.rotation.set(-0.3, 0, -side * 0.75);
+  const hand = group([], { name: side > 0 ? "hand-L" : "hand-R" });
+  // The palm, with the pad at the root of the thumb
+  const palm = once(`palm:${side}`, () =>
+    merged([
+      pebble(0.043, 0.052, 0.016, { square: 0.5, taper: 0.24, detail: 16 }).translate(0, 0.046, 0),
+      pebble(0.017, 0.03, 0.0135, { square: 0.1, detail: 12 }).rotateZ(-side * 0.3).translate(side * 0.021, 0.034, -0.007),
+    ]),
+  );
+  hand.add(mesh(palm, skin));
+  const tips = group([mesh(fingerBones(side, 2), skin, { shadow: false })], { at: [0, BONES[1], 0] });
+  const middles = group([mesh(fingerBones(side, 1), skin, { shadow: false }), tips], { at: [0, BONES[0], 0] });
+  const knuckles = group([mesh(fingerBones(side, 0), skin), middles], { at: [0, KNUCKLES, 0] });
+  hand.add(knuckles);
+  const thumbTip = group([mesh(limb(0.0112, 0.0093, 0.03, 8), skin, { shadow: false })], { at: [0, 0.04, 0] });
+  const thumb = group([mesh(limb(0.0132, 0.0115, 0.04, 8), skin), thumbTip], { at: [side * 0.031, 0.022, -0.006] });
   hand.add(thumb);
-  return { hand, fingers };
+  return { hand, knuckles, middles, tips, thumb, thumbTip };
+}
+
+// A shoe, from the ankle: its heel is behind and its toe 0.19 in front
+function shoeShapes(ankle) {
+  const key = Math.round(ankle * 1000);
+  const floor = -ankle;
+  const upper = once(`shoe:${key}`, () =>
+    reshape(new THREE.SphereGeometry(1, 22, 16), (point) => {
+      const along = Math.sign(point.z) * Math.abs(point.z) ** 0.8;
+      const toe = smooth(along, -0.35, 0.95);
+      const wide = 0.05 * (1 - 0.22 * smooth(-along, 0.1, 1)) * (1 - 0.1 * smooth(along, 0.6, 1));
+      const high = 0.058 - 0.03 * toe;
+      point.set(
+        Math.sign(point.x) * Math.abs(point.x) ** 0.85 * wide,
+        floor + 0.016 + (point.y > 0 ? point.y ** 0.75 * high : point.y * 0.01),
+        0.064 + along * 0.127,
+      );
+    }),
+  );
+  const sole = once(`sole:${key}`, () =>
+    reshape(new THREE.SphereGeometry(1, 22, 10), (point) => {
+      const along = Math.sign(point.z) * Math.abs(point.z) ** 0.8;
+      const wide = 0.0525 * (1 - 0.2 * smooth(-along, 0.1, 1)) * (1 - 0.1 * smooth(along, 0.6, 1));
+      point.set(Math.sign(point.x) * Math.abs(point.x) ** 0.8 * wide, floor + 0.0105 + Math.sign(point.y) * Math.abs(point.y) ** 0.4 * 0.0105, 0.064 + along * 0.131);
+    }),
+  );
+  return { upper, sole };
 }
 
 /**
@@ -166,18 +306,21 @@ export function createFigure(look) {
   const top = matte(look.top, 0.86);
   const bottom = matte(look.bottom, 0.9);
   const shoe = gloss(look.shoes, 0.5);
+  const sole = matte(look.shoes === 0xa9a59c ? 0x6f6b64 : 0x17161a, 0.85);
   const sleeve = look.sleeves === "long" ? top : skin;
   const root = group([], { name: "figure" });
 
-  const pelvis = mesh(sphere(1, 22), bottom, { at: [0, -0.01, 0], scale: [0.15 * wide * s, 0.12 * s, 0.108 * wide * s] });
+  const pelvis = mesh(sphere(1, 28), bottom, { at: [0, -0.01, 0], scale: [0.15 * wide * s, 0.12 * s, 0.108 * wide * s] });
   // The waist: where the shirt meets the trousers, and where the back bends
-  const belly = mesh(sphere(1, 22), top, { scale: [0.138 * wide * s, 0.1 * s, 0.098 * wide * s] });
+  const belly = mesh(sphere(1, 28), top, { scale: [0.132 * wide * s, 0.1 * s, 0.087 * wide * s] });
   // The trunk, turned like a vase and pressed flatter: narrow at the waist,
   // widest at the shoulders, closing in to the neck
   const chest = group();
-  const trunk = [[0.0, -0.06], [0.11, -0.055], [0.128, -0.02], [0.134, 0.04], [0.146, 0.12], [0.163, 0.2], [0.176, 0.255], [0.168, 0.292], [0.13, 0.318], [0.075, 0.332], [0.05, 0.34], [0, 0.342]];
-  chest.add(mesh(lathe(trunk.map(([r, y]) => [r * s, y * s]), 28), top, { scale: [wide * 1.05, 1, 0.66 * wide] }));
-  chest.add(mesh(cylinder(0.042 * s, 0.05 * s, 0.1 * s, 14), skin, { at: [0, size.neck + 0.035, 0.004] }));
+  // (It comes down over the waist like a shirt, so the waist can bend inside it without a crease)
+  const trunk = [[0.0, -0.085], [0.09, -0.083], [0.121, -0.07], [0.13, -0.04], [0.133, 0.0], [0.136, 0.05], [0.146, 0.12], [0.155, 0.165], [0.164, 0.205], [0.173, 0.24], [0.177, 0.265], [0.172, 0.288], [0.155, 0.306], [0.125, 0.32], [0.09, 0.33], [0.06, 0.337], [0.03, 0.341], [0, 0.342]];
+  chest.add(mesh(lathe(trunk.map(([r, y]) => [r * s, y * s]), 40), top, { scale: [wide * 1.05, 1, 0.66 * wide] }));
+  // The neck: from inside the shoulders to inside the head, so neither end shows however the head turns
+  chest.add(mesh(limb(0.05 * s, 0.045 * s, 0.11 * s, 16), skin, { at: [0, size.neck - 0.03 * s, 0.002] }));
   const { head, mouth } = makeHead(look);
   head.scale.setScalar(0.96 + s * 0.06);
   root.add(pelvis, belly, chest, head);
@@ -186,19 +329,20 @@ export function createFigure(look) {
   const legs = {};
   const hands = {};
   for (const [name, side] of [["L", 1], ["R", -1]]) {
-    const { hand, fingers } = makeHand(look, side);
+    const made = makeHand(look, side);
+    const { hand } = made;
     hands[name] = hand;
     arms[name] = {
       side,
       upper: mesh(limb(0.052 * s, 0.041 * s, size.upper), top),
       fore: mesh(limb(0.0425 * s, 0.031 * s, size.fore), sleeve),
-      hand,
-      fingers,
+      ...made,
       elbow: V(),
       shoulder: V(),
       wrist: V(),
     };
-    const foot = group([mesh(box(0.098, 0.072, 0.25, 0.03), shoe, { at: [0, -size.ankle + 0.036, 0.065] })]);
+    const shapes = shoeShapes(size.ankle);
+    const foot = group([mesh(shapes.upper, shoe), mesh(shapes.sole, sole)], { name: `foot-${name}` });
     legs[name] = {
       side,
       thigh: mesh(limb(0.078 * s * wide, 0.058 * s, size.thigh), bottom),
@@ -237,6 +381,20 @@ export function createFigure(look) {
     if (side.lengthSq() < 1e-8) side.set(dir.z, 0, -dir.x).addScaledVector(dir, 0);
     side.normalize();
     mid.copy(root).addScaledVector(dir, along).addScaledVector(side, out);
+  }
+
+  // Closes a hand: 0 is flat, about 0.4 the curve of fingers on a keyboard,
+  // 0.75 is round a neck or a pipe, and 1 is a fist round a stick
+  function curl(arm, grip) {
+    const g = clamp(grip, 0, 1);
+    const fist = smooth(g, 0.8, 1);
+    arm.knuckles.rotation.x = -(0.9 * g + 0.5 * fist);
+    arm.middles.rotation.x = -(0.8 * g + 0.85 * fist);
+    arm.tips.rotation.x = -(0.5 * g + 0.45 * fist);
+    // The thumb comes round to meet the fingers, and across them in a fist
+    v.a.set(arm.side * (0.72 - 0.56 * g - 0.5 * fist), 0.7, -(0.12 + 0.58 * g));
+    facing(arm.thumb.quaternion, v.a, v.b.set(arm.side * 0.4, 0, 1));
+    arm.thumbTip.rotation.x = -(0.12 + 0.55 * g);
   }
 
   /**
@@ -288,7 +446,7 @@ export function createFigure(look) {
       if (want.palm) v.back.copy(want.palm).negate();
       else v.back.set(0, 1, 0);
       facing(arm.hand.quaternion, forward, v.back);
-      arm.fingers.rotation.x = -(want.grip ?? 0.25) * 1.5;
+      curl(arm, want.grip ?? 0.25);
 
       const leg = legs[name];
       const foot = p[name === "L" ? "footL" : "footR"];

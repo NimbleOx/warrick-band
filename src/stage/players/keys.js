@@ -27,9 +27,9 @@ function keyboard(lo, hi, { lights = 14 } = {}) {
   whites.forEach((midi, i) => place.set(midi, wide / 2 - (i + 0.5) * KEY));
   for (const midi of blacks) place.set(midi, ((place.get(midi - 1) ?? wide / 2) + (place.get(midi + 1) ?? -wide / 2)) / 2);
   const matrix = new THREE.Matrix4();
-  const ivory = new THREE.InstancedMesh(box(KEY - 0.0022, 0.02, 0.145, 0.003), matte(0xb9b4aa, 0.55), whites.length);
+  const ivory = new THREE.InstancedMesh(box(KEY - 0.0022, 0.02, 0.145, 0.003, 2), matte(0xb9b4aa, 0.55), whites.length);
   whites.forEach((midi, i) => ivory.setMatrixAt(i, matrix.makeTranslation(place.get(midi), -0.01, 0.0725)));
-  const ebony = new THREE.InstancedMesh(box(KEY * 0.56, 0.022, 0.092, 0.003), gloss(0x0e0e11, 0.3), blacks.length);
+  const ebony = new THREE.InstancedMesh(box(KEY * 0.56, 0.022, 0.092, 0.003, 2), gloss(0x0e0e11, 0.3), blacks.length);
   blacks.forEach((midi, i) => ebony.setMatrixAt(i, matrix.makeTranslation(place.get(midi), 0.002, 0.099)));
   for (const keys of [ivory, ebony]) {
     keys.castShadow = false;
@@ -38,7 +38,7 @@ function keyboard(lo, hi, { lights = 14 } = {}) {
   }
   // Lights to lay over the keys that are down
   const lamps = [...Array(lights)].map(() => {
-    const lamp = mesh(box(KEY - 0.002, 0.005, 0.143, 0.001), lit(ACCENT, { base: 0xf2a65a, strength: 7 }), { shadow: false, receive: false });
+    const lamp = mesh(box(KEY - 0.002, 0.005, 0.143, 0.001, 1), lit(ACCENT, { base: 0xf2a65a, strength: 7 }), { shadow: false, receive: false });
     lamp.visible = false;
     made.add(lamp);
     return lamp;

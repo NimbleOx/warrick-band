@@ -18,15 +18,26 @@ import { deal } from "./strings.js";
 const brass = () => metal(0xb8862f, 0.45);
 const silver = () => metal(0xa9adb6, 0.42);
 
-// A bell: a flare of `long` ending `wide` across, opening along +y from the origin
-function bell(long, wide, throat, material) {
-  const profile = [];
-  for (let i = 0; i <= 12; i++) {
-    const t = i / 12;
-    profile.push([throat + (wide / 2 - throat) * t ** 3.2, t * long]);
+// A bell: a flare of `long` ending `wide` across, opening along +y from the
+// origin, with a rolled rim. Given `inside`, the last half of it is lined with
+// that: the lining follows the flare, just within the metal.
+function bell(long, wide, throat, material, inside) {
+  const profile = (from, within) => {
+    const list = [];
+    for (let i = 0; i <= 26; i++) {
+      const t = from + (1 - from) * (i / 26);
+      list.push([Math.max(0.001, throat + (wide / 2 - throat) * t ** 3.2 - within), t * long]);
+    }
+    return list;
+  };
+  const flare = mesh(lathe(profile(0, 0), 48), material);
+  flare.material.side = THREE.DoubleSide;
+  const rim = Math.max(0.0022, wide * 0.011);
+  const made = group([flare, mesh(torus(wide / 2, rim, Math.PI * 2, 48), material, { at: [0, long, 0], turn: [Math.PI / 2, 0, 0] })]);
+  if (inside) {
+    inside.side = THREE.DoubleSide;
+    made.add(mesh(lathe(profile(0.5, rim), 48), inside, { shadow: false }));
   }
-  const made = mesh(lathe(profile, 28), material);
-  made.material.side = THREE.DoubleSide;
   return made;
 }
 
@@ -50,9 +61,9 @@ function trumpet({ muted }) {
     made.add(cap);
   }
   const inside = glowing();
-  const flare = bell(0.2, 0.125, 0.0075, m);
+  const flare = bell(0.2, 0.125, 0.0075, m, inside);
   flare.position.set(0, 0.34, -0.035);
-  made.add(flare, mesh(cylinder(0.058, 0.02, 0.05, 20, true), inside, { at: [0, 0.512, -0.035], shadow: false }));
+  made.add(flare);
   if (muted) made.add(mesh(cylinder(0.05, 0.022, 0.09, 18), metal(0xb9bcc4, 0.4), { at: [0, 0.535, -0.035] }));
   return {
     made, inside, fingers, press: [0, 0, -0.01],
@@ -81,9 +92,9 @@ function trombone() {
   made.add(mesh(pipe([[0, 0.08, -0.1], [-0.02, -0.12, -0.08], [-0.05, -0.3, -0.03], [-0.09, -0.36, 0.02], [-0.13, -0.3, 0.05], [-0.14, -0.1, 0.05], [-0.14, 0.2, 0.05]], 0.009, { steps: 6, sides: 8 }), m));
   made.add(rod([-0.02, -0.1, -0.08], [-0.14, -0.1, 0.05], 0.005, m));
   const inside = glowing();
-  const flare = bell(0.36, 0.21, 0.011, m);
+  const flare = bell(0.36, 0.21, 0.011, m, inside);
   flare.position.set(-0.14, 0.2, 0.05);
-  made.add(flare, mesh(cylinder(0.098, 0.03, 0.09, 24, true), inside, { at: [-0.14, 0.512, 0.05], shadow: false }));
+  made.add(flare);
   // The outer slide, which moves
   const slide = group([
     rod([0, 0.14, 0], [0, 0.78, 0], 0.0075, m), rod([0, 0.14, -0.1], [0, 0.78, -0.1], 0.0075, m),
@@ -116,7 +127,7 @@ function horn() {
   }
   // The bell, opening back and to the right
   const inside = glowing();
-  const flare = group([bell(0.26, 0.3, 0.014, m), mesh(cylinder(0.14, 0.04, 0.09, 24, true), inside, { at: [0, 0.215, 0], shadow: false })], { at: [0.12, 0.2, -0.33] });
+  const flare = group([bell(0.26, 0.3, 0.014, m, inside)], { at: [0.12, 0.2, -0.33] });
   flare.quaternion.setFromUnitVectors(V(0, 1, 0), V(0.72, -0.48, -0.5).normalize());
   made.add(flare, mesh(pipe([[0.12, 0.2, -0.33], [0.1, 0.3, -0.3], [0.1, 0.3, -0.2]], 0.013, { sides: 8 }), m));
   return {
@@ -143,7 +154,7 @@ function tuba() {
     made.add(cap);
   }
   const inside = glowing();
-  const flare = group([bell(0.34, 0.4, 0.04, m), mesh(cylinder(0.185, 0.07, 0.1, 28, true), inside, { at: [0, 0.285, 0], shadow: false })], { at: [-0.26, 0.1, 0.0], turn: [Math.PI / 2, 0, 0] });
+  const flare = group([bell(0.34, 0.4, 0.04, m, inside)], { at: [-0.26, 0.1, 0.0], turn: [Math.PI / 2, 0, 0] });
   made.add(flare);
   return {
     made, inside, fingers, press: [0, 0.01, 0], seat: 0.5,
@@ -169,7 +180,7 @@ function sax() {
   made.add(rod([0, 0.2, -0.03], [0, 0.74, -0.03], 0.022, m, { radiusB: 0.04, sides: 14 }));
   made.add(mesh(torus(0.065, 0.042, Math.PI, 20), m, { at: [0, 0.74, 0.035], turn: [0, Math.PI / 2, 0] }));
   const inside = glowing();
-  const flare = group([bell(0.24, 0.16, 0.045, m), mesh(cylinder(0.075, 0.045, 0.06, 20, true), inside, { at: [0, 0.2, 0], shadow: false })], { at: [0, 0.74, 0.1], turn: [Math.PI - 0.25, 0, 0] });
+  const flare = group([bell(0.24, 0.16, 0.045, m, inside)], { at: [0, 0.74, 0.1], turn: [Math.PI - 0.25, 0, 0] });
   made.add(flare);
   const keys = glowing(0xfff1d6);
   const fingers = keywork(0.28, 0.68, 9, 0.014, keys, -0.002);

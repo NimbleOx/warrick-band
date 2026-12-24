@@ -162,7 +162,7 @@ function createShaker(part, hits, ctx) {
     p.R.at.set(-0.24, 1.22 + back * 0.05, 0.36 - back * 0.13);
     p.R.dir.set(0.25, 0.35 + back * 0.5, 1);
     p.R.palm.set(1, 0, 0);
-    p.R.grip = 0.85;
+    p.R.grip = 1;
     // The other hand keeps time
     p.L.at.set(0.27, 1.02 + beat * 0.03, 0.16);
     p.L.dir.set(-0.2, 0.2, 1);

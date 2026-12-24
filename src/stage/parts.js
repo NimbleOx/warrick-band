@@ -5,6 +5,7 @@
 // left hand is on +x and their right on -x.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
@@ -77,27 +78,34 @@ function sharedGeometry(key, make) {
   }
   return geometries.get(key);
 }
+/** A shape that's made the first time it's asked for and kept from song to song: `key` names it. */
+export const once = sharedGeometry;
 
 const r3 = (n) => Math.round(n * 1000) / 1000;
+// Enough sides for how big round a thing is: a thin rod needs few, a drum many
+const roundness = (radius, asked) => Math.max(asked, Math.min(48, Math.round(10 + radius * 280)));
 export const sphere = (radius = 1, detail = 20) =>
   sharedGeometry(`sphere:${r3(radius)}:${detail}`, () => new THREE.SphereGeometry(radius, detail, Math.round(detail * 0.7)));
-export const cylinder = (top, bottom, height, sides = 24, open = false) =>
-  sharedGeometry(`cyl:${r3(top)}:${r3(bottom)}:${r3(height)}:${sides}:${open}`, () => new THREE.CylinderGeometry(top, bottom, height, sides, 1, open));
-export const box = (w, h, d, round = 0) =>
-  sharedGeometry(`box:${r3(w)}:${r3(h)}:${r3(d)}:${r3(round)}`, () =>
-    round > 0 ? new RoundedBoxGeometry(w, h, d, 3, Math.min(round, w / 2, h / 2, d / 2)) : new THREE.BoxGeometry(w, h, d));
-export const torus = (radius, tube, arc = Math.PI * 2, sides = 32) =>
-  sharedGeometry(`torus:${r3(radius)}:${r3(tube)}:${r3(arc)}:${sides}`, () => new THREE.TorusGeometry(radius, tube, 10, sides, arc));
+export const cylinder = (top, bottom, height, sides = 24, open = false) => {
+  const round = roundness(Math.max(top, bottom), sides);
+  return sharedGeometry(`cyl:${r3(top)}:${r3(bottom)}:${r3(height)}:${round}:${open}`, () => new THREE.CylinderGeometry(top, bottom, height, round, 1, open));
+};
+/** A box, with its edges rounded by `round`: `detail` is how finely (a keyboard has a lot of keys, so they ask for less). */
+export const box = (w, h, d, round = 0, detail = 4) =>
+  sharedGeometry(`box:${r3(w)}:${r3(h)}:${r3(d)}:${r3(round)}:${detail}`, () =>
+    round > 0 ? new RoundedBoxGeometry(w, h, d, detail, Math.min(round, w / 2, h / 2, d / 2)) : new THREE.BoxGeometry(w, h, d));
+export const torus = (radius, tube, arc = Math.PI * 2, sides = 40) =>
+  sharedGeometry(`torus:${r3(radius)}:${r3(tube)}:${r3(arc)}:${sides}`, () => new THREE.TorusGeometry(radius, tube, 12, sides, arc));
 
 /**
  * A limb: a tapered rod with rounded ends, from the origin up +y for `length`.
  * Its ends are half spheres centred on the joints, so two limbs meeting at a
  * joint overlap into a ball whichever way they bend.
  */
-export const limb = (r0, r1, length, sides = 14) =>
-  sharedGeometry(`limb:${r3(r0)}:${r3(r1)}:${r3(length)}:${sides}`, () => {
+export const limb = (r0, r1, length, sides = 18) =>
+  sharedGeometry(`limb:${Math.round(r0 * 1e4)}:${Math.round(r1 * 1e4)}:${Math.round(length * 1e4)}:${sides}`, () => {
     const profile = [];
-    const cap = 5;
+    const cap = sides > 12 ? 6 : sides > 8 ? 4 : 3;
     for (let i = 0; i <= cap; i++) {
       const a = (-Math.PI / 2) * (1 - i / cap);
       profile.push(new THREE.Vector2(Math.cos(a) * r0, Math.sin(a) * r0));
@@ -109,13 +117,100 @@ export const limb = (r0, r1, length, sides = 14) =>
     return new THREE.LatheGeometry(profile, sides);
   });
 
+/**
+ * Moves every point of a shape: `move(point)` changes the point it's given.
+ * The shape's seams are closed up and it's shaded smooth afterwards, so this
+ * is how a ball becomes a head, a palm or a shoe.
+ */
+export function reshape(geometry, move) {
+  const points = geometry.attributes.position;
+  const point = V();
+  for (let i = 0; i < points.count; i++) {
+    move(point.fromBufferAttribute(points, i));
+    points.setXYZ(i, point.x, point.y, point.z);
+  }
+  return smoothed(geometry);
+}
+
+/** A shape with its seams closed and shaded smooth all over. */
+export function smoothed(geometry) {
+  geometry.deleteAttribute("normal");
+  geometry.deleteAttribute("uv");
+  const made = mergeVertices(geometry, 1e-5);
+  made.computeVertexNormals();
+  return made;
+}
+
+const power = (x, e) => Math.sign(x) * Math.abs(x) ** e;
+
+/**
+ * A rounded lump: an ellipsoid of radii x, y and z that gets boxier as
+ * `square` goes from 0 to 1, and narrower by `taper` (a fraction) at its -y end.
+ */
+export function pebble(x, y, z, { square = 0.4, taper = 0, detail = 16 } = {}) {
+  const e = 1 - square * 0.65;
+  return reshape(new THREE.SphereGeometry(1, detail, Math.round(detail * 0.75)), (point) => {
+    point.set(power(point.x, e), power(point.y, e), power(point.z, e));
+    const narrow = 1 - taper * (1 - point.y) * 0.5;
+    point.set(point.x * x * narrow, point.y * y, point.z * z * (1 - (1 - narrow) * 0.4));
+  });
+}
+
+/**
+ * A sheet through the points `at(u, v, point)` gives for each u in `us` and v
+ * in `vs` (lists of numbers), shaded smooth. Its outside is the side from
+ * which u runs anticlockwise as v runs down.
+ */
+export function sheet(us, vs, at) {
+  const positions = [];
+  const point = V();
+  for (const v of vs) {
+    for (const u of us) {
+      at(u, v, point);
+      positions.push(point.x, point.y, point.z);
+    }
+  }
+  const index = [];
+  const across = us.length;
+  for (let j = 0; j < vs.length - 1; j++) {
+    for (let i = 0; i < across - 1; i++) {
+      const a = j * across + i;
+      const b = a + across;
+      index.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(index);
+  const made = mergeVertices(geometry, 1e-5);
+  made.computeVertexNormals();
+  return made;
+}
+
+/** Numbers from `from` to `to` in `count` steps, with extra ones crowded into the last `lip` of each end named in `ends` ("a", "b" or "ab"). */
+export function ticks(from, to, count, lip = 0, ends = "") {
+  const list = [];
+  for (let i = 0; i <= count; i++) list.push(from + ((to - from) * i) / count);
+  if (lip > 0) {
+    for (const f of [0.04, 0.12, 0.25, 0.42, 0.62, 0.82]) {
+      if (ends.includes("a")) list.push(from + lip * f);
+      if (ends.includes("b")) list.push(to - lip * f);
+    }
+  }
+  return list.filter((n) => n >= Math.min(from, to) && n <= Math.max(from, to)).sort((a, b) => a - b).filter((n, i, all) => i === 0 || n - all[i - 1] > 1e-4);
+}
+
+/** Several shapes as one (each is left as it was). */
+export const merged = (list) => mergeGeometries(list, false);
+
 /** A shape turned on a lathe: `profile` is [[radius, height], ...] from the bottom up. */
-export const lathe = (profile, sides = 32) => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides);
+export const lathe = (profile, sides = 32) =>
+  new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), roundness(Math.max(...profile.map(([r]) => r)), sides));
 
 /** A pipe through `points` ([[x, y, z], ...]), smoothly curved. */
 export function pipe(points, radius, { closed = false, steps = 6, sides = 10 } = {}) {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => (p.isVector3 ? p : V(...p))), closed, "catmullrom", 0.5);
-  return new THREE.TubeGeometry(curve, Math.max(2, points.length * steps), radius, sides, closed);
+  return new THREE.TubeGeometry(curve, Math.max(2, points.length * Math.max(steps, 8)), radius, Math.max(sides, Math.min(24, Math.round(8 + radius * 320))), closed);
 }
 
 /** A flat outline ([[x, y], ...], smoothed through the points) given a thickness, centred on z. */
@@ -125,7 +220,7 @@ export function slab(outline, depth, { bevel = 0.006, curved = true } = {}) {
   if (curved) shape.splineThru([...points, points[0]]);
   else shape.setFromPoints(points);
   const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: depth - bevel * 2, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 10,
+    depth: depth - bevel * 2, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 18,
   });
   geometry.translate(0, 0, -depth / 2 + bevel);
   return geometry;
