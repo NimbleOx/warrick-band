@@ -31,7 +31,6 @@ const STORAGE_KEY = "visualizer";
 // The one that's showing is in the address too (?view=band), so a link opens on
 // the same picture: see address.js.
 const PARAM = "view";
-const known = (id) => VISUALIZERS.some((v) => v.id === id);
 
 // Decibels to 0–1 for drawing: -85 dB and below is nothing, -10 dB is full.
 const SILENT = -85;
@@ -59,11 +58,15 @@ function bandLevels({ spectrum, hzPerBin }, out, lo = 25, hi = 16000) {
 // started (null before), and `isPlaying()` says whether the song is running.
 // `band` is what the band on stage needs: its own `canvas`, a `note` to say what
 // it's waiting for, and the feeds createStage() takes (see src/stage/index.js).
-export function createVisuals(canvas, { analysers, isPlaying, band }) {
+// A page with no band (the Magenta page has no written-out songs to cast one
+// from) leaves it out, and isn't offered that one: `list` is what it can show.
+export function createVisuals(canvas, { analysers, isPlaying, band = null }) {
   const ctx = canvas.getContext("2d");
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const made = new Map();
-  let mode = [inAddress(PARAM), localStorage.getItem(STORAGE_KEY)].find(known) ?? VISUALIZERS[0].id;
+  const list = VISUALIZERS.filter((v) => band || !v.stage);
+  const known = (id) => list.some((v) => v.id === id);
+  let mode = [inAddress(PARAM), localStorage.getItem(STORAGE_KEY)].find(known) ?? list[0].id;
   toAddress(PARAM, mode);
   let last = performance.now();
   let song = null;
@@ -79,6 +82,7 @@ export function createVisuals(canvas, { analysers, isPlaying, band }) {
   };
 
   const say = (text) => {
+    if (!band) return;
     band.note.textContent = text;
     band.note.hidden = !text;
   };
@@ -87,7 +91,7 @@ export function createVisuals(canvas, { analysers, isPlaying, band }) {
   function arrange() {
     canvas.parentElement.classList.toggle("tall", now().tall === true);
     canvas.hidden = onStage();
-    band.canvas.hidden = !onStage();
+    if (band) band.canvas.hidden = !onStage();
     if (!onStage()) return say("");
     if (stage || staging) return;
     say("Setting the stage…");
@@ -105,7 +109,7 @@ export function createVisuals(canvas, { analysers, isPlaying, band }) {
     );
   }
   // A picture that's scrolled out of sight isn't drawn: the stage is real work for the graphics card
-  new IntersectionObserver(([entry]) => (seen = entry.isIntersecting)).observe(band.canvas.parentElement);
+  new IntersectionObserver(([entry]) => (seen = entry.isIntersecting)).observe(canvas.parentElement);
 
   function frame(now) {
     requestAnimationFrame(frame);
@@ -145,6 +149,8 @@ export function createVisuals(canvas, { analysers, isPlaying, band }) {
   requestAnimationFrame(frame);
 
   return {
+    /** The visualizers this page can show, in the order V goes through them. */
+    list,
     get mode() {
       return mode;
     },
