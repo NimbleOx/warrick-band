@@ -1,9 +1,10 @@
 // The track view: one row per instrument, the whole song left to right, with a
 // mark for every note (like the arrangement window of a recording program).
 // What the song plays comes from record.js; this file draws it.
+import { shownInAddress, toAddress } from "../address.js";
 import { knownTracks, tracksOf } from "./record.js";
 
-const OPEN_KEY = "tracks";
+const OPEN_KEY = "tracks"; // in localStorage, and ?tracks=1 in the address
 const ROW = 18; // height of a track in CSS pixels
 const HEAD = 18; // the strip of section names above the tracks
 const LOOP_BARS = 16; // how much of a song with no end to show
@@ -25,7 +26,7 @@ const readable = (name) =>
  * player when the chart is clicked.
  */
 export function createTracksView(ui, { seek }) {
-  let open = localStorage.getItem(OPEN_KEY) === "1";
+  let open = shownInAddress(OPEN_KEY) ?? localStorage.getItem(OPEN_KEY) === "1";
   let song = null;
   let tracks = null; // null while listening
   let bars = 0;
@@ -180,9 +181,11 @@ export function createTracksView(ui, { seek }) {
 
   // ── Controls ────────────────────────────────────────────────
 
-  function setOpen(value) {
+  // Opens or shuts the panel. It's remembered when it's your doing (see address.js)
+  function setOpen(value, yours = true) {
     open = value;
-    localStorage.setItem(OPEN_KEY, open ? "1" : "0");
+    if (yours) localStorage.setItem(OPEN_KEY, open ? "1" : "0");
+    toAddress(OPEN_KEY, open ? 1 : 0);
     ui.panel.hidden = !open;
     ui.toggle.setAttribute("aria-expanded", String(open));
     ui.toggle.textContent = open ? "Hide tracks" : "Show tracks";
@@ -197,7 +200,7 @@ export function createTracksView(ui, { seek }) {
     seek(Math.floor(((event.clientX - box.left) / box.width) * bars));
   });
   new ResizeObserver(() => open && draw()).observe(ui.chart);
-  setOpen(open);
+  setOpen(open, false);
 
   return {
     show,

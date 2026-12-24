@@ -15,6 +15,8 @@
 // The picture is a strip for the ones that read across it, and four wide by
 // three tall for the ones marked `tall` (the size is in style.css).
 
+import { inAddress, toAddress } from "./address.js";
+
 export const VISUALIZERS = [
   { id: "bars", name: "Bars", create: bars },
   { id: "scope", name: "Scope", create: scope },
@@ -27,16 +29,9 @@ const ACCENT = "#f2a65a";
 const BACKGROUND = [21, 22, 28]; // the canvas's own background, #15161c
 const STORAGE_KEY = "visualizer";
 // The one that's showing is in the address too (?view=band), so a link opens on
-// the same picture. The address wins over what was picked last time.
+// the same picture: see address.js.
 const PARAM = "view";
 const known = (id) => VISUALIZERS.some((v) => v.id === id);
-
-function writeAddress(id) {
-  const url = new URL(location.href);
-  if (url.searchParams.get(PARAM) === id) return;
-  url.searchParams.set(PARAM, id);
-  history.replaceState(history.state, "", url.href.replaceAll("%2C", ",")); // as main.js writes ?tags=a,b
-}
 
 // Decibels to 0–1 for drawing: -85 dB and below is nothing, -10 dB is full.
 const SILENT = -85;
@@ -68,9 +63,8 @@ export function createVisuals(canvas, { analysers, isPlaying, band }) {
   const ctx = canvas.getContext("2d");
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const made = new Map();
-  const wanted = [new URLSearchParams(location.search).get(PARAM), localStorage.getItem(STORAGE_KEY)].find(known);
-  let mode = wanted ?? VISUALIZERS[0].id;
-  writeAddress(mode); // (a link's picture isn't remembered as your own until you pick one)
+  let mode = [inAddress(PARAM), localStorage.getItem(STORAGE_KEY)].find(known) ?? VISUALIZERS[0].id;
+  toAddress(PARAM, mode);
   let last = performance.now();
   let song = null;
   let stage = null; // the band's stage, once its code has arrived
@@ -158,7 +152,7 @@ export function createVisuals(canvas, { analysers, isPlaying, band }) {
       if (id === mode || !known(id)) return;
       mode = id;
       localStorage.setItem(STORAGE_KEY, id);
-      writeAddress(id);
+      toAddress(PARAM, id);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       arrange();
