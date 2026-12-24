@@ -9,7 +9,8 @@ import * as initialLibrary from "./library.js";
 import { sectionAt } from "./lib/music.js";
 import { TAG_GROUPS, byTagOrder } from "./tags.js";
 import { tracksOf } from "./tracks/record.js";
-import { VISUALIZERS, createVisuals } from "./visualizers.js";
+import { createVisuals } from "./visualizers.js";
+import { keepAudioAwake, wakeAudio } from "./wake-audio.js";
 import "./style.css";
 
 const $ = (id) => document.getElementById(id);
@@ -470,9 +471,13 @@ function showPosition(n, { lit = true } = {}) {
 // ── Audio ───────────────────────────────────────────────────
 
 // Sets the sound up, once. Two quick clicks share the same setup, so the step
-// callback and the master chain are never added twice.
+// callback and the master chain are never added twice. The sound itself is
+// started every time, not just the first: a phone may have stopped it since
+// (see wake-audio.js).
 function ensureAudio() {
-  audioReady ??= Tone.start().then(setUpAudio, (error) => {
+  const awake = wakeAudio();
+  awake.catch(() => {});
+  audioReady ??= awake.then(setUpAudio, (error) => {
     audioReady = null; // so the next click tries again
     throw error;
   });
@@ -495,6 +500,7 @@ function setUpAudio() {
 
   transport().scheduleRepeat(onStep, "16n");
   audio = { fader, fft, wave };
+  keepAudioAwake(isPlaying);
   setTransport(); // at the slider's tempo, if it was moved before the first Play
 }
 
@@ -786,7 +792,7 @@ function pickVisualizer(id) {
   markedSong = markedSection = null; // so the waterfall labels where we are now
 }
 
-for (const { id, name } of VISUALIZERS) {
+for (const { id, name } of visuals.list) {
   const button = document.createElement("button");
   button.type = "button";
   button.dataset.id = id;
@@ -866,8 +872,8 @@ document.addEventListener("keydown", (e) => {
     ui.search.focus();
     ui.search.select();
   } else if (e.key === "v" || e.key === "V") {
-    const i = VISUALIZERS.findIndex((v) => v.id === visuals.mode);
-    pickVisualizer(VISUALIZERS[(i + (e.shiftKey ? -1 : 1) + VISUALIZERS.length) % VISUALIZERS.length].id);
+    const i = visuals.list.findIndex((v) => v.id === visuals.mode);
+    pickVisualizer(visuals.list[(i + (e.shiftKey ? -1 : 1) + visuals.list.length) % visuals.list.length].id);
   } else if (e.key === "t" || e.key === "T") {
     tracksView.toggle();
   } else if (e.key === "c" || e.key === "C") {

@@ -1,7 +1,8 @@
 // The Magenta page: a whole song in a style, from one number. Magenta writes the
 // themes; the style's rules shape them and arrange the song around them.
 import * as Tone from "tone";
-import { VISUALIZERS, createVisuals } from "../visualizers.js";
+import { createVisuals } from "../visualizers.js";
+import { keepAudioAwake, wakeAudio } from "../wake-audio.js";
 import { createPlayer } from "./engine.js";
 import { STEPS, isLoaded, load } from "./models.js";
 import { newSeed } from "./random.js";
@@ -140,14 +141,20 @@ function writeAddress() {
   if (key.root !== song.key.root || key.scale !== song.key.scale) q.set("key", `${KEY_IDS[key.root]}-${key.scale}`);
   if (bpm !== song.bpm) q.set("bpm", bpm);
   if (song.wildness !== 1) q.set("wild", song.wildness.toFixed(1));
+  // The visualizer keeps its own place in the address (see address.js)
+  const view = new URLSearchParams(location.search).get("view");
+  if (view) q.set("view", view);
   history.replaceState(null, "", `?${q}`);
 }
 
 // ── Audio and Magenta ───────────────────────────────────────
 
 function ensureAudio() {
+  // Started every time, not just the first: a phone may have stopped the sound since (see wake-audio.js)
+  const awake = wakeAudio();
+  awake.catch(() => {});
   audioReady ??= (async () => {
-    await Tone.start();
+    await awake;
     // Magenta thinks on the main thread, which can hold up the scheduler for a
     // moment; scheduling further ahead keeps the beat steady through it.
     Tone.getContext().lookAhead = 0.3;
@@ -160,6 +167,7 @@ function ensureAudio() {
     Tone.getDestination().fan(fft, wave);
     audio = { fft, wave };
     transport().bpm.value = settings.bpm;
+    keepAudioAwake(isPlaying);
   })();
   return audioReady;
 }
@@ -716,7 +724,7 @@ function pickVisualizer(id) {
   markedSection = null; // so the waterfall labels where we are now
 }
 
-for (const { id, name } of VISUALIZERS) {
+for (const { id, name } of visuals.list) {
   const button = document.createElement("button");
   button.type = "button";
   button.dataset.id = id;
@@ -805,8 +813,8 @@ document.addEventListener("keydown", (e) => {
     pickStyle(STYLES[(i + (e.shiftKey ? -1 : 1) + STYLES.length) % STYLES.length]);
   } else if (e.key === "r" || e.key === "R") toggleRules();
   else if (e.key === "v" || e.key === "V") {
-    const i = VISUALIZERS.findIndex((v) => v.id === visuals.mode);
-    pickVisualizer(VISUALIZERS[(i + (e.shiftKey ? -1 : 1) + VISUALIZERS.length) % VISUALIZERS.length].id);
+    const i = visuals.list.findIndex((v) => v.id === visuals.mode);
+    pickVisualizer(visuals.list[(i + (e.shiftKey ? -1 : 1) + visuals.list.length) % visuals.list.length].id);
   }
 });
 
