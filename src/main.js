@@ -1,6 +1,7 @@
 // The player: song list, transport, sections and display.
 // The music lives in src/songs/; this file only plays it.
 import * as Tone from "tone";
+import { setAddress } from "./address.js";
 import { createCodeView } from "./code/view.js";
 import { createPlaylist } from "./playlist/view.js";
 import { createTracksView } from "./tracks/view.js";
@@ -89,6 +90,7 @@ let playing = false; // what the Play button says: the song is playing, or about
 let turns = 0;
 // The song list shows only songs with all of these tags that match the search.
 // Both live in the URL (?tags=chill,jazzy&q=piano), so a filtered list can be bookmarked.
+// (So do the visualizer and whether the tracks and the code are showing: see address.js.)
 const params = new URLSearchParams(location.search);
 let activeTags = new Set((params.get("tags") ?? params.get("tag") ?? "").split(",").filter(Boolean));
 let query = params.get("q") ?? "";
@@ -183,7 +185,7 @@ function saveFilters() {
   else url.searchParams.delete("tags");
   if (query.trim()) url.searchParams.set("q", query.trim());
   else url.searchParams.delete("q");
-  history.replaceState(null, "", url.href.replaceAll("%2C", ",")); // ?tags=chill,jazzy reads better
+  setAddress(url);
 }
 
 function setFilters({ tags = activeTags, search = query } = {}) {

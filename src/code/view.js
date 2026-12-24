@@ -7,10 +7,11 @@
 //     which chord, groove and melody lines are sounding, so only those light up
 //
 // Reading the source is in read.js; this file draws it and keeps it in step.
+import { shownInAddress, toAddress } from "../address.js";
 import { sectionAt } from "../lib/music.js";
 import { cellsOf, importsOf, outlineOf, patternOf, scorePosition, scoreStrings, tokenize } from "./read.js";
 
-const OPEN_KEY = "code";
+const OPEN_KEY = "code"; // in localStorage, and ?code=1 in the address
 const FOLLOW_KEY = "code-follow";
 
 const el = (tag, className, text) => {
@@ -25,7 +26,7 @@ const el = (tag, className, text) => {
  * `libSource(name)` return promises of a file's text.
  */
 export function createCodeView(ui, { sourceOf, libSource }) {
-  let open = localStorage.getItem(OPEN_KEY) === "1";
+  let open = shownInAddress(OPEN_KEY) ?? localStorage.getItem(OPEN_KEY) === "1";
   let follow = localStorage.getItem(FOLLOW_KEY) !== "0";
   let song = null;
   let file = null; // null = the song's own file, or the name of a file in src/lib/
@@ -236,9 +237,11 @@ export function createCodeView(ui, { sourceOf, libSource }) {
 
   // ── Controls ────────────────────────────────────────────────
 
-  function setOpen(value) {
+  // Opens or shuts the panel. It's remembered when it's your doing (see address.js)
+  function setOpen(value, yours = true) {
     open = value;
-    localStorage.setItem(OPEN_KEY, open ? "1" : "0");
+    if (yours) localStorage.setItem(OPEN_KEY, open ? "1" : "0");
+    toAddress(OPEN_KEY, open ? 1 : 0);
     ui.panel.hidden = !open;
     ui.toggle.setAttribute("aria-expanded", String(open));
     ui.toggle.textContent = open ? "Hide code" : "Show code";
@@ -257,7 +260,7 @@ export function createCodeView(ui, { sourceOf, libSource }) {
     if (ui.jump.value !== "") jumpTo(Number(ui.jump.value));
     ui.jump.value = "";
   });
-  setOpen(open);
+  setOpen(open, false);
 
   return {
     show,

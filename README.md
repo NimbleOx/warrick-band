@@ -17,7 +17,7 @@ To generate a song using a given seed, open `/magenta/` and choose one of the [e
 
 Click a title in the library to play it. Press `/` to search by title, style, description, tag or track number. If you search for `piano` and select the tags `chill` and `jazzy`, every result matches all three. Press `Enter` to play the first result or `Esc` to clear the search.
 
-Click a tag beneath the playing song’s title to find the others with that tag. The URL keeps your search, tags, selected song and visualizer, so you can share what you’re listening to.
+Click a tag beneath the playing song’s title to find the others with that tag. The URL keeps your search, tags, selected song and visualizer, and whether the tracks and the code are showing (`?view=band&tracks=1&code=0`), so you can share what you’re listening to and how you’re looking at it.
 
 Click a section name to cue its first bar. **Stop** returns there, which is handy when you want to hear the same transition again. You can change the tempo as you listen. Choosing another song restores its own tempo.
 
