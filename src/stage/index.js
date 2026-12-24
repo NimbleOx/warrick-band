@@ -65,29 +65,54 @@ export function createStage(canvas, feeds) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.82;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
-  const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 4 / 3, 0.5, 120);
-  const set = createSet(scene);
+  const stages = new Map();
+  let scene, set, eclipse, direct, pass;
   // Something for the brass and the lacquer to reflect
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.32;
+  const studio = new RoomEnvironment();
+  const environment = pmrem.fromScene(studio, 0.04).texture;
+  studio.dispose();
   pmrem.dispose();
 
   // Lit keys, cymbals and the stage's edge bloom a little
   const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
   const composer = new EffectComposer(renderer, target);
-  composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.2, 0.5, 1.7);
+  const render = new RenderPass(null, camera);
+  composer.addPass(render);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4));
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
   const band = group([], { name: "band" });
-  scene.add(band);
+  // Both views share the WebGL context, environment and postprocessing.
+  // Don't allocate the other set (or fetch the skyline) until it's shown.
+  function selectStage() {
+    if (scene && eclipse === Boolean(design)) return;
+    if (scene) renderer.renderLists.dispose();
+    if (eclipse) pass.release();
+    eclipse = Boolean(design);
+    if (!stages.has(design)) {
+      const venue = new THREE.Scene();
+      venue.environment = environment;
+      venue.environmentIntensity = 0.32;
+      const buildSet = design?.createSet ?? createSet;
+      const pass = design ? new design.ConcertPass(venue, camera) : render;
+      stages.set(design, { scene: venue, set: buildSet(venue), pass });
+    }
+    ({ scene, set, pass } = stages.get(design));
+    scene.add(band);
+    pass.scene = scene;
+    composer.passes[0] = pass;
+    renderer.toneMappingExposure = eclipse ? 0.84 : 0.82;
+    bloom.strength = eclipse ? 0.19 : 0.2;
+    bloom.radius = eclipse ? 0.38 : 0.5;
+    bloom.threshold = eclipse ? 1.79 : 1.7;
+  }
+
   const glowMap = painted(128, (ctx, size) => {
     const fade = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
     fade.addColorStop(0, "rgba(255,255,255,0.9)");
@@ -98,6 +123,7 @@ export function createStage(canvas, feeds) {
   }, { shared: true });
 
   let song = null;
+  let design = null; // requested Eclipse module, or null for the original Band
   let request = 0;
   let players = []; // { update, level, glow }
   let bars = 0;
@@ -109,23 +135,24 @@ export function createStage(canvas, feeds) {
   let energy = 0;
   let lastBeat = -1;
   // Where the camera looks from: set for each band, nudged by dragging
-  const view = { wide: 5, deep: 3, back: -2, lift: 0, yaw: 0, pitch: 0, dragYaw: 0, dragPitch: 0, dist: 12, centre: V(0, 1, 0) };
+  const view = { wide: 5, deep: 3, dragYaw: 0, dragPitch: 0, dist: 12, centre: V(0, 1, 0) };
 
   // ── Building a band ──
 
-  function build(tracks) {
+  function build(tracks, eclipse) {
     const made = group([], { name: "band" });
     const list = [];
-    const parts = castBand(tracks);
-    const seating = seatBand(parts);
+    const parts = eclipse ? eclipse.castEclipse(tracks, song) : castBand(tracks);
+    const seating = eclipse ? eclipse.seatEclipse(parts) : seatBand(parts);
+    const helmets = [];
     const random = dice(`${song.id}`);
     const sps = 15 / song.info.bpm;
-    const risers = [];
+    const risers = seating.risers ?? [];
     for (const seat of seating.seats) {
       // While developing: window.__model = { wind: "sax" } tries an instrument no song has yet
       const swap = import.meta.env.DEV && window.__model?.[seat.part.role];
       const part = swap ? { ...seat.part, model: swap } : seat.part;
-      const ctx = { random: dice(`${song.id}:${part.id}:${seat.index}:${Math.floor(random() * 1e6)}`), sps, info: song.info, seat };
+      const ctx = { random: dice(`${song.id}:${part.id}:${seat.index}:${Math.floor(random() * 1e6)}`), sps, info: song.info, seat, eclipse, helmets };
       let player;
       try {
         player = (MAKERS[part.role] ?? createStandIn)(part, seat.index, ctx);
@@ -134,10 +161,14 @@ export function createStage(canvas, feeds) {
         player = createStandIn(part, seat.index, ctx);
       }
       // The back row stands on platforms when there's a row in front of it
-      const high = seat.row === seating.rows.at(-1) && seating.rows.length > 1 ? (seating.rows.length > 2 ? 0.52 : 0.3) : seat.row === 1 && seating.rows.length > 2 ? 0.22 : 0;
+      const tier = seating.rows.indexOf(seat.row);
+      const high = eclipse ? seat.y : (seating.rows.length === 3 ? [0, 0.22, 0.52] : [0, 0.3])[tier];
+      seat.y = high;
       player.root.position.set(seat.x, high, seat.z);
       player.root.rotation.y = seat.yaw;
-      if (high > 0) risers.push([seat.x, seat.z - 0.05 + (player.offset ?? 0), seat.wide * 1.02, Math.max(seat.deep, 1.3), high, seat.yaw]);
+      if (!eclipse && high > 0) {
+        risers.push([seat.x, seat.z - 0.05 + (player.offset ?? 0), seat.wide * 1.02, Math.max(seat.deep, 1.3), high, seat.yaw]);
+      }
       made.add(player.root);
       // A pool of light under each player that brightens as they play
       const hits = part.role === "drums" || part.role === "percussion" || part.role === "orchestra";
@@ -153,6 +184,7 @@ export function createStage(canvas, feeds) {
       const events = (part.hits.length ? part.hits : part.notes).map((note) => ({ t: note.start, d: note.length, v: note.velocity }));
       list.push({ ...player, part, seat, glow: glow.material, line: new Line(events), level: 0 });
     }
+    if (eclipse) made.add(eclipse.createBackline(seating, glowMap));
     return { made, list, seating, risers };
   }
 
@@ -161,21 +193,32 @@ export function createStage(canvas, feeds) {
       band.remove(child);
       dispose(child);
     }
-    set.clearRisers();
+    set?.clearRisers();
+    selectStage();
     for (const riser of risers) set.riser(...riser);
     band.add(made);
     players = list;
+    view.dragYaw = view.dragPitch = 0;
+    view.manual = false;
+    direct = design?.direct(players, seating);
+    if (direct) return;
     // Frame everybody: the widest row, and from the front row to the back
     view.wide = Math.max(3.2, seating.wide + 0.9);
     const front = Math.max(...seating.seats.map((seat) => seat.z), 0);
     const back = Math.min(...seating.seats.map((seat) => seat.z), 0);
-    view.centre.set(0, 1.0 + (seating.rows.length - 1) * 0.12, (front + back) / 2);
+    const height = 1 + (seating.rows.length - 1) * 0.12;
+    view.centre.set(0, height, (front + back) / 2);
     view.deep = front - back + 2.5;
-    view.dragYaw = view.dragPitch = 0;
   }
 
   /** The song to play (again, after its file was saved). */
-  async function setSong(next) {
+  async function setSong(next, nextDesign = null) {
+    if (song === next && design === nextDesign) return;
+    design = nextDesign;
+    if (pending) {
+      dispose(pending.made);
+      pending = null;
+    }
     song = next;
     const mine = ++request;
     bars = song.info.length ?? LOOP_BARS;
@@ -188,7 +231,7 @@ export function createStage(canvas, feeds) {
     }
     if (mine !== request) return;
     try {
-      pending = build(tracks ?? []);
+      pending = build(tracks ?? [], design);
     } catch (error) {
       console.error(`Couldn't set the stage for ${song.info.title}:`, error);
       pending = { made: group(), list: [], seating: { seats: [], rows: [0], wide: 4 }, risers: [] };
@@ -197,24 +240,30 @@ export function createStage(canvas, feeds) {
 
   // ── The camera ──
 
-  function aimCamera(time, calm) {
-    const aspect = size.w / size.h;
-    camera.aspect = aspect;
+  function aimBand(time, calm) {
+    const aspect = camera.aspect;
     // Far enough back to see the whole width of the band, and its depth
     const half = THREE.MathUtils.degToRad(camera.fov / 2);
     const across = (view.wide / 2) / (Math.tan(half) * aspect);
     const tall = (2.9 + view.deep * 0.2) / 2 / Math.tan(half);
-    const dist = Math.max(across, tall) + view.deep * 0.3;
-    view.dist = ease(view.dist, dist, 0.016, 0.6);
+    const distance = Math.max(across, tall);
+    view.dist = ease(view.dist, distance + view.deep * 0.3, 0.016, 0.6);
     const drift = calm ? 0 : Math.sin(time * 0.11) * 0.13;
     const yaw = view.dragYaw + drift;
-    const pitch = clamp(0.3 + view.dragPitch + (calm ? 0 : Math.sin(time * 0.07) * 0.012), 0.04, 0.9);
+    const rise = calm ? 0 : Math.sin(time * 0.07) * 0.012;
+    const pitch = clamp(0.3 + view.dragPitch + rise, 0.04, 0.9);
     camera.position.set(
       view.centre.x + Math.sin(yaw) * Math.cos(pitch) * view.dist,
       view.centre.y + Math.sin(pitch) * view.dist,
       view.centre.z + Math.cos(yaw) * Math.cos(pitch) * view.dist,
     );
     camera.lookAt(view.centre.x, view.centre.y - 0.05, view.centre.z);
+  }
+
+  function aimCamera(frame) {
+    camera.aspect = size.w / size.h;
+    if (direct) pass.focus = direct(camera, view, frame);
+    else aimBand(frame.time, frame.calm);
     // While developing: window.__view = { at: [x, y, z], to: [x, y, z] } looks from anywhere
     if (import.meta.env.DEV && window.__view) {
       camera.position.set(...window.__view.at);
@@ -232,19 +281,24 @@ export function createStage(canvas, feeds) {
   });
   canvas.addEventListener("pointermove", (event) => {
     if (!drag) return;
+    view.manual = true;
     view.dragYaw = clamp(drag.yaw - (event.clientX - drag.x) * 0.006, -1.5, 1.5);
-    view.dragPitch = clamp(drag.pitch + (event.clientY - drag.y) * 0.004, -0.15, 0.6);
+    view.dragPitch = clamp(drag.pitch + (event.clientY - drag.y) * 0.004, -0.15, eclipse ? 0.83 : 0.6);
   });
   const release = () => (drag = null);
   canvas.addEventListener("pointerup", release);
   canvas.addEventListener("pointercancel", release);
-  canvas.addEventListener("dblclick", () => (view.dragYaw = view.dragPitch = 0));
+  canvas.addEventListener("dblclick", () => {
+    view.dragYaw = view.dragPitch = 0;
+    view.manual = false;
+  });
 
   // ── Every frame ──
 
   /** Draws a frame. `f` is what the other visualizers get (see visualizers.js). */
   function frame(f) {
-    const dpr = Math.min(f.dpr, 2);
+    if (!f.w || !f.h) return;
+    const dpr = Math.min(f.dpr, 2, design ? Math.sqrt(2200000 / (f.w * f.h)) : Infinity);
     if (size.w !== f.w || size.h !== f.h || size.dpr !== dpr) {
       size = { w: f.w, h: f.h, dpr };
       renderer.setPixelRatio(dpr);
@@ -252,7 +306,6 @@ export function createStage(canvas, feeds) {
       composer.setPixelRatio(dpr);
       composer.setSize(f.w, f.h);
     }
-    if (!f.w || !f.h) return;
     const time = performance.now() / 1000;
     const { dt } = f;
 
@@ -264,6 +317,8 @@ export function createStage(canvas, feeds) {
       wantLights = 1;
     }
 
+    if (!set) return;
+
     // While developing: window.__where = { step, sps, playing } poses the band at any moment
     const at = (import.meta.env.DEV && window.__where) || feeds.where();
     live = ease(live, at.playing ? 1 : 0, dt, at.playing ? 0.12 : 0.5);
@@ -273,7 +328,7 @@ export function createStage(canvas, feeds) {
     const beatNow = Math.floor(pos / 4);
     const beat = at.playing && beatNow !== lastBeat ? 1 : 0;
     lastBeat = beatNow;
-    const frameFor = { pos, sps: at.sps, dt, time, live, calm: f.calm };
+    const frameFor = { pos, playing: at.playing, sps: at.sps, dt, time, live, calm: f.calm };
     for (const player of players) {
       try {
         player.update(frameFor);
@@ -283,14 +338,14 @@ export function createStage(canvas, feeds) {
       }
       const loud = live * loudness(player.line, pos, at.sps);
       player.level = Math.max(loud, ease(player.level, loud, dt, 0.3));
-      player.glow.opacity = lights * (0.035 + player.level * 0.3);
+      player.glow.opacity = lights * (eclipse ? player.level * 0.10 : 0.035 + player.level * 0.3);
     }
 
     const bass = heard(f.spectrum, f.hzPerBin, 30, 140);
     const all = (bass + heard(f.spectrum, f.hzPerBin, 140, 2000) + heard(f.spectrum, f.hzPerBin, 2000, 12000)) / 3;
     energy = ease(energy, at.playing || all > 0.2 ? all : 0, dt, 0.3);
-    set.update({ dt, time, energy, bass, beat: beat * smooth(bass, 0.3, 0.8), lights, calm: f.calm });
-    aimCamera(time, f.calm);
+    set.update({ dt, time, energy, bass, height: f.h * dpr, beat: beat * smooth(bass, 0.3, 0.8), lights, calm: f.calm });
+    aimCamera(frameFor);
     composer.render(dt);
   }
 
@@ -305,7 +360,7 @@ export function createStage(canvas, feeds) {
     // How many triangles are on stage (the set, the band and everything they hold)
     window.__tris = () => {
       let count = 0;
-      scene.traverse((node) => {
+      scene?.traverse((node) => {
         if (!node.isMesh || !node.geometry) return;
         const each = (node.geometry.index ?? node.geometry.attributes.position).count / 3;
         count += each * (node.isInstancedMesh ? node.count : 1);

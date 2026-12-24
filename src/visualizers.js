@@ -8,9 +8,8 @@
 //
 // With no analysers yet, each one draws its resting state.
 //
-// The last one, Band, isn't drawn from the sound at all: it's the song's
-// players on a stage, in 3D, playing the notes as they come (src/stage/). It
-// has a canvas of its own, and its code is only fetched when it's first shown.
+// Band and Eclipse pose the song's players in 3D, playing the notes as
+// they come. They share a canvas and load src/stage/ on first use.
 //
 // The picture is a strip for the ones that read across it, and four wide by
 // three tall for the ones marked `tall` (the size is in style.css).
@@ -23,6 +22,7 @@ export const VISUALIZERS = [
   { id: "waterfall", name: "Waterfall", create: waterfall },
   { id: "halo", name: "Halo", create: halo, tall: true },
   { id: "band", name: "Band", stage: true, tall: true },
+  { id: "eclipse", name: "Eclipse", stage: true, tall: true },
 ];
 
 const ACCENT = "#f2a65a";
@@ -71,7 +71,7 @@ export function createVisuals(canvas, { analysers, isPlaying, band = null }) {
   let last = performance.now();
   let song = null;
   let stage = null; // the band's stage, once its code has arrived
-  let staging = null; // fetching it
+  let eclipse = null; // additional set and models, only fetched for Eclipse
   let seen = true; // is the picture on screen?
 
   const now = () => VISUALIZERS.find((v) => v.id === mode);
@@ -87,26 +87,36 @@ export function createVisuals(canvas, { analysers, isPlaying, band = null }) {
     band.note.hidden = !text;
   };
 
-  // Shows the canvas the mode draws on, and fetches the stage the first time it's wanted
-  function arrange() {
+  function cast() {
+    if (!stage || !song || !onStage() || (mode === "eclipse" && !eclipse)) return;
+    stage.setSong(song, mode === "eclipse" ? eclipse : null);
+  }
+
+  // Shows the canvas the mode draws on, and fetches each stage on first use.
+  async function arrange() {
     canvas.parentElement.classList.toggle("tall", now().tall === true);
     canvas.hidden = onStage();
     if (band) band.canvas.hidden = !onStage();
     if (!onStage()) return say("");
-    if (stage || staging) return;
-    say("Setting the stage…");
-    staging = import("./stage/index.js").then(
-      ({ createStage }) => {
-        stage = createStage(band.canvas, band);
-        if (song) stage.setSong(song);
-        if (onStage()) say("");
-      },
-      (error) => {
-        staging = null; // so picking it again tries again
+    const requested = mode;
+    if (!stage || (requested === "eclipse" && !eclipse)) {
+      say("Setting the stage…");
+      try {
+        const [core, extra] = await Promise.all([
+          stage ? null : import("./stage/index.js"),
+          requested === "eclipse" ? import("./stage/eclipse/index.js") : null,
+        ]);
+        if (requested !== mode) return;
+        stage ??= core.createStage(band.canvas, band);
+        if (extra) eclipse = extra;
+      } catch (error) {
+        if (requested !== mode) return;
         console.error("Couldn't set the stage:", error);
-        if (onStage()) say("The band couldn't get on stage (the console says why).");
-      },
-    );
+        return say("The band couldn't get on stage (the console says why).");
+      }
+    }
+    say("");
+    cast();
   }
   // A picture that's scrolled out of sight isn't drawn: the stage is real work for the graphics card
   new IntersectionObserver(([entry]) => (seen = entry.isIntersecting)).observe(canvas.parentElement);
@@ -171,7 +181,7 @@ export function createVisuals(canvas, { analysers, isPlaying, band = null }) {
     // the band changes with it.
     setSong(next) {
       song = next;
-      stage?.setSong(next);
+      cast();
     },
   };
 }

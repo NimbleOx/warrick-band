@@ -198,7 +198,7 @@ code {
 }
 
 /* …and four wide by three tall (but never taller than the window) for Halo
-   and the band, which want the room */
+   and the two 3D stages */
 .visual.tall #visualizer,
 .visual.tall #stage {
   height: auto;
@@ -237,7 +237,7 @@ code {
   pointer-events: none;
 }
 
-/* Bars · Scope · Waterfall · Halo · Band, tucked into the picture's top-right corner */
+/* Bars · Scope · Waterfall · Halo · Band · Eclipse, tucked into the picture's top-right corner */
 .visualizer-picker {
   position: absolute;
   top: 8px;
@@ -252,6 +252,7 @@ code {
   transition: opacity 0.2s;
 }
 
+#stage:not([hidden]) ~ .visualizer-picker,
 .visual:hover .visualizer-picker,
 .visualizer-picker:focus-within {
   opacity: 1;
@@ -264,6 +265,16 @@ code {
   background: transparent;
   color: var(--muted);
   font-size: 0.6875rem;
+}
+
+@media (min-width: 641px) {
+  #stage:not([hidden]) ~ .visualizer-picker {
+    background: rgb(9 13 20 / 0.82);
+  }
+
+  #stage:not([hidden]) ~ .visualizer-picker button:not(:hover, [aria-pressed="true"]) {
+    color: #b9bec9;
+  }
 }
 
 .visualizer-picker button:hover {
@@ -1298,6 +1309,7 @@ code {
 
 @media (max-width: 640px) {
   .app {
+    grid-template-columns: minmax(0, 1fr);
     padding: 16px 12px 48px;
     gap: 20px;
   }
@@ -1319,10 +1331,21 @@ code {
   .visualizer-picker {
     position: static;
     width: fit-content;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
     margin: 8px auto 0;
     opacity: 1;
     background: transparent;
     backdrop-filter: none;
+  }
+
+  .visualizer-picker button {
+    padding: 6px clamp(3px, calc((100vw - 272px) / 12), 10px);
+  }
+
+  .controls input {
+    width: min(160px, 36vw);
   }
 
   #search {

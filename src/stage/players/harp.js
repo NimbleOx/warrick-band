@@ -95,7 +95,10 @@ export function createHarpist(part, index, ctx) {
   const seat = 0.52;
   const { fig, root, p } = makePlayer(ctx, { seat });
   const inst = harp();
-  root.add(inst.made, stool(seat));
+  // Show the strings in profile in the low-angle rooftop shot.
+  if (ctx.eclipse) {
+    root.add(group([fig.group, inst.made, stool(seat)], { at: [-0.22, 0, 0], turn: [0, 0.94, 0] }));
+  } else root.add(inst.made, stool(seat));
 
   // Which hand: of a chord the left takes the low half; a single note goes to whichever side of the middle it's on
   const pitches = part.notes.map((note) => note.midi).sort((a, b) => a - b);

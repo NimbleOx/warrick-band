@@ -21,7 +21,7 @@ const BARS = {
 
 // The bars of a keyboard of them, the low notes on the player's left (+x), the
 // naturals nearest the player. Returns { made, spot(midi), light(list), wide }.
-function barsOf(spec) {
+function barsOf(spec, eclipse) {
   const made = group([], { name: "bars" });
   const { lo, hi, wide, thick, high } = spec;
   const naturals = [];
@@ -34,9 +34,10 @@ function barsOf(spec) {
   const near = 0.34 + spec.long[0] / 2; // the middle of the front row
   const far = near + (spec.long[0] + spec.long[1]) / 4 + 0.13;
   const spots = new Map();
-  const cube = new THREE.BoxGeometry(1, 1, 1);
-  const bars = new THREE.InstancedMesh(cube, spec.bar(), count);
-  const tubes = spec.tubes ? new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 10), spec.tube(), count) : null;
+  const concert = eclipse && spec === BARS.vibraphone ? eclipse.vibraphone(spec, total, near, far) : null;
+  const cube = concert?.barShape ?? new THREE.BoxGeometry(1, 1, 1);
+  const bars = new THREE.InstancedMesh(cube, concert?.bar ?? spec.bar(), count);
+  const tubes = spec.tubes ? new THREE.InstancedMesh(concert?.tubeShape ?? new THREE.CylinderGeometry(0.5, 0.5, 1, 10), concert?.tube ?? spec.tube(), count) : null;
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   for (let midi = lo; midi <= hi; midi++) {
@@ -59,27 +60,8 @@ function barsOf(spec) {
     each.castShadow = each.receiveShadow = true;
     made.add(each);
   }
-  // The frame: a rail under each end of each row, ends, and legs on wheels
-  const dark = gloss(BLACK, 0.5);
-  const edge = total / 2 + 0.05;
-  for (const [z, shift] of [[near, 0], [far, 0.028]]) {
-    for (const side of [-1, 1]) {
-      made.add(rod([edge, high - thick - 0.012 + shift, z + side * spec.long[0] * 0.3], [-edge, high - thick - 0.012 + shift, z + side * spec.long[1] * 0.3], 0.011, dark, { sides: 6 }));
-    }
-  }
-  const back = far + spec.long[0] / 2 + 0.03;
-  const front = near - spec.long[0] / 2 - 0.03;
-  for (const side of [-1, 1]) {
-    const wideEnd = side > 0 ? 1 : spec.long[1] / spec.long[0] + 0.15;
-    const mid = (front + back) / 2;
-    const half = ((back - front) / 2) * Math.min(1, wideEnd);
-    made.add(mesh(box(0.035, 0.07, half * 2, 0.008), dark, { at: [side * edge, high - 0.05, mid] }));
-    for (const z of [mid - half + 0.03, mid + half - 0.03]) {
-      made.add(rod([side * edge, high - 0.08, z], [side * edge, 0.07, z], 0.014, metal(CHROME, 0.4)));
-      made.add(mesh(sphere(0.035, 10), dark, { at: [side * edge, 0.035, z] }));
-    }
-  }
-  made.add(rod([edge, 0.3, (front + back) / 2], [-edge, 0.3, (front + back) / 2], 0.012, metal(CHROME, 0.4)));
+  if (concert) made.add(concert.frame);
+  else addFrame(made, spec, total, near, far);
 
   const lamps = [...Array(8)].map(() => {
     const lamp = mesh(cube, lit(ACCENT, { base: 0xf2a65a, strength: 5 }), { shadow: false, receive: false });
@@ -109,6 +91,31 @@ function barsOf(spec) {
       });
     },
   };
+}
+
+// A rail under each end of each row, ends, and legs on wheels.
+function addFrame(made, spec, total, near, far) {
+  const { high, thick } = spec;
+  const dark = gloss(BLACK, 0.5);
+  const edge = total / 2 + 0.05;
+  for (const [z, shift] of [[near, 0], [far, 0.028]]) {
+    for (const side of [-1, 1]) {
+      made.add(rod([edge, high - thick - 0.012 + shift, z + side * spec.long[0] * 0.3], [-edge, high - thick - 0.012 + shift, z + side * spec.long[1] * 0.3], 0.011, dark, { sides: 6 }));
+    }
+  }
+  const back = far + spec.long[0] / 2 + 0.03;
+  const front = near - spec.long[0] / 2 - 0.03;
+  for (const side of [-1, 1]) {
+    const wideEnd = side > 0 ? 1 : spec.long[1] / spec.long[0] + 0.15;
+    const mid = (front + back) / 2;
+    const half = ((back - front) / 2) * Math.min(1, wideEnd);
+    made.add(mesh(box(0.035, 0.07, half * 2, 0.008), dark, { at: [side * edge, high - 0.05, mid] }));
+    for (const z of [mid - half + 0.03, mid + half - 0.03]) {
+      made.add(rod([side * edge, high - 0.08, z], [side * edge, 0.07, z], 0.014, metal(CHROME, 0.4)));
+      made.add(mesh(sphere(0.035, 10), dark, { at: [side * edge, 0.035, z] }));
+    }
+  }
+  made.add(rod([edge, 0.3, (front + back) / 2], [-edge, 0.3, (front + back) / 2], 0.012, metal(CHROME, 0.4)));
 }
 
 // Tubular bells: a rack of tubes, hit on the top with a hammer
@@ -155,7 +162,7 @@ function chimesOf() {
 
 function createBarsPlayer(part, index, ctx) {
   const spec = BARS[part.model] ?? BARS.marimba;
-  const inst = part.model === "chimes" ? chimesOf() : barsOf(spec);
+  const inst = part.model === "chimes" ? chimesOf() : barsOf(spec, ctx.eclipse);
   const { fig, root, p } = makePlayer(ctx);
   root.add(inst.made);
 

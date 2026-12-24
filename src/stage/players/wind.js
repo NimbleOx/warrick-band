@@ -46,7 +46,7 @@ function glowing(color = ACCENT) {
   return lit(color, { base: 0x3a2a12, metalness: 0.6, roughness: 0.5, strength: 0.8 });
 }
 
-function trumpet({ muted }) {
+function trumpet({ muted, changeMute }) {
   const made = group();
   const m = brass();
   made.add(mesh(cylinder(0.011, 0.005, 0.05, 10), silver(), { at: [0, 0.025, 0] }));
@@ -64,9 +64,13 @@ function trumpet({ muted }) {
   const flare = bell(0.2, 0.125, 0.0075, m, inside);
   flare.position.set(0, 0.34, -0.035);
   made.add(flare);
-  if (muted) made.add(mesh(cylinder(0.05, 0.022, 0.09, 18), metal(0xb9bcc4, 0.4), { at: [0, 0.535, -0.035] }));
+  let mute;
+  if (muted || changeMute) {
+    mute = mesh(cylinder(0.05, 0.022, 0.09, 18), metal(0xb9bcc4, 0.4), { at: [0, 0.535, -0.035] });
+    made.add(mute);
+  }
   return {
-    made, inside, fingers, press: [0, 0, -0.01],
+    made, inside, fingers, mute, press: [0, 0, -0.01],
     dir: [0, -0.1, 1], up: [0, 1, 0], rest: { drop: 0.3, dir: [0.25, -0.7, 0.7] }, lift: 0.14,
     R: { at: [0.045, 0.235, 0.045], dir: [-1, 0, -0.2], palm: [0, 0, -1], grip: 0.7 },
     L: { at: [-0.05, 0.2, -0.1], dir: [1, 0.1, 0.5], palm: [1, 0, 0.2], grip: 0.9 },
@@ -316,6 +320,12 @@ export function createWindPlayer(part, index, ctx) {
     const note = a.prev;
     const sounding = note && f.pos < note.t + note.d;
     const after = note ? Math.max(0, (f.pos - note.t - note.d) * f.sps) : Infinity;
+    if (part.changeMute && inst.mute) {
+      // Change during the rest, with the trumpet lowered. Derive it from
+      // position so jumping into the middle of a solo also works.
+      const next = a.next && !sounding && a.until < after;
+      inst.mute.visible = notes[a.index + (next ? 1 : 0)]?.from.sample === "trumpet-harmon";
+    }
     // Down in a long rest, up in good time for the next note
     const slack = note || a.next ? Math.max(1 - f.live, idle(after, a.until, 1.6, 1.0)) : 1;
     const down = smooth(slack);
