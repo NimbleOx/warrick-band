@@ -220,6 +220,7 @@ export function createStage(canvas, feeds) {
       camera.position.set(...window.__view.at);
       camera.lookAt(...window.__view.to);
     }
+    if (import.meta.env.DEV) camera.fov = window.__view?.fov ?? 30; // and from as close as it likes
     camera.updateProjectionMatrix();
   }
 
@@ -301,7 +302,17 @@ export function createStage(canvas, feeds) {
       for (let i = 0; i < frames; i++) frame({ dt: 0.05, dpr: 1, w, h, calm: true, spectrum: null, hzPerBin: 1 });
       return canvas.toDataURL("image/jpeg", 0.88);
     };
-    window.__band = () => players.map((player) => ({ id: player.part.id, i: player.seat.index, n: player.line.events.length, mid: player.line.events[player.line.events.length >> 1]?.t, x: +player.root.position.x.toFixed(2), y: player.root.position.y, z: +player.root.position.z.toFixed(2), yaw: +player.root.rotation.y.toFixed(2) }));
+    // How many triangles are on stage (the set, the band and everything they hold)
+    window.__tris = () => {
+      let count = 0;
+      scene.traverse((node) => {
+        if (!node.isMesh || !node.geometry) return;
+        const each = (node.geometry.index ?? node.geometry.attributes.position).count / 3;
+        count += each * (node.isInstancedMesh ? node.count : 1);
+      });
+      return Math.round(count);
+    };
+    window.__band = () => players.map((player) => ({ id: player.part.id, i: player.seat.index, n: player.line.events.length, mid: player.line.events[player.line.events.length >> 1]?.t, x: +player.root.position.x.toFixed(2), y: player.root.position.y, z: +player.root.position.z.toFixed(2), yaw: +player.root.rotation.y.toFixed(2), ...Object.fromEntries(["head", "hand-L", "hand-R", "foot-L"].map((name) => [name, player.root.getObjectByName(name)?.getWorldPosition(V()).toArray().map((n) => +n.toFixed(3))])) }));
   }
 
   return {

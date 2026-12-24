@@ -219,7 +219,7 @@ export function createSinger(part, index, ctx) {
       p.R.at.set(-0.03, mouthY - 0.24, 0.26);
       p.R.dir.set(0.3, 0.75, 0.5);
       p.R.palm.set(0.6, 0, 0.8);
-      p.R.grip = 0.85;
+      p.R.grip = 0.95;
       p.L.at.set(0.3, fig.size.hip + 0.05 + level * 0.36, 0.12 + level * 0.2);
       p.L.dir.set(0.25, -0.6 + level * 1.2, 0.7);
       p.L.palm.set(-0.2, 0.9 * level + 0.1, -0.3);

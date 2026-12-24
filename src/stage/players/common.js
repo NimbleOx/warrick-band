@@ -11,7 +11,8 @@ import { Line, idle, strike } from "../score.js";
  * fig.pose(). `seat` is how high they sit (0: they stand).
  */
 export function makePlayer(ctx, { seat = 0, look = {} } = {}) {
-  const who = { ...makeLook(ctx.random), ...look };
+  // While developing: window.__look = { style: "afro" } dresses everybody alike, to see a look on all of them
+  const who = { ...makeLook(ctx.random), ...look, ...(import.meta.env.DEV ? window.__look : null) };
   const fig = createFigure(who);
   const root = group([fig.group], { name: "player" });
   const p = fig.neutral({}, seat);
@@ -132,7 +133,7 @@ export class Striker {
     hand.at.copy(at);
     hand.dir.copy(dir);
     hand.palm.copy(normal).negate();
-    hand.grip = 0.75;
+    hand.grip = 1; // a fist round the stick
     this.tip.copy(at).addScaledVector(dir, this.reach);
     this.dir.copy(dir);
     this.lift = lift;
