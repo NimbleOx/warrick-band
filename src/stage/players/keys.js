@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { ACCENT, BLACK, BLUE, BRASS, CHROME, V, WOOD, box, clamp, cylinder, gloss, group, lerp, lit, matte, mesh, metal, rod, slab, smooth, sphere } from "../parts.js";
 import { Line, Sounding, chords, idle, loudness, strike } from "../score.js";
-import { flash, lookAt, makePlayer, pulse, stool, sway } from "./common.js";
+import { flash, groove, lookAt, makePlayer, stool, sway } from "./common.js";
 
 const isBlack = (midi) => [1, 3, 6, 8, 10].includes(((midi % 12) + 12) % 12);
 const KEY = 0.0236; // how wide a white key is
@@ -283,6 +283,7 @@ export function createKeys(part, index, ctx) {
   const motion = {};
   const down = [];
   const seed = ctx.random();
+  const feel = groove(seed, part);
   const eyes = V(0, keyY, keyZ);
   // Where each hand waits: the left at the bottom of the keys (a synth's wheels are there)
   const home = [board.wide * 0.3, -board.wide * 0.12];
@@ -317,7 +318,7 @@ export function createKeys(part, index, ctx) {
   function update(f) {
     fig.neutral(p, rig.seat);
     if (!rig.seat) p.hips.z = -0.02;
-    const beat = pulse(f, 4);
+    const g = feel.at(f);
     const level = loudness(loud, f.pos, f.sps) * f.live;
     const slackL = hand(0, f);
     const slackR = hand(1, f);
@@ -332,11 +333,13 @@ export function createKeys(part, index, ctx) {
     // Lean into it, and turn to where the hands are
     const centre = (touch[0].x * (1 - slackL) + touch[1].x * (1 - slackR)) / Math.max(0.3, 2 - slackL - slackR);
     p.twist = clamp(centre * 0.5, -0.3, 0.3);
-    p.lean = (rig.seat ? 0.1 : 0.14) + level * 0.07 + beat * 0.02 * f.live;
-    p.sway = sway(f, seed, 0.45) * 0.025 * (0.4 + f.live);
-    p.hips.y -= beat * 0.007 * f.live;
+    p.lean = (rig.seat ? 0.1 : 0.14) + level * 0.07 + g.nod * 0.4;
+    p.sway = sway(f, seed, 0.45) * 0.025 * (0.4 + f.live) + g.sway;
+    p.hips.y -= g.bounce;
+    if (!rig.seat) p.hips.x += g.shift;
     eyes.set(keyX + centre, keyY, keyZ + 0.05);
-    lookAt(p, fig, eyes, { nod: beat * 0.05 * f.live });
+    lookAt(p, fig, eyes, { nod: g.nod });
+    p.head.roll += g.sway * 0.5;
     if (rig.seat) {
       p.footR.at.set(-0.1, fig.size.ankle, 0.34);
       p.footL.at.set(0.16, fig.size.ankle, 0.3);

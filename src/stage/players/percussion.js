@@ -5,7 +5,7 @@
 // Only what the song uses is put on stage.
 import { ACCENT, BLACK, BLUE, CHROME, V, box, clamp, cylinder, gloss, group, lathe, lit, mesh, metal, rod, sphere, torus } from "../parts.js";
 import { Line, loudness, shareHands, strike } from "../score.js";
-import { Striker, flash, lookAt, makePlayer, pulse, stand, stick, sway, wobble } from "./common.js";
+import { Striker, flash, groove, lookAt, makePlayer, stand, stick, sway, wobble } from "./common.js";
 
 const UPWARDS = V(0, 1, 0);
 const head = (color = BLUE) => lit(color, { base: 0xb8b2a6, roughness: 0.7, strength: 0.7 });
@@ -107,6 +107,7 @@ function createHandDrummer(part, hits, ctx) {
   const lastHit = hitLines(hits);
   const loud = new Line(hits.map((hit) => ({ t: hit.start, d: 0, v: hit.velocity })));
   const seed = ctx.random();
+  const feel = groove(seed, "percussion");
   const eyes = V();
   const hit = {};
 
@@ -114,16 +115,18 @@ function createHandDrummer(part, hits, ctx) {
     fig.neutral(p, 0);
     const [L, R] = strikers.map((striker) => striker.play(f, p));
     p.L.grip = p.R.grip = 0.12;
-    const beat = pulse(f, 3.5);
+    const g = feel.at(f);
     const level = loudness(loud, f.pos, f.sps) * f.live;
     const busy = 2 - L.slack - R.slack;
     const middle = busy > 0.01 ? (L.tip.x * (1 - L.slack) + R.tip.x * (1 - R.slack)) / busy : 0;
     p.twist = clamp(middle * 0.9, -0.6, 0.6) * Math.min(1, busy);
     p.lean = (congas ? 0.12 : 0.04) + level * 0.05;
-    p.hips.y -= 0.02 + beat * 0.016 * f.live;
-    p.sway = sway(f, seed, 0.6) * 0.035;
+    p.hips.y -= 0.02 + g.bounce;
+    p.hips.x += g.shift;
+    p.sway = sway(f, seed, 0.6) * 0.025 + g.sway;
     eyes.set(middle, 0.9, 0.5);
-    lookAt(p, fig, eyes, { nod: beat * 0.07 * f.live, weight: congas ? 0.5 : 0.2 });
+    lookAt(p, fig, eyes, { nod: g.nod, weight: congas ? 0.5 : 0.2 });
+    p.head.roll += g.sway * 0.5;
     fig.pose(p, f.dt);
     for (const [name, thing] of Object.entries(things)) {
       lastHit(name, f, hit);
@@ -151,12 +154,13 @@ function createShaker(part, hits, ctx) {
   const near = {};
   const motion = {};
   const seed = ctx.random();
+  const feel = groove(seed, "shaker");
 
   function update(f) {
     fig.neutral(p, 0);
     const a = line.around(f.pos, f.sps, near);
     const m = strike(a.since, a.until, motion, { rest: 0.35, peak: 0.5 + 0.5 * clamp(a.next?.v ?? 0.5) });
-    const beat = pulse(f, 3.5);
+    const g = feel.at(f);
     const back = m.lift * f.live;
     // Thrown forward on each hit, drawn back between
     p.R.at.set(-0.24, 1.22 + back * 0.05, 0.36 - back * 0.13);
@@ -164,14 +168,16 @@ function createShaker(part, hits, ctx) {
     p.R.palm.set(1, 0, 0);
     p.R.grip = 1;
     // The other hand keeps time
-    p.L.at.set(0.27, 1.02 + beat * 0.03, 0.16);
+    p.L.at.set(0.27, 1.02 + g.beat * 0.03, 0.16);
     p.L.dir.set(-0.2, 0.2, 1);
     p.L.palm.set(-0.4, -0.9, 0);
-    p.hips.y -= 0.015 + beat * 0.02 * f.live;
-    p.sway = sway(f, seed, 0.7) * 0.05;
+    p.hips.y -= 0.015 + g.bounce;
+    p.hips.x += g.shift;
+    p.sway = sway(f, seed, 0.7) * 0.03 + g.sway;
     p.twist = -0.12;
-    p.head.pitch = beat * 0.06 * f.live;
+    p.head.pitch = g.nod;
     p.head.yaw = sway(f, seed + 0.4, 0.3) * 0.25;
+    p.head.roll = g.sway * 0.5;
     fig.pose(p, f.dt);
     glowing.glow = (a.prev ? flash(a.since, a.prev.v, 0.12) : 0) * f.live;
   }
@@ -282,13 +288,14 @@ export function createOrchestraPercussionist(part, index, ctx) {
   const lastHit = hitLines(hits.map((hit) => ({ target: hit.target0, start: hit.t, velocity: hit.v })));
   const loud = new Line(hits.map((hit) => ({ t: hit.t, d: 0, v: hit.v })));
   const seed = ctx.random();
+  const feel = groove(seed, "orchestra");
   const eyes = V();
   const hit = {};
 
   function update(f) {
     fig.neutral(p, 0);
     const [L, R] = strikers.map((striker) => striker.play(f, p));
-    const beat = pulse(f, 3.5);
+    const g = feel.at(f);
     const level = loudness(loud, f.pos, f.sps) * f.live;
     // Turn to face whatever's being played
     const busy = 2 - L.slack - R.slack;
@@ -301,10 +308,10 @@ export function createOrchestraPercussionist(part, index, ctx) {
       foot.at.applyAxisAngle(UPWARDS, turn * 0.6);
     }
     p.lean = 0.08 + level * 0.06;
-    p.hips.y -= 0.02 + beat * 0.008 * f.live;
-    p.sway = sway(f, seed, 0.4) * 0.02;
+    p.hips.y -= 0.02 + g.bounce;
+    p.sway = sway(f, seed, 0.4) * 0.02 + g.sway;
     eyes.set(Math.sin(facing) * 0.7, 0.9, Math.cos(facing) * 0.7);
-    lookAt(p, fig, eyes, { nod: beat * 0.03 * f.live, weight: 0.7 });
+    lookAt(p, fig, eyes, { nod: g.nod, weight: 0.7 });
     fig.pose(p, f.dt);
     for (const [name, thing] of Object.entries(things)) {
       lastHit(name, f, hit);

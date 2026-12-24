@@ -17,7 +17,7 @@ To generate a song using a given seed, open `/magenta/` and choose one of the [e
 
 Click a title in the library to play it. Press `/` to search by title, style, description, tag or track number. If you search for `piano` and select the tags `chill` and `jazzy`, every result matches all three. Press `Enter` to play the first result or `Esc` to clear the search.
 
-Click a tag beneath the playing song’s title to find the others with that tag. The URL keeps your search, tags and selected song, so you can share what you’re listening to.
+Click a tag beneath the playing song’s title to find the others with that tag. The URL keeps your search, tags, selected song and visualizer, so you can share what you’re listening to.
 
 Click a section name to cue its first bar. **Stop** returns there, which is handy when you want to hear the same transition again. You can change the tempo as you listen. Choosing another song restores its own tempo.
 
@@ -35,9 +35,9 @@ Drag a song by its grip to reorder the playlist, or focus the grip and press `�
 | `A` | Add the song to the playlist, or take it out |
 | `V` / `Shift` + `V` | Cycle through visualizers in either direction |
 
-**Bars** shows the frequency spectrum with bass on the left. **Scope** traces the waveform. **Waterfall** scrolls the spectrum sideways and marks each section as it begins. In **Halo**, the spectrum forms a ring that expands on bass hits. The player remembers which view you picked.
+**Bars** shows the frequency spectrum with bass on the left. **Scope** traces the waveform. **Waterfall** scrolls the spectrum sideways and marks each section as it begins. In **Halo**, the spectrum forms a ring that expands on bass hits. Bars, Scope and Waterfall are drawn in a strip; Halo and Band get a taller picture, four wide by three tall. The player remembers which view you picked, and the URL carries it (`?view=band`), so a link opens on the same one.
 
-**Band** puts the song’s players on a stage, in 3D, and they play it: the drummer’s sticks land on the drums that are sounding, the pianist’s hands are on the keys that are down, a trombone’s slide goes where the note is. Drag to look round the band; double-click to go back to the front. The band is cast from the song’s own code. The player [runs through a silent copy of the song](src/tracks/record.js) to learn every note each instrument will play, [decides who’s needed](src/stage/lineup.js) (a kick’s click and its body are one drum, a sub under a bass guitar is the bassist’s, a string pad is a section) and poses everybody for exactly where the song is, so a hand sets off for its note before the note sounds. Noises nobody could play, such as risers and sweeps, have no player. The stage needs WebGL and loads [three.js](https://threejs.org/) the first time you choose it.
+**Band** puts the song’s players on a stage, in 3D, and they play it: the drummer’s sticks land on the drums that are sounding, the pianist’s hands are on the keys that are down, a trombone’s slide goes where the note is. Drag to look round the band; double-click to go back to the front. The band is cast from the song’s own code. The player [runs through a silent copy of the song](src/tracks/record.js) to learn every note each instrument will play, [decides who’s needed](src/stage/lineup.js) (a kick’s click and its body are one drum, a sub under a bass guitar is the bassist’s, a string pad is a section) and poses everybody for exactly where the song is, so a hand sets off for its note before the note sounds. Noises nobody could play, such as risers and sweeps, have no player. The players move to the music too, each by their own amount: they bob on the beat in a quick song (on every other beat in a very fast one) and only sway in a slow one, and each settles into a new mix of the two every eight bars. How far each kind of player goes is in the `MOVES` table in [src/stage/players/common.js](src/stage/players/common.js). The stage needs WebGL and loads [three.js](https://threejs.org/) the first time you choose it.
 
 ## Writing a song
 

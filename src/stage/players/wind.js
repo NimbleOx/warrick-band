@@ -5,9 +5,9 @@
 // down. The hands stay on it wherever it goes, fingers move as the notes
 // change, and a trombone's slide goes where the note is.
 import * as THREE from "three";
-import { ACCENT, BLACK, V, WOOD, box, clamp, cylinder, gloss, group, lathe, lerp, lit, matte, mesh, metal, pipe, rod, smooth, torus } from "../parts.js";
+import { ACCENT, BLACK, V, WOOD, box, clamp, cylinder, gloss, group, hash, lathe, lerp, lit, matte, mesh, metal, pipe, rod, smooth, torus } from "../parts.js";
 import { Line, idle, loudness } from "../score.js";
-import { flash, makePlayer, pulse, sway } from "./common.js";
+import { flash, groove, makePlayer, sway } from "./common.js";
 import { deal } from "./strings.js";
 
 // ── The instruments ─────────────────────────────────────────
@@ -294,6 +294,8 @@ export function createWindPlayer(part, index, ctx) {
   const line = new Line(notes.map((note) => ({ t: note.start, d: note.length, v: note.velocity, midi: note.midi })));
   const near = {};
   const seed = ctx.random();
+  // A horn section moves as one
+  const feel = groove(seed, part, part.players > 1 ? hash(part.id) : seed);
   const play = { dir: V(...inst.dir).normalize(), up: V(...inst.up) };
   const rest = { dir: V(...inst.rest.dir).normalize() };
   const hands = ["L", "R"].map((name) => ({ ...inst[name], name, at: V(...inst[name].at), dir: V(...inst[name].dir).normalize(), palm: V(...inst[name].palm).normalize() }));
@@ -318,17 +320,19 @@ export function createWindPlayer(part, index, ctx) {
     const slack = note || a.next ? Math.max(1 - f.live, idle(after, a.until, 1.6, 1.0)) : 1;
     const down = smooth(slack);
     const level = loudness(line, f.pos, f.sps) * f.live;
-    const beat = pulse(f, 3.5);
+    const g = feel.at(f);
 
     // A breath before coming in, and a lean back into loud notes
     const breath = a.until < 0.6 && after > 0.5 ? Math.sin(smooth(0.6 - a.until, 0, 0.6) * Math.PI) : 0;
     p.shrug = breath * 0.018;
     p.lean = (seat ? 0.02 : 0.0) - level * (inst.lift ? 0.07 : 0.02) + down * 0.03;
-    p.sway = sway(f, seed, 0.45) * 0.03;
-    p.hips.y -= beat * 0.008 * (0.4 + f.live);
-    p.head.pitch = -level * inst.lift * 0.6 + down * 0.1 + beat * 0.03 * down;
+    p.sway = sway(f, seed, 0.45) * 0.03 + g.sway;
+    p.hips.y -= g.bounce;
+    if (!seat) p.hips.x += g.shift;
+    // (They nod when the instrument's down: it's at their mouth otherwise)
+    p.head.pitch = -level * inst.lift * 0.6 + down * 0.1 + g.nod * down;
     p.head.yaw = part.model === "flute" ? 0.38 * (1 - down) : sway(f, seed + 0.3, 0.3) * 0.15 * down;
-    p.head.roll = part.model === "flute" ? -0.12 * (1 - down) : 0;
+    p.head.roll = (part.model === "flute" ? -0.12 * (1 - down) : 0) + g.sway * 0.5;
     // The body once, to find the mouth; again when the hands are on the instrument
     fig.pose(p, f.dt);
     fig.fromHead(mouthOff[0], -0.058 + mouthOff[1], 0.108 + mouthOff[2], M);
