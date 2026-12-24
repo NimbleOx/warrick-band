@@ -1,8 +1,8 @@
 // A harpist, and singers.
 import * as THREE from "three";
-import { ACCENT, BLACK, CHROME, V, WOOD, box, clamp, cylinder, gloss, group, lerp, lit, mesh, metal, pipe, rod, smooth, sphere } from "../parts.js";
+import { ACCENT, BLACK, CHROME, V, WOOD, box, clamp, cylinder, gloss, group, hash, lerp, lit, mesh, metal, pipe, rod, smooth, sphere } from "../parts.js";
 import { Line, Sounding, chords, idle, loudness, strike } from "../score.js";
-import { flash, lookAt, makePlayer, pulse, stand, stool, sway } from "./common.js";
+import { flash, groove, lookAt, makePlayer, stand, stool, sway } from "./common.js";
 import { deal } from "./strings.js";
 
 // ── The harp ────────────────────────────────────────────────
@@ -120,6 +120,7 @@ export function createHarpist(part, index, ctx) {
   const motion = {};
   const on = [];
   const seed = ctx.random();
+  const feel = groove(seed, "harp");
   const eyes = V();
   const laps = [V(0.2, seat + 0.2, 0.3), V(-0.2, seat + 0.2, 0.3)];
   let reach = 0;
@@ -151,14 +152,15 @@ export function createHarpist(part, index, ctx) {
     reach = 0;
     hand(0, f);
     hand(1, f);
-    const beat = pulse(f, 4);
+    const g = feel.at(f);
     const level = loudness(loud, f.pos, f.sps) * f.live;
     // Lean in for the long strings
     p.lean = 0.05 + reach * 0.22 + level * 0.03;
-    p.sway = sway(f, seed, 0.4) * 0.02;
+    p.sway = sway(f, seed, 0.4) * 0.02 + g.sway;
     p.twist = -0.08;
     eyes.set(PLANE + 0.2, 1.15, 0.5);
-    lookAt(p, fig, eyes, { nod: beat * 0.03 * f.live, weight: 0.8 });
+    lookAt(p, fig, eyes, { nod: g.nod, weight: 0.8 });
+    p.head.roll += g.sway * 0.5;
     p.footL.at.set(0.22, fig.size.ankle, 0.34);
     p.footR.at.set(-0.3, fig.size.ankle, 0.3);
     p.footL.splay = p.footR.splay = 0.6;
@@ -192,6 +194,8 @@ export function createSinger(part, index, ctx) {
   const [low, high] = [pitches[0] ?? 60, pitches.at(-1) ?? 72];
   const near = {};
   const seed = ctx.random();
+  // A choir sways together
+  const feel = solo ? groove(seed, "voice") : groove(seed, "choir", hash(part.id));
 
   function update(f) {
     fig.neutral(p, 0);
@@ -200,7 +204,7 @@ export function createSinger(part, index, ctx) {
     const singing = note && f.pos < note.t + note.d;
     const after = note ? Math.max(0, (f.pos - note.t - note.d) * f.sps) : Infinity;
     const level = loudness(line, f.pos, f.sps) * f.live;
-    const beat = pulse(f, 3.5);
+    const g = feel.at(f);
     // The mouth: open on a note (wider the louder), closing between them
     const open = singing ? (0.45 + 0.5 * clamp(note.v)) * smooth(a.since, 0, 0.05) * (1 + Math.sin(f.time * 30) * 0.04) : 0.5 * Math.exp(-after / 0.07);
     const breath = a.until < 0.5 && after > 0.4 ? Math.sin(smooth(0.5 - a.until, 0, 0.5) * Math.PI) : 0;
@@ -209,11 +213,12 @@ export function createSinger(part, index, ctx) {
     const height = singing ? clamp((note.midi - low) / Math.max(1, high - low)) : 0;
     p.shrug = breath * 0.02;
     p.lean = -level * 0.04 - height * level * 0.04;
-    p.head.pitch = -0.04 - height * level * 0.16 + beat * 0.03 * f.live;
+    p.head.pitch = -0.04 - height * level * 0.16 + g.nod;
     p.head.yaw = sway(f, seed + 0.2, 0.3) * 0.12 * (1 - level);
-    p.head.roll = sway(f, seed + 0.6, 0.35) * 0.08;
-    p.sway = sway(f, seed, 0.45) * 0.05;
-    p.hips.y -= beat * 0.012 * f.live;
+    p.head.roll = sway(f, seed + 0.6, 0.35) * 0.08 + g.sway * 0.5;
+    p.sway = sway(f, seed, 0.45) * (solo ? 0.03 : 0.015) + g.sway;
+    p.hips.y -= g.bounce;
+    p.hips.x += g.shift;
     if (solo) {
       // One hand on the microphone stand, the other with the music
       p.R.at.set(-0.03, mouthY - 0.24, 0.26);

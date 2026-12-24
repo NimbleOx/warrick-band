@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { ACCENT, BLACK, CHROME, SILVER, V, WOOD, box, clamp, cylinder, gloss, group, lerp, lit, matte, mesh, metal, rod, sphere } from "../parts.js";
 import { Line, Sounding, loudness, shareHands } from "../score.js";
-import { Striker, flash, lookAt, makePlayer, pulse, stick, sway } from "./common.js";
+import { Striker, flash, groove, lookAt, makePlayer, stick, sway } from "./common.js";
 
 const isBlack = (midi) => [1, 3, 6, 8, 10].includes(((midi % 12) + 12) % 12);
 const UPWARDS = V(0, 1, 0);
@@ -179,6 +179,7 @@ function createBarsPlayer(part, index, ctx) {
   const sounding = new Sounding(part.notes, 0.45 / ctx.sps);
   const loud = new Line(part.notes.map((note) => ({ t: note.start, d: 0, v: note.velocity })));
   const seed = ctx.random();
+  const feel = groove(seed, part);
   const on = [];
   const eyes = V();
   const reach = half - 0.25;
@@ -190,12 +191,12 @@ function createBarsPlayer(part, index, ctx) {
     const busy = 2 - L.slack - R.slack;
     const middle = busy > 0.01 ? (L.tip.x * (1 - L.slack) + R.tip.x * (1 - R.slack)) / busy : 0;
     const x = clamp(middle * 0.9, -reach, reach) * Math.min(1, busy);
-    const beat = pulse(f, 3.5);
+    const g = feel.at(f);
     const level = loudness(loud, f.pos, f.sps) * f.live;
-    p.hips.x = x;
-    p.hips.y -= 0.02 + beat * 0.012 * f.live;
+    p.hips.x = x + g.shift;
+    p.hips.y -= 0.02 + g.bounce;
     p.lean = inst.high ? 0.02 : 0.16 + level * 0.05;
-    p.sway = sway(f, seed, 0.5) * 0.02;
+    p.sway = sway(f, seed, 0.5) * 0.02 + g.sway;
     p.footL.at.x += x;
     p.footR.at.x += x;
     // A step wider when the hands are far apart
@@ -203,8 +204,9 @@ function createBarsPlayer(part, index, ctx) {
     p.footL.at.x += apart;
     p.footR.at.x -= apart;
     eyes.set(middle, inst.high ? 1.5 : spec.high, 0.45);
-    lookAt(p, fig, eyes, { nod: beat * 0.04 * f.live });
+    lookAt(p, fig, eyes, { nod: g.nod });
     p.head.yaw -= Math.atan2(x, 1) * 0.5;
+    p.head.roll += g.sway * 0.5;
     fig.pose(p, f.dt);
 
     on.length = 0;
@@ -241,6 +243,7 @@ function createKalimbaPlayer(part, index, ctx) {
   };
   const near = {};
   const seed = ctx.random();
+  const feel = groove(seed, "kalimba");
   const eyes = V(0, 1.17 * s, 0.3);
 
   function update(f) {
@@ -248,7 +251,7 @@ function createKalimbaPlayer(part, index, ctx) {
     const a = line.around(f.pos, f.sps, near);
     const hit = a.prev ? flash(a.since, a.prev.v, 0.09) * f.live : 0;
     const side = a.prev && tineOf(a.prev.midi) > 6 ? "R" : "L";
-    const beat = pulse(f, 3.5);
+    const g = feel.at(f);
     for (const [name, x] of [["L", 1], ["R", -1]]) {
       const hand = p[name];
       const mine = name === side ? hit : 0;
@@ -258,9 +261,11 @@ function createKalimbaPlayer(part, index, ctx) {
       hand.grip = 0.55 + mine * 0.3;
     }
     p.lean = 0.05;
-    p.sway = sway(f, seed, 0.5) * 0.04;
-    p.hips.y -= beat * 0.012 * f.live;
-    lookAt(p, fig, eyes, { nod: beat * 0.05 * f.live });
+    p.sway = sway(f, seed, 0.5) * 0.03 + g.sway;
+    p.hips.y -= g.bounce;
+    p.hips.x += g.shift;
+    lookAt(p, fig, eyes, { nod: g.nod });
+    p.head.roll += g.sway * 0.5;
     fig.pose(p, f.dt);
     for (const tine of tines) tine.material.glow = 0;
     sounding.each(f.pos, (note, age) => {

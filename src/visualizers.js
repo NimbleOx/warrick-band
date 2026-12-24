@@ -11,18 +11,32 @@
 // The last one, Band, isn't drawn from the sound at all: it's the song's
 // players on a stage, in 3D, playing the notes as they come (src/stage/). It
 // has a canvas of its own, and its code is only fetched when it's first shown.
+//
+// The picture is a strip for the ones that read across it, and four wide by
+// three tall for the ones marked `tall` (the size is in style.css).
 
 export const VISUALIZERS = [
   { id: "bars", name: "Bars", create: bars },
   { id: "scope", name: "Scope", create: scope },
   { id: "waterfall", name: "Waterfall", create: waterfall },
-  { id: "halo", name: "Halo", create: halo },
-  { id: "band", name: "Band", stage: true },
+  { id: "halo", name: "Halo", create: halo, tall: true },
+  { id: "band", name: "Band", stage: true, tall: true },
 ];
 
 const ACCENT = "#f2a65a";
 const BACKGROUND = [21, 22, 28]; // the canvas's own background, #15161c
 const STORAGE_KEY = "visualizer";
+// The one that's showing is in the address too (?view=band), so a link opens on
+// the same picture. The address wins over what was picked last time.
+const PARAM = "view";
+const known = (id) => VISUALIZERS.some((v) => v.id === id);
+
+function writeAddress(id) {
+  const url = new URL(location.href);
+  if (url.searchParams.get(PARAM) === id) return;
+  url.searchParams.set(PARAM, id);
+  history.replaceState(history.state, "", url.href.replaceAll("%2C", ",")); // as main.js writes ?tags=a,b
+}
 
 // Decibels to 0–1 for drawing: -85 dB and below is nothing, -10 dB is full.
 const SILENT = -85;
@@ -54,16 +68,17 @@ export function createVisuals(canvas, { analysers, isPlaying, band }) {
   const ctx = canvas.getContext("2d");
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const made = new Map();
-  let mode = VISUALIZERS.some((v) => v.id === localStorage.getItem(STORAGE_KEY))
-    ? localStorage.getItem(STORAGE_KEY)
-    : VISUALIZERS[0].id;
+  const wanted = [new URLSearchParams(location.search).get(PARAM), localStorage.getItem(STORAGE_KEY)].find(known);
+  let mode = wanted ?? VISUALIZERS[0].id;
+  writeAddress(mode); // (a link's picture isn't remembered as your own until you pick one)
   let last = performance.now();
   let song = null;
   let stage = null; // the band's stage, once its code has arrived
   let staging = null; // fetching it
   let seen = true; // is the picture on screen?
 
-  const onStage = () => VISUALIZERS.find((v) => v.id === mode).stage === true;
+  const now = () => VISUALIZERS.find((v) => v.id === mode);
+  const onStage = () => now().stage === true;
   const active = () => {
     if (!made.has(mode)) made.set(mode, VISUALIZERS.find((v) => v.id === mode).create());
     return made.get(mode);
@@ -76,6 +91,7 @@ export function createVisuals(canvas, { analysers, isPlaying, band }) {
 
   // Shows the canvas the mode draws on, and fetches the stage the first time it's wanted
   function arrange() {
+    canvas.parentElement.classList.toggle("tall", now().tall === true);
     canvas.hidden = onStage();
     band.canvas.hidden = !onStage();
     if (!onStage()) return say("");
@@ -139,9 +155,10 @@ export function createVisuals(canvas, { analysers, isPlaying, band }) {
       return mode;
     },
     set(id) {
-      if (id === mode || !VISUALIZERS.some((v) => v.id === id)) return;
+      if (id === mode || !known(id)) return;
       mode = id;
       localStorage.setItem(STORAGE_KEY, id);
+      writeAddress(id);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       arrange();

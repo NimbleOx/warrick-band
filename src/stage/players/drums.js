@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { CHROME, CREAM, V, clamp, cylinder, ease, gloss, group, lathe, lerp, lit, matte, mesh, metal, painted, rod, sphere, torus, box } from "../parts.js";
 import { Line, shareHands, strike } from "../score.js";
-import { Striker, flash, lookAt, makePlayer, pulse, stand, stick, stool, sway, wobble } from "./common.js";
+import { Striker, flash, groove, lookAt, makePlayer, stand, stick, stool, sway, wobble } from "./common.js";
 
 const SEAT = 0.53;
 const SHELL = 0xb9642a; // the kit's colour: the site's orange, as a lacquer
@@ -214,11 +214,12 @@ export function createDrummer(part, index, ctx) {
   const motion = {};
   const eyes = V(0, 0.8, 0.6);
   const seed = ctx.random();
+  const feel = groove(seed, "drums");
   let openNow = 0;
 
   function update(f) {
     fig.neutral(p, SEAT);
-    const beat = pulse(f, 4);
+    const g = feel.at(f);
     for (const striker of strikers) striker.play(f, p);
     const [lh, rh] = strikers;
 
@@ -226,12 +227,13 @@ export function createDrummer(part, index, ctx) {
     const busy = (1 - lh.slack) + (1 - rh.slack);
     const middle = busy > 0.01 ? (lh.tip.x * (1 - lh.slack) + rh.tip.x * (1 - rh.slack)) / busy : 0;
     p.twist = clamp(middle * 0.55, -0.32, 0.32) * f.live;
-    p.lean = 0.13 + 0.03 * f.live + beat * 0.025;
-    p.sway = sway(f, seed, 0.5) * 0.02;
-    p.hips.y -= beat * 0.008;
+    p.lean = 0.13 + 0.03 * f.live + g.nod * 0.35;
+    p.sway = sway(f, seed, 0.5) * 0.02 + g.sway;
+    p.hips.y -= g.bounce;
     for (const striker of strikers) striker.play(f, p); // again, now the shoulders have moved
     eyes.lerp(V((lh.tip.x + rh.tip.x) / 2, 0.75, 0.75), 0.2);
-    lookAt(p, fig, eyes, { nod: beat * 0.07 });
+    lookAt(p, fig, eyes, { nod: g.nod });
+    p.head.roll += g.sway * 0.5;
     p.L.elbow = V(0.9, -0.55, -0.35);
     p.R.elbow = V(-0.9, -0.55, -0.35);
 

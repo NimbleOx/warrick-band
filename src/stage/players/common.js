@@ -152,8 +152,119 @@ export const flash = (since, v = 1, fade = 0.14) => (since === Infinity ? 0 : cl
 export const wobble = (since, v, size = 0.2, rate = 2.6, fade = 0.9) =>
   since === Infinity ? 0 : size * clamp(v) * Math.exp(-since / fade) * Math.sin(since * Math.PI * 2 * rate);
 
-/** The pulse of the song, 0 to 1: 1 on each beat, falling away after it. */
-export const pulse = (f, sharp = 3) => Math.exp(-((f.pos / 4) % 1) * sharp) * f.live;
+// ── Moving to the music ─────────────────────────────────────
+
+// How far each kind of player goes with the music: how far their knees give
+// on the beat (`bounce`, in metres), how far their head nods (`nod`, in
+// radians) and how far they rock from side to side (`sway`, in radians: their
+// hips go with it). A part is looked up by its model, then by its role, so
+// "trumpet" is found before "wind". To change how a band member moves, change
+// their numbers here.
+export const MOVES = {
+  // The rhythm section moves most
+  drums: { bounce: 0.008, nod: 0.07, sway: 0.008 },
+  bass: { bounce: 0.016, nod: 0.06, sway: 0.05 },
+  upright: { bounce: 0.004, nod: 0.04, sway: 0.03 },
+  guitar: { bounce: 0.012, nod: 0.05, sway: 0.045 },
+  acoustic: { bounce: 0.006, nod: 0.04, sway: 0.04 },
+  nylon: { bounce: 0.003, nod: 0.03, sway: 0.035 },
+  percussion: { bounce: 0.014, nod: 0.07, sway: 0.03 },
+  shaker: { bounce: 0.016, nod: 0.06, sway: 0.06 },
+  // At a keyboard: those who stand bounce, those who sit nod and rock
+  keys: { bounce: 0.008, nod: 0.05, sway: 0.03 },
+  rhodes: { bounce: 0.002, nod: 0.05, sway: 0.025 },
+  wurlitzer: { bounce: 0.002, nod: 0.05, sway: 0.025 },
+  piano: { bounce: 0, nod: 0.03, sway: 0.022 },
+  organ: { bounce: 0, nod: 0.03, sway: 0.02 },
+  harmonium: { bounce: 0, nod: 0.015, sway: 0.02 },
+  harpsichord: { bounce: 0, nod: 0, sway: 0.012 },
+  // A horn section moves; an orchestra's winds hardly do
+  wind: { bounce: 0.002, nod: 0.01, sway: 0.018 },
+  trumpet: { bounce: 0.008, nod: 0.03, sway: 0.035 },
+  trombone: { bounce: 0.008, nod: 0.03, sway: 0.035 },
+  sax: { bounce: 0.01, nod: 0.035, sway: 0.045 },
+  harmonica: { bounce: 0.008, nod: 0.03, sway: 0.04 },
+  mallets: { bounce: 0.008, nod: 0.04, sway: 0.02 },
+  glockenspiel: { bounce: 0.003, nod: 0.02, sway: 0.01 },
+  xylophone: { bounce: 0.003, nod: 0.02, sway: 0.01 },
+  chimes: { bounce: 0, nod: 0.01, sway: 0.008 },
+  kalimba: { bounce: 0.008, nod: 0.05, sway: 0.04 },
+  // A singer sways more than anybody; a choir sways together
+  voice: { bounce: 0.008, nod: 0.03, sway: 0.06 },
+  choir: { bounce: 0, nod: 0, sway: 0.035 },
+  // Classical players keep still, but for a little rocking
+  strings: { bounce: 0, nod: 0, sway: 0.012 },
+  violin: { bounce: 0, nod: 0, sway: 0.014 },
+  cello: { bounce: 0, nod: 0, sway: 0.012 },
+  harp: { bounce: 0, nod: 0, sway: 0.015 },
+  orchestra: { bounce: 0, nod: 0, sway: 0.006 },
+  standIn: { bounce: 0.012, nod: 0.06, sway: 0.04 },
+};
+
+/** Below this many beats a minute nobody bobs: a slow song is swayed to. */
+export const SLOW = 88;
+/** From here up they bob in full. */
+export const BRISK = 108;
+/** And from about here it's every other beat: nobody nods 170 times a minute. */
+export const FAST = 145;
+
+// The bob itself, for a count of beats: at the bottom (1) on each beat, going
+// down into it for the last quarter of the one before and coming up more slowly
+const dip = (beats, sharp) => {
+  const since = beats - Math.floor(beats);
+  return Math.max(Math.exp(-since * sharp), smooth(since, 0.75, 1));
+};
+const fraction = (n) => n - Math.floor(n);
+
+/**
+ * How one player moves to the music. `seed` (0 to 1) makes them themselves:
+ * how much they move, whether they'd sooner bob or sway, how far behind the
+ * beat they are. Every eight bars they settle into a new mix of the two, so
+ * no one does the same thing all the way through a song. `kind` is a name in
+ * MOVES, or a part (looked up by its model, then its role). Players who give
+ * the same `shared` (0 to 1) change together and sway the same way: a choir.
+ *
+ * at(f) gives { beat, bounce, nod, sway, shift } for this frame: how far the
+ * hips drop and the head nods on the beat, and how far the body rocks to one
+ * side (in radians) and the hips go with it (`shift`, in metres). `beat` is
+ * the bob itself, 0 to about 1, for anything else that keeps time.
+ */
+export function groove(seed, kind, shared = seed) {
+  const move = (typeof kind === "string" ? MOVES[kind] : MOVES[kind.model] ?? MOVES[kind.role]) ?? MOVES.standIn;
+  const roll = (from, n) => fraction(Math.sin((from + 1) * 127.1 + n * 311.7) * 43758.5453);
+  const keen = 0.75 + roll(seed, 1) * 0.5;
+  const late = roll(seed, 2) * 0.05; // in beats
+  const sharp = 3 + roll(seed, 3) * 1.5;
+  const taste = roll(shared, 4); // 0: sooner bobs, 1: sooner sways
+  const side = roll(shared, 5) < 0.5 ? -1 : 1; // which way they go first
+  // Where between the two they are for a phrase: round their own taste
+  const mix = (phrase) => clamp(taste + (roll(shared, 10 + phrase) - 0.5) * 0.9);
+  const out = { beat: 0, bounce: 0, nod: 0, sway: 0, shift: 0 };
+  return {
+    at(f) {
+      const bpm = 15 / f.sps;
+      const beats = f.pos / 4 - late;
+      const bars = f.pos / 16;
+      const phrase = Math.floor(bars / 8);
+      const now = lerp(mix(phrase - 1), mix(phrase), smooth(bars - phrase * 8, 0, 1.5));
+      const bobs = 1 - 0.85 * smooth(now, 0.35, 0.8);
+      const sways = 0.2 + 0.8 * smooth(now, 0.2, 0.65);
+      // Bobbing: none on a slow song, and on a fast one every other beat
+      const quick = smooth(bpm, SLOW, BRISK);
+      const bob = quick * f.live * keen * bobs * lerp(dip(beats, sharp), dip(beats / 2, sharp), smooth(bpm, FAST - 7, FAST + 7));
+      out.beat = bob;
+      out.bounce = move.bounce * bob;
+      out.nod = move.nod * bob;
+      // Swaying: a beat to each side (two on a quick song), furthest over on
+      // the beat. On a slow song those who'd bob sway instead
+      const rock = Math.cos((beats / (bpm < 100 ? 2 : 4)) * Math.PI * 2);
+      const much = lerp(Math.max(sways, 0.75), sways, quick);
+      out.sway = move.sway * keen * much * side * f.live * Math.sign(rock) * Math.abs(rock) ** 0.8;
+      out.shift = out.sway * 0.55;
+      return out;
+    },
+  };
+}
 
 /** A slow, private sway, different for each player: -1 to 1. */
 export const sway = (f, seed, rate = 0.4) => Math.sin(f.time * rate + seed * 6.283) * 0.6 + Math.sin(f.time * rate * 1.73 + seed * 17.1) * 0.4;

@@ -187,16 +187,24 @@ code {
   position: relative;
 }
 
-/* The picture: four wide by three tall, but never taller than the window */
+/* The picture: a strip for the visualizers that read across it… */
 #visualizer,
 #stage {
   display: block;
   width: 100%;
+  height: 170px;
+  background: #15161c;
+  border-radius: 12px;
+}
+
+/* …and four wide by three tall (but never taller than the window) for Halo
+   and the band, which want the room */
+.visual.tall #visualizer,
+.visual.tall #stage {
+  height: auto;
   aspect-ratio: 4 / 3;
   max-height: 82vh;
   min-height: 220px;
-  background: #15161c;
-  border-radius: 12px;
 }
 
 #visualizer[hidden],
@@ -1302,6 +1310,10 @@ code {
     font-size: 1.75rem;
   }
 
+  #visualizer,
+  #stage {
+    height: 120px;
+  }
 
   /* Too little room to sit on top of the picture: put the buttons under it */
   .visualizer-picker {

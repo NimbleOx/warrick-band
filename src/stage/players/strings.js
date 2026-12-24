@@ -5,9 +5,9 @@
 // one: each note is put on a string, at the fret nearest where the hand
 // already is. The right hand strums, picks, plucks or bows.
 import * as THREE from "three";
-import { BLACK, CHROME, V, WOOD, box, clamp, cylinder, gloss, group, lerp, lit, matte, mesh, metal, pipe, rod, slab, smooth, torus } from "../parts.js";
+import { BLACK, CHROME, V, WOOD, box, clamp, cylinder, gloss, group, hash, lerp, lit, matte, mesh, metal, pipe, rod, slab, smooth, torus } from "../parts.js";
 import { Line, chords, idle, loudness, strike } from "../score.js";
-import { lookAt, makePlayer, pulse, stand, sway } from "./common.js";
+import { groove, lookAt, makePlayer, stand, sway } from "./common.js";
 
 // ── The instruments ─────────────────────────────────────────
 // Each is built lying on its back: the strings run up +y from the bridge
@@ -157,7 +157,9 @@ const HOLD = {
  * `how` is how the right hand plays: "strum", "pick", "pluck" or "bow"
  * (a note can say otherwise: a bowed bass plucks a note marked `plucked`).
  */
-function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music = false } = {}) {
+// (`moves` and `together` are for groove(): whose way of moving to the music
+// this is, and a number shared by those who move as one.)
+function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music = false, moves = kind, together } = {}) {
   const hold = HOLD[kind];
   const sitting = seat ?? hold.seat ?? 0;
   const { fig, root, p, look } = makePlayer(ctx, { seat: sitting });
@@ -173,7 +175,9 @@ function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music
   Z.crossVectors(X, Y);
   inst.made.position.copy(bridge);
   inst.made.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
-  root.add(inst.made);
+  // What goes from side to side with the player when they sway
+  const carried = group([inst.made]);
+  root.add(carried);
   if (sitting) root.add(chair(sitting));
   if (music) root.add(musicStand([-0.3, 0, 0.75]));
   // A point on the instrument, in the player's space
@@ -183,7 +187,7 @@ function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music
   if (kind === "guitar" || kind === "bass") {
     const tail = on(0, -0.14, -inst.body / 2);
     const heel = on(0, 0.3, -inst.body);
-    root.add(mesh(pipe([heel, V(0.17, 1.44 * s, 0.03), V(0.02, 1.27 * s, -0.14), V(-0.2, 1.05 * s, -0.1), tail], 0.012, { steps: 8, sides: 6 }), matte(0x17181d, 0.9), { shadow: false }));
+    carried.add(mesh(pipe([heel, V(0.17, 1.44 * s, 0.03), V(0.02, 1.27 * s, -0.14), V(-0.2, 1.05 * s, -0.1), tail], 0.012, { steps: 8, sides: 6 }), matte(0x17181d, 0.9), { shadow: false }));
   }
 
   // ── The left hand: where each note is on the neck ──
@@ -235,6 +239,7 @@ function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music
   const motion = {};
   const loud = new Line(events);
   const seed = ctx.random();
+  const feel = groove(seed, moves, together ?? seed);
   const tmp = V();
   const eyes = V();
   const handOff = V(...hold.hand);
@@ -262,20 +267,20 @@ function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music
 
   function update(f) {
     fig.neutral(p, sitting);
-    const beat = pulse(f, 3.5);
+    const g = feel.at(f);
     const level = loudness(loud, f.pos, f.sps) * f.live;
 
     // The body: standing players move with the beat, sitting ones lean into the bow
     if (standing) {
-      p.hips.y -= (beat * 0.014 + 0.012) * (0.5 + f.live);
-      p.sway = sway(f, seed, 0.5) * 0.03;
+      p.hips.y -= 0.012 * (0.5 + f.live) + g.bounce;
+      p.sway = sway(f, seed, 0.5) * 0.02 + g.sway;
       p.lean = kind === "upright" ? 0.1 + (bows ? 0.1 : 0) : 0.03 + level * 0.03;
       p.hips.z = kind === "upright" ? -0.08 : -0.02;
-      p.hips.x = kind === "upright" ? -0.12 : 0;
+      p.hips.x = (kind === "upright" ? -0.12 : 0) + g.shift;
       p.turn = kind === "upright" ? 0.35 : kind === "violin" ? -0.25 : 0;
     } else {
       p.lean = 0.06 + level * 0.04;
-      p.sway = sway(f, seed, 0.45) * 0.02;
+      p.sway = sway(f, seed, 0.45) * 0.02 + g.sway;
       p.turn = kind === "violin" ? -0.2 : 0;
     }
 
@@ -333,11 +338,17 @@ function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music
 
     // Looking at the left hand, mostly, and nodding along
     eyes.copy(p.L.at).lerp(pluckAt, kind === "violin" ? 0.2 : 0.45);
-    lookAt(p, fig, eyes, { nod: beat * 0.05, weight: kind === "violin" ? 0.6 : 0.8 });
+    lookAt(p, fig, eyes, { nod: g.nod, weight: kind === "violin" ? 0.6 : 0.8 });
     if (kind === "violin") {
       p.head.roll = -0.22;
       p.head.yaw += 0.35;
     }
+    p.head.roll += g.sway * 0.5;
+    // The instrument goes where the body goes, and the hands with it
+    const carry = g.sway * (standing ? 0.85 : 0.35);
+    carried.position.x = carry;
+    p.L.at.x += carry;
+    p.R.at.x += carry;
     if (sitting) {
       // Feet flat, knees apart (a cello stands between them)
       const apart = kind === "cello" ? 0.3 : 0.17;
@@ -359,7 +370,7 @@ function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music
 export function createGuitarist(part, index, ctx) {
   // Mostly chords is strumming; mostly single notes is picking
   const thick = part.notes.length / Math.max(1, chords(part.notes, ctx.sps).length);
-  return createNecked("guitar", part.notes, ctx, { model: part.model, how: thick > 1.8 ? "strum" : "pick" });
+  return createNecked("guitar", part.notes, ctx, { model: part.model, how: thick > 1.8 ? "strum" : "pick", moves: part });
 }
 
 export const createBassist = (part, index, ctx) => createNecked("bass", part.notes, ctx, { model: "bass", how: "pick" });
@@ -395,7 +406,7 @@ export function createSectionPlayer(part, index, ctx) {
   const notes = deal(part, ctx.sps)[index];
   const cello = part.players > 1 && index === part.players - 1;
   const how = part.tracks.every((track) => track.plucked) ? "pluck" : "bow";
-  return createNecked(cello ? "cello" : "violin", notes, ctx, { how, seat: 0.47, music: true });
+  return createNecked(cello ? "cello" : "violin", notes, ctx, { how, seat: 0.47, music: true, moves: "strings", together: hash(part.id) });
 }
 
 export { deal };
