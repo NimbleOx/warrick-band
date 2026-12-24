@@ -7,12 +7,17 @@
 //   wave      the last few thousand samples (from a Tone.Waveform), or null
 //
 // With no analysers yet, each one draws its resting state.
+//
+// The last one, Band, isn't drawn from the sound at all: it's the song's
+// players on a stage, in 3D, playing the notes as they come (src/stage/). It
+// has a canvas of its own, and its code is only fetched when it's first shown.
 
 export const VISUALIZERS = [
   { id: "bars", name: "Bars", create: bars },
   { id: "scope", name: "Scope", create: scope },
   { id: "waterfall", name: "Waterfall", create: waterfall },
   { id: "halo", name: "Halo", create: halo },
+  { id: "band", name: "Band", stage: true },
 ];
 
 const ACCENT = "#f2a65a";
@@ -43,7 +48,9 @@ function bandLevels({ spectrum, hzPerBin }, out, lo = 25, hi = 16000) {
 
 // Start drawing into `canvas`. `analysers()` returns { fft, wave } once audio has
 // started (null before), and `isPlaying()` says whether the song is running.
-export function createVisuals(canvas, { analysers, isPlaying }) {
+// `band` is what the band on stage needs: its own `canvas`, a `note` to say what
+// it's waiting for, and the feeds createStage() takes (see src/stage/index.js).
+export function createVisuals(canvas, { analysers, isPlaying, band }) {
   const ctx = canvas.getContext("2d");
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const made = new Map();
@@ -51,11 +58,44 @@ export function createVisuals(canvas, { analysers, isPlaying }) {
     ? localStorage.getItem(STORAGE_KEY)
     : VISUALIZERS[0].id;
   let last = performance.now();
+  let song = null;
+  let stage = null; // the band's stage, once its code has arrived
+  let staging = null; // fetching it
+  let seen = true; // is the picture on screen?
 
+  const onStage = () => VISUALIZERS.find((v) => v.id === mode).stage === true;
   const active = () => {
     if (!made.has(mode)) made.set(mode, VISUALIZERS.find((v) => v.id === mode).create());
     return made.get(mode);
   };
+
+  const say = (text) => {
+    band.note.textContent = text;
+    band.note.hidden = !text;
+  };
+
+  // Shows the canvas the mode draws on, and fetches the stage the first time it's wanted
+  function arrange() {
+    canvas.hidden = onStage();
+    band.canvas.hidden = !onStage();
+    if (!onStage()) return say("");
+    if (stage || staging) return;
+    say("Setting the stage…");
+    staging = import("./stage/index.js").then(
+      ({ createStage }) => {
+        stage = createStage(band.canvas, band);
+        if (song) stage.setSong(song);
+        if (onStage()) say("");
+      },
+      (error) => {
+        staging = null; // so picking it again tries again
+        console.error("Couldn't set the stage:", error);
+        if (onStage()) say("The band couldn't get on stage (the console says why).");
+      },
+    );
+  }
+  // A picture that's scrolled out of sight isn't drawn: the stage is real work for the graphics card
+  new IntersectionObserver(([entry]) => (seen = entry.isIntersecting)).observe(band.canvas.parentElement);
 
   function frame(now) {
     requestAnimationFrame(frame);
@@ -67,18 +107,8 @@ export function createVisuals(canvas, { analysers, isPlaying }) {
     last = now;
 
     const dpr = window.devicePixelRatio || 1;
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
-    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-    }
-
     const a = analysers();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    active().draw(ctx, {
-      w,
-      h,
+    const heard = {
       dpr,
       dt,
       elapsed,
@@ -87,8 +117,21 @@ export function createVisuals(canvas, { analysers, isPlaying }) {
       spectrum: a ? a.fft.getValue() : null,
       hzPerBin: a ? a.fft.getFrequencyOfIndex(1) : 1,
       wave: a ? a.wave.getValue() : null,
-    });
+    };
+    if (onStage()) {
+      if (stage && seen) stage.frame({ ...heard, w: band.canvas.clientWidth, h: band.canvas.clientHeight });
+      return;
+    }
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    active().draw(ctx, { ...heard, w, h });
   }
+  arrange();
   requestAnimationFrame(frame);
 
   return {
@@ -101,10 +144,17 @@ export function createVisuals(canvas, { analysers, isPlaying }) {
       localStorage.setItem(STORAGE_KEY, id);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      arrange();
     },
     // A new section has started (only the waterfall shows these).
     mark(label) {
-      active().mark?.(label);
+      if (!onStage()) active().mark?.(label);
+    },
+    // The song that's playing (or the same one again, after its file was saved):
+    // the band changes with it.
+    setSong(next) {
+      song = next;
+      stage?.setSong(next);
     },
   };
 }

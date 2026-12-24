@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@magenta/music": "^1.23.1",
+    "three": "^0.188.0",
     "tone": "^15.1.22"
   },
   "devDependencies": {

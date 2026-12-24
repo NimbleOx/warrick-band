@@ -33,8 +33,13 @@ const midiOf = (note) => {
   }
 };
 
-function trackOf(key, name, kind) {
-  if (!tape.tracks.has(key)) tape.tracks.set(key, { name, kind, notes: [], open: [] });
+// `voice` is the kind of instrument ("Synth", "Sampled", "Kit"…) and `sample`
+// the recorded instrument or kit it plays, if it plays one: the band view
+// picks a musician from them.
+function trackOf(key, name, kind, instrument) {
+  if (!tape.tracks.has(key)) {
+    tape.tracks.set(key, { name, kind, voice: instrument.name, sample: instrument.sample ?? null, notes: [], open: [] });
+  }
   return tape.tracks.get(key);
 }
 
@@ -43,8 +48,9 @@ const nameFor = (instrument) => nameOf(instrument) ?? (instrument.sample ? instr
 // Where a time in seconds falls in the song, in 16th notes
 const stepAt = (seconds) => tape.transport.getTicksAtTime(seconds) / (tape.transport.PPQ / 4);
 
-function write(track, { time, seconds, midi = null, velocity = 1 }) {
+function write(track, { time, seconds, midi = null, velocity = 1, reverse = false }) {
   const note = { start: stepAt(time), length: seconds === undefined ? null : seconds / tape.stepSeconds, midi, velocity };
+  if (reverse) note.reverse = true; // played backwards, swelling up to its attack: nobody strikes it
   if (note.start < 0 || !(velocity > 0)) return;
   track.notes.push(note);
   if (seconds === undefined) track.open.push({ note, time });
@@ -65,7 +71,7 @@ const kindOf = (instrument, name) =>
 
 function heard(instrument, method, args) {
   const name = nameFor(instrument);
-  const track = trackOf(instrument, name, kindOf(instrument, name));
+  const track = trackOf(instrument, name, kindOf(instrument, name), instrument);
   if (method === "triggerRelease" || method === "releaseAll") {
     // Mono instruments take (time); PolySynths and samplers take (notes, time),
     // or releaseAll(time) to let go of every note they hold
@@ -146,8 +152,8 @@ function tapInstruments() {
     }
   }
   // A kit's tracks are its hits: every kick in one track, whichever kit played it
-  tap(Kit.prototype, "play", (kit, _, [hit, time, velocity = 1]) => {
-    write(trackOf(`hit:${hit}`, hit, "hits"), { time: kit.toSeconds(time), seconds: 0, velocity });
+  tap(Kit.prototype, "play", (kit, _, [hit, time, velocity = 1, options]) => {
+    write(trackOf(`hit:${hit}`, hit, "hits", kit), { time: kit.toSeconds(time), seconds: 0, velocity, reverse: options?.reverse > 0 });
   });
 }
 
@@ -175,8 +181,8 @@ const pause = () => new Promise((resolve) => {
 
 /**
  * Runs through `bars` bars of a song in silence and resolves with its tracks:
- * [{ name, kind: "notes" | "hits", notes: [{ start, length, midi, velocity }] }],
- * with start and length in 16th notes. `stillWanted()` is asked now and then;
+ * [{ name, kind: "notes" | "hits", voice, sample, notes: [{ start, length, midi, velocity }] }],
+ * with start and length in 16th notes, and each track's notes in the order they start. `stillWanted()` is asked now and then;
  * once it says no, the run stops and resolves with null.
  */
 export async function listen(song, bars, stillWanted = () => true) {
@@ -232,18 +238,21 @@ export async function listen(song, bars, stillWanted = () => true) {
     // Instruments with one name are one track: a helper's five voices, a
     // snare's noise and body if the song calls both "snare"
     const merged = new Map();
-    for (const { name, kind, notes } of tape.tracks.values()) {
+    for (const { name, kind, voice, sample, notes } of tape.tracks.values()) {
       const key = `${kind}:${name}`;
-      if (!merged.has(key)) merged.set(key, { name, kind, notes: [] });
-      merged.get(key).notes.push(...notes);
+      if (!merged.has(key)) merged.set(key, { name, kind, voice, sample, notes: [] });
+      const track = merged.get(key);
+      track.notes.push(...notes);
+      // A recording says more about what the track is than a synth layered under it
+      if (sample && !track.sample) Object.assign(track, { voice, sample });
     }
     return [...merged.values()]
-      .map(({ name, kind, notes }) => ({
-        name,
-        kind,
+      .map(({ notes, ...track }) => ({
+        ...track,
         notes: notes
           .filter((note) => note.start < end)
-          .map((note) => ({ ...note, length: Math.min(note.length ?? end, end - note.start) })),
+          .map((note) => ({ ...note, length: Math.min(note.length ?? end, end - note.start) }))
+          .sort((a, b) => a.start - b.start),
       }))
       .filter((track) => track.notes.length > 0)
       .sort((a, b) => rank(a) - rank(b));
@@ -259,4 +268,31 @@ export async function listen(song, bars, stillWanted = () => true) {
       console.warn("The track view couldn't tidy up after a song:", error);
     }
   }
+}
+
+// Each song is run through once, however many views ask (the track view and the
+// band on stage both do), and one song at a time.
+const kept = new WeakMap(); // a song's module → Map(bars → tracks)
+let queue = Promise.resolve();
+
+/** A song's tracks if it has been run through already (see tracksOf), or null. */
+export const knownTracks = (song, bars) => kept.get(song.module)?.get(bars) ?? null;
+
+/**
+ * A song's tracks over its first `bars` bars: listen(), kept for the next time.
+ * Resolves with null if `stillWanted()` said no before the run was through.
+ */
+export function tracksOf(song, bars, stillWanted = () => true) {
+  const run = queue.then(async () => {
+    const known = knownTracks(song, bars);
+    if (known || !stillWanted()) return known;
+    const found = await listen(song, bars, stillWanted);
+    if (found) {
+      if (!kept.has(song.module)) kept.set(song.module, new Map());
+      kept.get(song.module).set(bars, found);
+    }
+    return found;
+  });
+  queue = run.catch(() => {});
+  return run;
 }

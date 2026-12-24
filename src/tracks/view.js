@@ -1,7 +1,7 @@
 // The track view: one row per instrument, the whole song left to right, with a
 // mark for every note (like the arrangement window of a recording program).
 // What the song plays comes from record.js; this file draws it.
-import { listen } from "./record.js";
+import { knownTracks, tracksOf } from "./record.js";
 
 const OPEN_KEY = "tracks";
 const ROW = 18; // height of a track in CSS pixels
@@ -25,7 +25,6 @@ const readable = (name) =>
  * player when the chart is clicked.
  */
 export function createTracksView(ui, { seek }) {
-  const heard = new WeakMap(); // a song's module → its tracks, so each is run through once
   let open = localStorage.getItem(OPEN_KEY) === "1";
   let song = null;
   let tracks = null; // null while listening
@@ -152,24 +151,13 @@ export function createTracksView(ui, { seek }) {
     const mine = ++request;
     const wanted = () => mine === request && open;
     bars = song.info.length ?? LOOP_BARS;
-    tracks = heard.get(song.module) ?? null;
+    tracks = knownTracks(song, bars);
     render();
     if (tracks) return describe();
     say("Listening through the song…");
     try {
-      // One song at a time: wait for a run that's being abandoned to wind up
-      let found = null;
-      for (let tries = 0; wanted(); tries++) {
-        try {
-          found = await listen(song, bars, wanted);
-          break;
-        } catch (error) {
-          if (!/Already listening/.test(error.message) || tries > 200) throw error;
-          await new Promise((resolve) => setTimeout(resolve, 50));
-        }
-      }
+      const found = await tracksOf(song, bars, wanted);
       if (!wanted() || !found) return;
-      heard.set(song.module, found);
       tracks = found;
       render();
       describe();

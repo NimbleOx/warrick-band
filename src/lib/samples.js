@@ -244,7 +244,9 @@ export class Sampled extends Tone.ToneAudioNode {
 export function kit(name, options = {}) {
   const entry = entryOf(name);
   if (entry.kind !== "kit") throw new Error(`${name} isn't a kit: use sampler("${name}")`);
-  return new Kit(entry, buffersOf(name), options);
+  const made = new Kit(entry, buffersOf(name), options);
+  made.sample = name; // which kit it is, for the band view
+  return made;
 }
 
 export class Kit extends Tone.ToneAudioNode {

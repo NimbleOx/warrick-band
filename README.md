@@ -37,6 +37,8 @@ Drag a song by its grip to reorder the playlist, or focus the grip and press `�
 
 **Bars** shows the frequency spectrum with bass on the left. **Scope** traces the waveform. **Waterfall** scrolls the spectrum sideways and marks each section as it begins. In **Halo**, the spectrum forms a ring that expands on bass hits. The player remembers which view you picked.
 
+**Band** puts the song’s players on a stage, in 3D, and they play it: the drummer’s sticks land on the drums that are sounding, the pianist’s hands are on the keys that are down, a trombone’s slide goes where the note is. Drag to look round the band; double-click to go back to the front. The band is cast from the song’s own code. The player [runs through a silent copy of the song](src/tracks/record.js) to learn every note each instrument will play, [decides who’s needed](src/stage/lineup.js) (a kick’s click and its body are one drum, a sub under a bass guitar is the bassist’s, a string pad is a section) and poses everybody for exactly where the song is, so a hand sets off for its note before the note sounds. Noises nobody could play, such as risers and sweeps, have no player. The stage needs WebGL and loads [three.js](https://threejs.org/) the first time you choose it.
+
 ## Writing a song
 
 Add a `.js` file to [src/songs](src/songs/). The player reads the files in name order. Give yours a number and a distinct name, such as `101-missing-beat.js`. Each file exports `info` for the player and `createSong()` for the music.

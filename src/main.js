@@ -7,6 +7,7 @@ import { createTracksView } from "./tracks/view.js";
 import * as initialLibrary from "./library.js";
 import { sectionAt } from "./lib/music.js";
 import { TAG_GROUPS, byTagOrder } from "./tags.js";
+import { tracksOf } from "./tracks/record.js";
 import { VISUALIZERS, createVisuals } from "./visualizers.js";
 import "./style.css";
 
@@ -29,6 +30,8 @@ const ui = {
   description: $("description"),
   visualizer: $("visualizer"),
   visualizerPicker: $("visualizer-picker"),
+  stage: $("stage"),
+  visualNote: $("visual-note"),
   sections: $("sections"),
   play: $("play"),
   time: $("time"),
@@ -413,6 +416,7 @@ function renderSong() {
   }
   codeView.setSong(current);
   tracksView.setSong(current);
+  visuals.setSong(current);
   showPosition(cueBar * 16, { lit: false });
 }
 
@@ -737,9 +741,35 @@ async function selectSong(id, { autoplay = false } = {}) {
 
 // ── Visualizer ──────────────────────────────────────────────
 
+// Where the song is as it's heard, in 16th notes and fractions of one: the
+// band on stage plays to this. The transport's own position runs ahead of the
+// ear (it's where notes are being scheduled), and the sound takes a moment more
+// to leave the speakers.
+const stepNow = { step: 0, sps: 0.125, playing: false };
+function heardStep() {
+  stepNow.sps = 15 / bpm;
+  // Between two songs of the playlist the last notes are ringing out: nobody's playing
+  stepNow.playing = playing && nextTimer === null && audio !== null;
+  if (!stepNow.playing) {
+    stepNow.step = cueBar * 16;
+    return stepNow;
+  }
+  const late = Math.min(0.2, Tone.getContext().rawContext.outputLatency || 0);
+  const ticks = transport().getTicksAtTime(Tone.immediate() - late);
+  // For a moment after Play the transport hasn't started: wait at the bar it starts from
+  stepNow.step = Math.max(cueBar * 16, ticks / (transport().PPQ / 4));
+  return stepNow;
+}
+
 const visuals = createVisuals(ui.visualizer, {
   analysers: () => audio,
   isPlaying,
+  band: {
+    canvas: ui.stage,
+    note: ui.visualNote,
+    tracks: tracksOf,
+    where: heardStep,
+  },
 });
 
 function showVisualizer() {
