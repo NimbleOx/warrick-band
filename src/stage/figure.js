@@ -183,7 +183,13 @@ function makeHead(look) {
       head.add(mesh(cylinder(0.04, 0.04, 0.035, 24), shell, { at: [side * R * 1.02, -0.004, -0.002], turn: [0, 0, Math.PI / 2] }));
     }
   }
-  return { head, mouth };
+  head.scale.setScalar(0.96 + look.height * 0.06);
+  return {
+    head,
+    mouth(open) {
+      mouth.scale.set(0.02 + open * 0.006, 0.004 + open * 0.024, 0.012);
+    },
+  };
 }
 
 // ── A hand ──────────────────────────────────────────────────
@@ -222,8 +228,8 @@ function fingerBones(side, row) {
   );
 }
 
-function makeHand(look, side) {
-  const skin = matte(look.skin, 0.7);
+function makeHand(look, side, eclipse) {
+  const skin = eclipse ? gloss(0x25282e, 0.55) : matte(look.skin, 0.7);
   const hand = group([], { name: side > 0 ? "hand-L" : "hand-R" });
   // The palm, with the pad at the root of the thumb
   const palm = once(`palm:${side}`, () =>
@@ -233,6 +239,10 @@ function makeHand(look, side) {
     ]),
   );
   hand.add(mesh(palm, skin));
+  if (eclipse) {
+    const pad = once("knuckle-pad", () => pebble(0.036, 0.023, 0.008, { square: 0.7, detail: 12 }));
+    hand.add(mesh(pad, gloss(0x474442, 0.38), { at: [0, 0.061, 0.014], shadow: false }));
+  }
   const tips = group([mesh(fingerBones(side, 2), skin, { shadow: false })], { at: [0, BONES[1], 0] });
   const middles = group([mesh(fingerBones(side, 1), skin, { shadow: false }), tips], { at: [0, BONES[0], 0] });
   const knuckles = group([mesh(fingerBones(side, 0), skin), middles], { at: [0, KNUCKLES, 0] });
@@ -270,11 +280,49 @@ function shoeShapes(ankle) {
   return { upper, sole };
 }
 
+// Band and Eclipse dress the same joints, with a pair of limbs for each side.
+function clothes(look, size) {
+  const s = look.height;
+  const wide = look.build;
+  const skin = matte(look.skin, 0.7);
+  const top = matte(look.top, 0.86);
+  const bottom = matte(look.bottom, 0.9);
+  const shoe = gloss(look.shoes, 0.5);
+  const sole = matte(look.shoes === 0xa9a59c ? 0x6f6b64 : 0x17161a, 0.85);
+  const sleeve = look.sleeves === "long" ? top : skin;
+
+  const pelvis = mesh(sphere(1, 28), bottom, { at: [0, -0.01, 0], scale: [0.15 * wide * s, 0.12 * s, 0.108 * wide * s] });
+  // The waist: where the shirt meets the trousers, and where the back bends
+  const belly = mesh(sphere(1, 28), top, { scale: [0.132 * wide * s, 0.1 * s, 0.087 * wide * s] });
+  // The trunk, turned like a vase and pressed flatter: narrow at the waist,
+  // widest at the shoulders, closing in to the neck
+  const chest = group();
+  // (It comes down over the waist like a shirt, so the waist can bend inside it without a crease)
+  const trunk = [[0.0, -0.085], [0.09, -0.083], [0.121, -0.07], [0.13, -0.04], [0.133, 0.0], [0.136, 0.05], [0.146, 0.12], [0.155, 0.165], [0.164, 0.205], [0.173, 0.24], [0.177, 0.265], [0.172, 0.288], [0.155, 0.306], [0.125, 0.32], [0.09, 0.33], [0.06, 0.337], [0.03, 0.341], [0, 0.342]];
+  chest.add(mesh(lathe(trunk.map(([r, y]) => [r * s, y * s]), 40), top, { scale: [wide * 1.05, 1, 0.66 * wide] }));
+  // The neck: from inside the shoulders to inside the head, so neither end shows however the head turns
+  chest.add(mesh(limb(0.05 * s, 0.045 * s, 0.11 * s, 16), skin, { at: [0, size.neck - 0.03 * s, 0.002] }));
+
+  return {
+    pelvis, belly, chest,
+    limbs(name) {
+      const shapes = shoeShapes(size.ankle);
+      return {
+        upper: mesh(limb(0.052 * s, 0.041 * s, size.upper), top),
+        fore: mesh(limb(0.0425 * s, 0.031 * s, size.fore), sleeve),
+        thigh: mesh(limb(0.078 * s * wide, 0.058 * s, size.thigh), bottom),
+        shin: mesh(limb(0.056 * s, 0.042 * s, size.shin), bottom),
+        foot: group([mesh(shapes.upper, shoe), mesh(shapes.sole, sole)], { name: `foot-${name}` }),
+      };
+    },
+  };
+}
+
 /**
  * Builds a figure. `look` is from makeLook().
  * Returns { group, head, chest, hands: { L, R }, size, pose(p, dt), neutral(p, seat), mouth(open) }.
  */
-export function createFigure(look) {
+export function createFigure(look, eclipse = null) {
   const s = look.height;
   const wide = look.build;
   const size = {
@@ -302,57 +350,21 @@ export function createFigure(look) {
     },
   };
 
-  const skin = matte(look.skin, 0.7);
-  const top = matte(look.top, 0.86);
-  const bottom = matte(look.bottom, 0.9);
-  const shoe = gloss(look.shoes, 0.5);
-  const sole = matte(look.shoes === 0xa9a59c ? 0x6f6b64 : 0x17161a, 0.85);
-  const sleeve = look.sleeves === "long" ? top : skin;
   const root = group([], { name: "figure" });
-
-  const pelvis = mesh(sphere(1, 28), bottom, { at: [0, -0.01, 0], scale: [0.15 * wide * s, 0.12 * s, 0.108 * wide * s] });
-  // The waist: where the shirt meets the trousers, and where the back bends
-  const belly = mesh(sphere(1, 28), top, { scale: [0.132 * wide * s, 0.1 * s, 0.087 * wide * s] });
-  // The trunk, turned like a vase and pressed flatter: narrow at the waist,
-  // widest at the shoulders, closing in to the neck
-  const chest = group();
-  // (It comes down over the waist like a shirt, so the waist can bend inside it without a crease)
-  const trunk = [[0.0, -0.085], [0.09, -0.083], [0.121, -0.07], [0.13, -0.04], [0.133, 0.0], [0.136, 0.05], [0.146, 0.12], [0.155, 0.165], [0.164, 0.205], [0.173, 0.24], [0.177, 0.265], [0.172, 0.288], [0.155, 0.306], [0.125, 0.32], [0.09, 0.33], [0.06, 0.337], [0.03, 0.341], [0, 0.342]];
-  chest.add(mesh(lathe(trunk.map(([r, y]) => [r * s, y * s]), 40), top, { scale: [wide * 1.05, 1, 0.66 * wide] }));
-  // The neck: from inside the shoulders to inside the head, so neither end shows however the head turns
-  chest.add(mesh(limb(0.05 * s, 0.045 * s, 0.11 * s, 16), skin, { at: [0, size.neck - 0.03 * s, 0.002] }));
-  const { head, mouth } = makeHead(look);
-  head.scale.setScalar(0.96 + s * 0.06);
+  const { pelvis, belly, chest, limbs } = eclipse ? eclipse.wardrobe(look) : clothes(look, size);
+  const { head, mouth } = eclipse ? eclipse.makeHead(look) : makeHead(look);
   root.add(pelvis, belly, chest, head);
 
   const arms = {};
   const legs = {};
   const hands = {};
   for (const [name, side] of [["L", 1], ["R", -1]]) {
-    const made = makeHand(look, side);
-    const { hand } = made;
-    hands[name] = hand;
-    arms[name] = {
-      side,
-      upper: mesh(limb(0.052 * s, 0.041 * s, size.upper), top),
-      fore: mesh(limb(0.0425 * s, 0.031 * s, size.fore), sleeve),
-      ...made,
-      elbow: V(),
-      shoulder: V(),
-      wrist: V(),
-    };
-    const shapes = shoeShapes(size.ankle);
-    const foot = group([mesh(shapes.upper, shoe), mesh(shapes.sole, sole)], { name: `foot-${name}` });
-    legs[name] = {
-      side,
-      thigh: mesh(limb(0.078 * s * wide, 0.058 * s, size.thigh), bottom),
-      shin: mesh(limb(0.056 * s, 0.042 * s, size.shin), bottom),
-      foot,
-      knee: V(),
-      hip: V(),
-      ankle: V(),
-    };
-    root.add(arms[name].upper, arms[name].fore, hand, legs[name].thigh, legs[name].shin, foot);
+    const { upper, fore, thigh, shin, foot } = limbs(name, side);
+    const made = makeHand(look, side, eclipse);
+    hands[name] = made.hand;
+    arms[name] = { side, upper, fore, ...made, elbow: V(), shoulder: V(), wrist: V() };
+    legs[name] = { side, thigh, shin, foot, knee: V(), hip: V(), ankle: V() };
+    root.add(upper, fore, made.hand, thigh, shin, foot);
   }
 
   // Working space, reused every frame
@@ -381,6 +393,15 @@ export function createFigure(look) {
     if (side.lengthSq() < 1e-8) side.set(dir.z, 0, -dir.x).addScaledVector(dir, 0);
     side.normalize();
     mid.copy(root).addScaledVector(dir, along).addScaledVector(side, out);
+  }
+
+  // Keep the two halves of a sleeve or trouser leg aligned around a common
+  // axis. Otherwise the seams can spin as a limb passes through vertical.
+  function fit(piece, start, end, axis) {
+    if (!eclipse) return aim(piece, start, end);
+    piece.position.copy(start);
+    v.a.subVectors(end, start);
+    facing(piece.quaternion, v.a, v.b.crossVectors(v.a, axis));
   }
 
   // Closes a hand: 0 is flat, about 0.4 the curve of fingers on a keyboard,
@@ -438,8 +459,9 @@ export function createFigure(look) {
       if (want.elbow) v.pole.copy(want.elbow);
       else v.pole.set(arm.side * 0.55, -1, -0.45).applyQuaternion(qChest);
       bend(arm.shoulder, arm.wrist, size.upper, size.fore, v.pole, arm.elbow);
-      aim(arm.upper, arm.shoulder, arm.elbow);
-      aim(arm.fore, arm.elbow, arm.wrist);
+      v.c.crossVectors(v.a.subVectors(arm.elbow, arm.shoulder), v.b.subVectors(arm.wrist, arm.elbow)).normalize();
+      fit(arm.upper, arm.shoulder, arm.elbow, v.c);
+      fit(arm.fore, arm.elbow, arm.wrist, v.c);
       arm.hand.position.copy(arm.wrist);
       // A hand points where it's told, or carries on from the forearm
       const forward = want.dir ?? v.a.subVectors(arm.wrist, arm.elbow);
@@ -454,11 +476,14 @@ export function createFigure(look) {
       leg.ankle.copy(foot.at);
       v.pole.set(leg.side * 0.18, 0.25, 1).applyAxisAngle(UP, turn + (foot.splay ?? 0) * leg.side);
       bend(leg.hip, leg.ankle, size.thigh, size.shin, v.pole, leg.knee);
-      aim(leg.thigh, leg.hip, leg.knee);
-      aim(leg.shin, leg.knee, leg.ankle);
+      // Orient the knee pads and calf seams towards the toes.
+      const yaw = turn + (foot.yaw ?? leg.side * 0.16);
+      v.c.set(1, 0, 0).applyAxisAngle(UP, yaw);
+      fit(leg.thigh, leg.hip, leg.knee, v.c);
+      fit(leg.shin, leg.knee, leg.ankle, v.c);
       leg.foot.position.copy(leg.ankle);
       // Toes forward and a little out; `tip` lifts the heel (a pedal going down)
-      euler.set(foot.tip ?? 0, turn + (foot.yaw ?? leg.side * 0.16), 0, "YXZ");
+      euler.set(foot.tip ?? 0, yaw, 0, "YXZ");
       leg.foot.quaternion.setFromEuler(euler);
     }
   }
@@ -503,12 +528,10 @@ export function createFigure(look) {
     hands,
     arms,
     size,
+    eclipse: Boolean(eclipse),
     pose,
     neutral,
-    /** Opens the mouth: 0 shut, 1 singing out. */
-    mouth(open) {
-      mouth.scale.set(0.02 + open * 0.006, 0.004 + open * 0.024, 0.012);
-    },
+    mouth,
     /** Where a point in the head (x, y, z from its middle) is, in the figure's space. Call after pose(). */
     fromHead(x, y, z, out) {
       return out.set(x, y, z).applyQuaternion(head.quaternion).add(head.position);

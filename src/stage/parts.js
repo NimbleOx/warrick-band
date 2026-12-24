@@ -287,6 +287,7 @@ export function facing(quaternion, forward, back) {
 /** Frees what a band was made of (not the shapes and materials kept between songs). */
 export function dispose(object) {
   object.traverse((node) => {
+    if (node.isInstancedMesh) node.dispose();
     if (node.geometry && !node.geometry.userData.shared) node.geometry.dispose();
     for (const material of [node.material].flat()) {
       if (!material || material.userData.shared) continue;

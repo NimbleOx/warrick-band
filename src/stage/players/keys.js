@@ -150,7 +150,7 @@ function electricPiano(wurlitzer) {
 
 // A synthesizer on a stand: keys at the front, knobs behind, a screen that
 // glows. `style` is how it's dressed.
-function synth(style) {
+function synth(style, eclipse) {
   const made = group([], { name: "synth" });
   const small = style === "bass";
   const [lo, hi] = small ? [29, 65] : [36, 96];
@@ -176,6 +176,7 @@ function synth(style) {
     made.add(rod([-wide * 0.36, high - 0.08, z], [wide * 0.44, 0.02, z], 0.014, gloss(BLACK, 0.5)));
     made.add(rod([wide * 0.36, high - 0.08, z], [-wide * 0.44, 0.02, z], 0.014, gloss(BLACK, 0.5)));
   }
+  if (eclipse) made.add(eclipse.synthHardware(wide, high, small));
   return { made, keys: [0, high + 0.003, 0.335], seat: 0, lo, hi, screen };
 }
 
@@ -218,14 +219,15 @@ const BUILD = {
   wurlitzer: () => electricPiano(true),
   organ,
   harmonium,
-  synth: (part) => synth(part.id === "synth-lead" ? "red" : "wood"),
-  "bass-synth": () => synth("bass"),
+  synth: (part, eclipse) => synth(part.id === "synth-lead" ? "red" : "wood", eclipse),
+  "bass-synth": (_, eclipse) => synth("bass", eclipse),
 };
 
 /** `part.notes` is everything the keyboard plays. */
 export function createKeys(part, index, ctx) {
   const model = BUILD[part.model] ? part.model : "synth";
-  const rig = BUILD[model](part);
+  const concert = ctx.eclipse && (model === "piano" || model === "harpsichord");
+  const rig = concert ? ctx.eclipse.concertGrand(model === "harpsichord", KEY) : BUILD[model](part, ctx.eclipse);
   const { fig, root, p, look } = makePlayer(ctx, { seat: rig.seat, look: model.includes("synth") ? { headphones: ctx.random() < 0.5 } : {} });
   const board = keyboard(rig.lo, rig.hi);
   // A seated player sits back from the keys, arms out in front
@@ -237,7 +239,7 @@ export function createKeys(part, index, ctx) {
   // the lid open towards them; the others are turned a little to show the keys
   const turn = model === "piano" || model === "harpsichord" ? 1.0 : rig.seat ? 0.3 : 0.22;
   const all = group([fig.group, rig.made, board.group], { turn: [0, turn * (ctx.seat.x > 0.5 ? -1 : 1), 0] });
-  if (model === "piano" || model === "harpsichord") all.position.set(-0.45 * Math.sign(turn * (ctx.seat.x > 0.5 ? -1 : 1)), 0, -0.2);
+  if (model === "piano" || model === "harpsichord") all.position.set((concert ? -0.78 : -0.45) * Math.sign(turn * (ctx.seat.x > 0.5 ? -1 : 1)), 0, -0.2);
   root.add(all);
   if (rig.seat && !rig.ownSeat) {
     all.add(rig.bench

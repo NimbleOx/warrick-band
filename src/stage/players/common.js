@@ -12,8 +12,9 @@ import { Line, idle, strike } from "../score.js";
  */
 export function makePlayer(ctx, { seat = 0, look = {} } = {}) {
   // While developing: window.__look = { style: "afro" } dresses everybody alike, to see a look on all of them
-  const who = { ...makeLook(ctx.random), ...look, ...(import.meta.env.DEV ? window.__look : null) };
-  const fig = createFigure(who);
+  const base = ctx.eclipse ? ctx.eclipse.makeLook(ctx.random, ctx.helmets) : makeLook(ctx.random);
+  const who = { ...base, ...look, ...(import.meta.env.DEV ? window.__look : null) };
+  const fig = createFigure(who, ctx.eclipse);
   const root = group([fig.group], { name: "player" });
   const p = fig.neutral({}, seat);
   return { fig, root, p, look: who, seat };
@@ -281,7 +282,7 @@ export function lookAt(p, fig, target, { nod = 0, weight = 1 } = {}) {
   const yaw = Math.atan2(dx, dz) - (p.turn ?? 0) - (p.twist ?? 0);
   const pitch = Math.atan2(-dy, Math.hypot(dx, dz)) - (p.lean ?? 0);
   p.head.yaw = lerp(p.head.yaw ?? 0, clamp(yaw, -1, 1), weight);
-  p.head.pitch = lerp(p.head.pitch ?? 0, clamp(pitch, -0.5, 0.75), weight) + nod;
+  p.head.pitch = lerp(p.head.pitch ?? 0, clamp(pitch, -0.5, fig.eclipse ? 0.39 : 0.75), weight) + nod;
 }
 
 export { Line };

@@ -13,11 +13,11 @@ const SEAT = 0.53;
 const SHELL = 0xb9642a; // the kit's colour: the site's orange, as a lacquer
 
 // The band's name on the front of the kick, like any band's
-const logo = () =>
+const logo = (eclipse) =>
   painted(512, (ctx, size) => {
-    ctx.fillStyle = "#ece6d8";
+    ctx.fillStyle = eclipse ? "#1b1b20" : "#ece6d8";
     ctx.fillRect(0, 0, size, size);
-    ctx.strokeStyle = "rgba(20, 20, 26, 0.5)";
+    ctx.strokeStyle = eclipse ? "rgba(190,160,120,0.55)" : "rgba(20, 20, 26, 0.5)";
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.arc(size / 2, size / 2, size * 0.41, 0, Math.PI * 2);
@@ -27,7 +27,7 @@ const logo = () =>
     const first = ctx.measureText("warrick").width;
     const second = ctx.measureText(".band").width;
     const left = (size - first - second) / 2;
-    ctx.fillStyle = "#17181d";
+    ctx.fillStyle = eclipse ? "#ece6d8" : "#17181d";
     ctx.fillText("warrick", left, size / 2);
     ctx.fillStyle = "#d8802f";
     ctx.fillText(".band", left + first, size / 2);
@@ -74,8 +74,8 @@ export function createDrummer(part, index, ctx) {
   root.add(group([fig.group, kit, stool(SEAT, { wide: 0.18 })], { at: [0, 0, -0.55] }));
 
   // A rug, as under every kit
-  kit.add(mesh(box(2.25, 0.016, 2.0, 0.008), matte(0x3b1e27, 0.95), { at: [0, 0.008, 0.6], shadow: false }));
-  kit.add(mesh(box(2.05, 0.017, 1.8, 0.008), matte(0x4d2730, 0.95), { at: [0, 0.009, 0.6], shadow: false }));
+  kit.add(mesh(box(2.25, 0.016, 2.0, 0.008), matte(ctx.eclipse ? 0x131313 : 0x3b1e27, 0.95), { at: [0, 0.008, 0.6], shadow: false }));
+  kit.add(mesh(box(2.05, 0.017, 1.8, 0.008), matte(ctx.eclipse ? 0x271c1b : 0x4d2730, 0.95), { at: [0, 0.009, 0.6], shadow: false }));
 
   // ── The drums ──
   const chrome = metal(CHROME, 0.28);
@@ -88,18 +88,22 @@ export function createDrummer(part, index, ctx) {
     return V(0, 1, 0).applyEuler(made.rotation);
   };
 
-  const snare = drum(0.178, 0.14, { snare: true });
+  const hardware = ctx.eclipse?.drums;
+  const makeDrum = hardware?.drum ?? drum;
+  const makeCymbal = hardware?.cymbal ?? cymbal;
+  const mount = hardware?.stand ?? stand;
+  const snare = makeDrum(0.178, 0.14, { snare: true });
   const snareUp = place("snare", snare.drum, [0.04, 0.7, 0.5], [-0.1, 0, 0.04]);
-  kit.add(stand([0.04, 0.55, 0.51], { legs: 0.2 }));
+  kit.add(mount([0.04, 0.55, 0.51], { legs: 0.2 }));
   pieces.snare = { at: V(0.04, 0.705, 0.46), normal: snareUp, glow: snare.head };
   pieces.rim = { at: V(0.14, 0.712, 0.38), normal: snareUp, glow: snare.head, soft: true };
 
-  const tom = drum(0.152, 0.2);
+  const tom = makeDrum(0.152, 0.2);
   const tomUp = place("tom", tom.drum, [0.15, 0.95, 0.86], [-0.5, 0, 0.1]);
-  kit.add(rod([0.08, 0.6, 1.0], [0.15, 0.82, 0.94], 0.012, chrome));
+  kit.add(hardware?.tomMount() ?? rod([0.08, 0.6, 1.0], [0.15, 0.82, 0.94], 0.012, chrome));
   pieces.tom = { at: V(0.15, 0.955, 0.82), normal: tomUp, glow: tom.head };
 
-  const floor = drum(0.2, 0.37);
+  const floor = makeDrum(0.2, 0.37);
   const floorAt = [-0.6, 0.67, 0.36];
   const floorUp = place("tomLow", floor.drum, floorAt, [-0.06, 0, -0.08]);
   for (let i = 0; i < 3; i++) {
@@ -112,11 +116,14 @@ export function createDrummer(part, index, ctx) {
   const kickRadius = 0.285;
   const kick = group([], { at: [-0.1, kickRadius + 0.012, 1.14] });
   const batter = lit(CREAM, { base: 0xb8b2a6, roughness: 0.8, strength: 0.8 });
-  const front = new THREE.MeshStandardMaterial({ map: logo(), roughness: 0.7 });
-  kick.add(mesh(cylinder(kickRadius, kickRadius, 0.4, 40, true), gloss(SHELL, 0.25), { turn: [Math.PI / 2, 0, 0] }));
+  const front = new THREE.MeshStandardMaterial({ map: logo(ctx.eclipse), roughness: 0.7 });
+  if (hardware) kick.add(hardware.kickShell(kickRadius));
+  else {
+    kick.add(mesh(cylinder(kickRadius, kickRadius, 0.4, 40, true), gloss(SHELL, 0.25), { turn: [Math.PI / 2, 0, 0] }));
+    for (const z of [-0.2, 0.2]) kick.add(mesh(torus(kickRadius + 0.006, 0.014), gloss(0x2a1a12, 0.3), { at: [0, 0, z] }));
+  }
   kick.add(mesh(cylinder(kickRadius * 0.985, kickRadius * 0.985, 0.006, 40), batter, { at: [0, 0, -0.2], turn: [Math.PI / 2, 0, 0] }));
   kick.add(mesh(new THREE.CircleGeometry(kickRadius * 0.985, 48), front, { at: [0, 0, 0.201] }));
-  for (const z of [-0.2, 0.2]) kick.add(mesh(torus(kickRadius + 0.006, 0.014), gloss(0x2a1a12, 0.3), { at: [0, 0, z] }));
   for (const side of [-1, 1]) kick.add(rod([side * 0.2, -0.16, 0.12], [side * 0.36, -kickRadius, 0.24], 0.009, chrome));
   kit.add(kick);
   // The pedal: a board under the foot and a beater that swings at the head
@@ -129,7 +136,7 @@ export function createDrummer(part, index, ctx) {
 
   // ── The cymbals ──
   const hang = (radius, at, lean, options) => {
-    const made = cymbal(radius, options);
+    const made = makeCymbal(radius, options);
     const pivot = group([made.cymbal], { at });
     pivot.rotation.set(...lean);
     kit.add(pivot);
@@ -137,25 +144,25 @@ export function createDrummer(part, index, ctx) {
   };
   const hatAt = [0.6, 0.94, 0.48];
   const hatTop = hang(0.178, hatAt, [-0.04, 0, 0]);
-  const hatBottom = cymbal(0.178);
+  const hatBottom = makeCymbal(0.178);
   hatBottom.cymbal.position.set(hatAt[0], hatAt[1] - 0.012, hatAt[2]);
   hatBottom.cymbal.rotation.x = Math.PI;
-  kit.add(hatBottom.cymbal, stand([hatAt[0], hatAt[1] + 0.12, hatAt[2]], { legs: 0.22 }));
+  kit.add(hatBottom.cymbal, mount([hatAt[0], hatAt[1] + 0.12, hatAt[2]], { legs: 0.22 }));
   const hatPedal = group([mesh(box(0.08, 0.012, 0.26, 0.004), metal(0x8e929b, 0.4), { at: [0, 0, -0.13] })], { at: [hatAt[0], 0.03, hatAt[2] + 0.02] });
   kit.add(hatPedal);
   pieces.hat = { at: V(hatAt[0] - 0.09, hatAt[1] + 0.004, hatAt[2] - 0.08), normal: hatTop.up, glow: hatTop.bronze, swing: hatTop, size: 0.05 };
   pieces.hatOpen = { ...pieces.hat };
 
   const ride = hang(0.262, [-0.66, 1.06, 0.84], [-0.26, 0, -0.16]);
-  kit.add(stand([-0.66, 1.04, 0.84], { legs: 0.28 }));
+  kit.add(mount([-0.66, 1.04, 0.84], { legs: 0.28 }));
   pieces.ride = { at: V(-0.58, 1.055, 0.68), normal: ride.up, glow: ride.bronze, swing: ride, size: 0.05 };
   pieces.bell = { at: V(-0.65, 1.095, 0.81), normal: ride.up, glow: ride.bronze, swing: ride, size: 0.03 };
 
   const crash = hang(0.225, [0.5, 1.29, 0.98], [-0.24, 0, 0.14]);
-  kit.add(stand([0.5, 1.27, 0.98], { legs: 0.28 }));
+  kit.add(mount([0.5, 1.27, 0.98], { legs: 0.28 }));
   pieces.crash = { at: V(0.45, 1.282, 0.81), normal: crash.up, glow: crash.bronze, swing: crash, size: 0.26 };
   const crash2 = hang(0.2, [-0.32, 1.36, 1.16], [-0.3, 0, -0.1]);
-  kit.add(stand([-0.32, 1.34, 1.16], { legs: 0.28 }));
+  kit.add(mount([-0.32, 1.34, 1.16], { legs: 0.28, boom: 0.16 }));
 
   // ── Who plays what ──
   const hits = part.hits.map((hit) => ({ t: hit.start, v: hit.soft ? hit.velocity * 0.45 : hit.velocity, name: hit.target, target: pieces[hit.target] }));

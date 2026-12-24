@@ -164,7 +164,11 @@ function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music
   const sitting = seat ?? hold.seat ?? 0;
   const { fig, root, p, look } = makePlayer(ctx, { seat: sitting });
   const s = look.height;
-  const inst = kind === "guitar" || kind === "bass" ? guitar(model) : fiddle(kind);
+  const fretted = kind === "guitar" || kind === "bass";
+  const carved = ctx.eclipse && !fretted;
+  const inst = fretted
+    ? (ctx.eclipse ? ctx.eclipse.guitar(model) : guitar(model))
+    : (carved ? ctx.eclipse.fiddle(kind) : fiddle(kind));
   // A seated violinist's violin is as much lower as they are
   const drop = kind === "violin" && sitting ? fig.size.hip - 0.012 - (sitting + 0.085 * s) : 0;
   const tall = kind === "violin" || kind === "guitar" || kind === "bass" ? s : 1;
@@ -179,12 +183,25 @@ function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music
   const carried = group([inst.made]);
   root.add(carried);
   if (sitting) root.add(chair(sitting));
-  if (music) root.add(musicStand([-0.3, 0, 0.75]));
+  if (music) {
+    const desk = musicStand([-0.3, 0, 0.75]);
+    if (ctx.eclipse) desk.scale.set(0.86, 0.84, 1);
+    root.add(desk);
+  }
   // A point on the instrument, in the player's space
   const on = (x, y, z, out = V()) => out.copy(bridge).addScaledVector(X, x).addScaledVector(Y, y).addScaledVector(Z, z);
 
+  const pinned = carved && kind !== "violin";
+  if (pinned) {
+    // Make the endpin exactly long enough to touch the floor at this tilt.
+    const z = -inst.deep / 2;
+    const end = -(bridge.y + Z.y * z) / Y.y;
+    inst.made.add(rod([0, -inst.below + 0.01, z], [0, end, z], 0.007, metal(CHROME)));
+    inst.made.add(mesh(cylinder(0.012, 0.017, 0.021, 12), matte(BLACK), { at: [0, end + 0.01, z] }));
+  }
+
   // A strap over the shoulder, for the ones that hang from it
-  if (kind === "guitar" || kind === "bass") {
+  if (fretted) {
     const tail = on(0, -0.14, -inst.body / 2);
     const heel = on(0, 0.3, -inst.body);
     carried.add(mesh(pipe([heel, V(0.17, 1.44 * s, 0.03), V(0.02, 1.27 * s, -0.14), V(-0.2, 1.05 * s, -0.1), tail], 0.012, { steps: 8, sides: 6 }), matte(0x17181d, 0.9), { shadow: false }));
@@ -208,7 +225,11 @@ function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music
     if (best.fret > 0) handFret = best.fret;
     // An open string leaves the hand where it was
     const fret = best.fret || handFret;
-    return { t: chord.t, d: chord.d, v: chord.v, y: inst.scale * (1 - 2 ** (-(fret - 0.4) / 12)), x: (best.string / (inst.opens.length - 1) - 0.5) * inst.spread * 0.8, many: chord.notes.length };
+    // Eclipse measures the vibrating string from the bridge. Keep the
+    // original Band's choreography, which measured from the other end.
+    const length = 2 ** (-(fret - (carved ? 0 : 0.4)) / 12);
+    const y = inst.scale * (ctx.eclipse ? length : 1 - length);
+    return { t: chord.t, d: chord.d, v: chord.v, y, x: (best.string / (inst.opens.length - 1) - 0.5) * inst.spread * 0.8, many: chord.notes.length };
   });
   const left = new Line(stops);
 
@@ -224,13 +245,14 @@ function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music
   const right = new Line(strokes);
   const bows = how === "bow" || notes.some((note) => note.from?.bowed);
   const bowLong = kind === "violin" ? 0.62 : 0.6;
-  const stickOfBow = bows ? bow(bowLong) : null;
+  const stickOfBow = bows ? (carved ? ctx.eclipse.bow : bow)(bowLong) : null;
   if (stickOfBow) fig.hands.R.add(stickOfBow);
   // The bow crosses the strings: across the instrument, its tip to the player's left
   const B = V().copy(X).multiplyScalar(X.x >= 0 ? 1 : -1);
   if (kind === "violin") B.addScaledVector(Y, -0.12).normalize();
-  const contact = on(0, inst.scale * (hold.bowAt ?? 0.1), (kind === "violin" ? 0.03 : 0.035 * (inst.scale / 0.325) * 0.6) + 0.012);
-  const pluckAt = on(0, inst.scale * hold.pluck, 0.02 + (kind === "upright" || kind === "cello" ? 0.04 : 0));
+  const bowAt = hold.bowAt ?? 0.1;
+  const contact = on(0, inst.scale * bowAt, carved ? inst.height(bowAt) + 0.036 : (kind === "violin" ? 0.03 : 0.035 * (inst.scale / 0.325) * 0.6) + 0.012);
+  const pluckAt = on(0, inst.scale * hold.pluck, carved ? inst.height(hold.pluck) : 0.02 + (kind === "upright" || kind === "cello" ? 0.04 : 0));
   const across = V().copy(X).multiplyScalar(X.y <= 0 ? 1 : -1); // across the strings, downwards
   if (kind === "upright" || kind === "cello") across.copy(B).negate();
 
@@ -244,7 +266,7 @@ function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music
   const eyes = V();
   const handOff = V(...hold.hand);
   const elbow = V(...hold.elbow);
-  const atEase = V(0.35, 0.75, 0.3);
+  const atEase = carved ? B.clone().addScaledVector(Y, 0.15).normalize() : V(0.35, 0.75, 0.3);
   const standing = !sitting;
   let bowU = 0.4;
 
@@ -278,6 +300,11 @@ function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music
       p.hips.z = kind === "upright" ? -0.08 : -0.02;
       p.hips.x = (kind === "upright" ? -0.12 : 0) + g.shift;
       p.turn = kind === "upright" ? 0.35 : kind === "violin" ? -0.25 : 0;
+      if (pinned) {
+        p.lean = 0.18 + level * 0.04;
+        p.hips.x += 0.045;
+        p.footR.at.x = -0.25;
+      }
     } else {
       p.lean = 0.06 + level * 0.04;
       p.sway = sway(f, seed, 0.45) * 0.02 + g.sway;
@@ -290,12 +317,19 @@ function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music
     const yPrev = l.prev?.y ?? l.next?.y ?? inst.scale * 0.2;
     const yNext = l.next?.y ?? yPrev;
     const y = lerp(yPrev, yNext, l.prev && l.next ? m.move : 0);
-    on((l.prev ?? l.next)?.x ?? 0, y, 0.012, tmp);
-    p.L.at.copy(tmp).add(handOff);
-    p.L.dir.copy(handOff).negate().addScaledVector(Y, -0.15).normalize();
-    p.L.palm.copy(p.L.dir);
-    p.L.dir.addScaledVector(Z, 0.9).addScaledVector(Y, 0.2);
-    p.L.grip = 0.75;
+    on((l.prev ?? l.next)?.x ?? 0, y, carved ? inst.height(y / inst.scale) : 0.012, tmp);
+    if (pinned) {
+      p.L.at.copy(tmp).addScaledVector(X, 0.092).addScaledVector(Z, 0.018).addScaledVector(Y, -0.055);
+      p.L.dir.copy(X).negate().addScaledVector(Y, 0.45).addScaledVector(Z, 0.23);
+      p.L.palm.copy(Z).negate();
+      p.L.grip = 0.66;
+    } else {
+      p.L.at.copy(tmp).add(handOff);
+      p.L.dir.copy(handOff).negate().addScaledVector(Y, -0.15).normalize();
+      p.L.palm.copy(p.L.dir);
+      p.L.dir.addScaledVector(Z, 0.9).addScaledVector(Y, 0.2);
+      p.L.grip = 0.75;
+    }
     p.L.elbow = elbow;
 
     // Right hand
@@ -313,7 +347,8 @@ function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music
       p.R.grip = 0.86;
       // The bow comes off the strings and the arm drops in a long rest
       if (slack > 0) {
-        tmp.set(-0.3, (sitting ? sitting + 0.28 : fig.size.hip + 0.1), 0.3);
+        if (carved) tmp.copy(contact).addScaledVector(B, -0.3).addScaledVector(Z, 0.036);
+        else tmp.set(-0.3, (sitting ? sitting + 0.28 : fig.size.hip + 0.1), 0.3);
         p.R.at.lerp(tmp, smooth(slack));
         p.R.dir.lerp(atEase, smooth(slack)).normalize();
       }
@@ -329,10 +364,17 @@ function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music
         else if (stroke) sweep = lerp(stroke.way, r.next ? -r.next.way : stroke.way, smooth(r.since, half, Math.max(half * 1.5, r.since + r.until - half)));
       }
       const off = sweep * reach * (1 - slack);
-      p.R.at.copy(pluckAt).addScaledVector(across, off - 0.075).addScaledVector(Z, 0.035 + (bows ? 0.03 : 0));
-      p.R.dir.copy(across).addScaledVector(Y, 0.35).addScaledVector(Z, -0.25).normalize();
       p.R.palm.copy(Z).negate();
-      p.R.grip = 0.55;
+      if (pinned) {
+        // Approach the strings from outside the bout with the fingertips.
+        p.R.at.copy(pluckAt).addScaledVector(X, off - 0.125).addScaledVector(Z, 0.047).addScaledVector(Y, 0.05);
+        p.R.dir.copy(X).addScaledVector(Y, -0.38);
+        p.R.grip = 0.46;
+      } else {
+        p.R.at.copy(pluckAt).addScaledVector(across, off - 0.075).addScaledVector(Z, 0.035 + (bows ? 0.03 : 0));
+        p.R.dir.copy(across).addScaledVector(Y, 0.35).addScaledVector(Z, -0.25).normalize();
+        p.R.grip = 0.55;
+      }
       if (bows) p.R.dir.copy(B).addScaledVector(Y, 0.8).normalize(); // the bow, held out of the way
     }
 
@@ -345,7 +387,7 @@ function createNecked(kind, notes, ctx, { model = kind, how = "bow", seat, music
     }
     p.head.roll += g.sway * 0.5;
     // The instrument goes where the body goes, and the hands with it
-    const carry = g.sway * (standing ? 0.85 : 0.35);
+    const carry = pinned ? 0 : g.sway * (standing ? 0.85 : 0.35);
     carried.position.x = carry;
     p.L.at.x += carry;
     p.R.at.x += carry;
