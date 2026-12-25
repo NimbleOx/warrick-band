@@ -35,6 +35,10 @@ test("the falcon strikes on the last big entrance that leaves room to re-form", 
   // A drop in the last fifth of the song is too late; the one before it is used.
   const late = plan({ length: 100, sections: [{ type: "intro", start: 0 }, { type: "drop", start: 48 }, { type: "chorus", start: 58 }, { type: "drop", start: 96 }] }, 100);
   assert.equal(late.climax, 58);
+  // A long first section that isn't an introduction doesn't hold the wide shot.
+  const head = plan({ length: 162, sections: [{ type: "head", start: 0 }, { type: "hornSolo", start: 32 }, { type: "tag", start: 150 }] }, 162);
+  assert.equal(head.introEnd, 8);
+  assert.deepEqual(head.cuts.slice(0, 2), [{ bar: 0, shot: "wide" }, { bar: 8, shot: "low" }]);
   // Unmarked songs peak at about 65%, on a four-bar line.
   assert.equal(plan({ length: 80 }, 80).climax, 52);
   assert.equal(plan({}, 64).climax, 40);

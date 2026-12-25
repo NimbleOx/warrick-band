@@ -206,7 +206,7 @@ export function createScene(canvas, feeds) {
       // The model flies along +x.
       hunter.lookAt(target.copy(hunter.position).add(was.sub(hunter.position).negate()));
       hunter.rotateY(-Math.PI / 2);
-      hunter.scale.setScalar(1.9);
+      hunter.scale.setScalar(2.6);
       hunter.updateMatrixWorld();
     }
 

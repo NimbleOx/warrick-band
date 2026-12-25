@@ -52,7 +52,7 @@ function falconShape() {
   const points = [], faces = [];
   const add = (x, y, z) => points.push(x, y, z) / 3 - 1;
   const beak = add(0.4, -0.01, 0);
-  const rings = [[0.26, 0.07], [0.02, 0.1], [-0.25, 0.06]].map(([x, r]) =>
+  const rings = [[0.26, 0.06], [0.02, 0.085], [-0.25, 0.05]].map(([x, r]) =>
     Array.from({ length: 6 }, (_, k) => add(x, r * Math.cos(k * Math.PI / 3) * 0.85, r * Math.sin(k * Math.PI / 3))));
   const vent = add(-0.42, 0, 0);
   for (let k = 0; k < 6; k++) {
@@ -60,10 +60,11 @@ function falconShape() {
     faces.push(beak, rings[0][k], rings[0][n], vent, rings[2][n], rings[2][k]);
     for (let j = 0; j < 2; j++) faces.push(rings[j][k], rings[j + 1][k], rings[j + 1][n], rings[j][k], rings[j + 1][n], rings[j][n]);
   }
-  faces.push(vent, add(-0.72, 0.01, -0.07), add(-0.72, 0.01, 0.07));
+  faces.push(vent, add(-0.8, 0.01, -0.09), add(-0.8, 0.01, 0.09));
+  // The crossbow: out to the wrist, then sharply back to a point.
   for (const s of [-1, 1]) {
-    const lead = add(0.2, 0.03, s * 0.09), trail = add(-0.16, 0.03, s * 0.09);
-    const wrist = add(0.16, 0.05, s * 0.33), hand = add(-0.2, 0.03, s * 0.27), tip = add(-0.62, 0.0, s * 0.36);
+    const lead = add(0.22, 0.03, s * 0.07), trail = add(-0.22, 0.03, s * 0.07);
+    const wrist = add(0.3, 0.07, s * 0.42), hand = add(-0.12, 0.05, s * 0.36), tip = add(-0.58, 0.06, s * 0.64);
     faces.push(lead, wrist, trail, trail, wrist, hand, wrist, tip, hand);
   }
   const geometry = new THREE.BufferGeometry();
@@ -413,7 +414,7 @@ export function createBirds(scene, air, renderer) {
         vec3 n = normalize(vNormal);
         if (dot(n, view) < 0.) n = -n;
         // Slate above, barred cream below.
-        vec3 plumage = mix(vec3(.5, .42, .34), vec3(.08, .09, .11), smoothstep(-.2, .3, normalize(vNormal).y));
+        vec3 plumage = mix(vec3(.26, .22, .18), vec3(.03, .035, .045), smoothstep(-.2, .3, normalize(vNormal).y));
         vec3 col = plumage * (uAmbient * .9 + uLight * (.1 + .9 * max(dot(n, uSun), 0.)));
         col += uLight * .2 * pow(1. - max(dot(n, view), 0.), 3.);
         float alpha = 1. - mistAmount(cameraPosition, vWorld);

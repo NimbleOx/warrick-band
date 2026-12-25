@@ -97,7 +97,9 @@ export function createScore(parts, bars, sps, loop, gather = () => 0.5) {
     const attack = new Uint8Array(count);
     const level = new Uint8Array(count);
     const pitch = new Uint8Array(count).fill(128);
-    const flash = decay(0.17), release = decay(drum ? 0.2 : 0.32), glide = decay(0.11), home = decay(2.4);
+    // A strand is hundreds of birds long: it draws the line of the melody,
+    // not every semiquaver, and a bass line more slowly still.
+    const flash = decay(0.17), release = decay(drum ? 0.2 : 0.32), glide = decay(family === "bass" ? 0.7 : 0.38), home = decay(2.4);
     let a = 0, l = 0, p = 0;
     for (let k = loop ? -count : 0; k < count; k++) {
       const i = k < 0 ? k + count : k;

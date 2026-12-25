@@ -114,7 +114,7 @@ export function castFlocks(parts) {
     const register = unit((centre - 36) / 48);
     const flock = { part: k, track: part.track, family, label: part.label, tint: colour, lead: part === lead, register, centre, span };
     if (family === "bass") {
-      Object.assign(flock, { along: 12 * slot(nth, 0.3), out: -8 + 14 * slot(nth, 0.7), high: -30, length: 120, reach: 0, swing: 14, girth: 1.5 });
+      Object.assign(flock, { along: 12 * slot(nth, 0.3), out: -8 + 14 * slot(nth, 0.7), high: -30, length: 130, reach: 0, swing: 11, girth: 1.5 });
     } else if (family === "thunder") {
       Object.assign(flock, { along: 16 * slot(nth, 0.1), out: 12 * slot(nth, 0.5), high: -6, length: 54, reach: 0, swing: 0, girth: 1.3 });
     } else if (family === "crack") {

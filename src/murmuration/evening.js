@@ -60,7 +60,7 @@ export function plan(info, bars) {
     if (cuts.at(-1).shot !== shot) cuts.push({ bar, shot });
   };
   for (const s of spans) {
-    if (s.from < introEnd - 0.5) continue;
+    if (s.to <= introEnd + 0.5) continue;
     const start = Math.max(s.from, introEnd);
     if (start >= climb - 2 && start < climax + 6) continue;
     if (start >= outro - 2) break;

@@ -63,19 +63,20 @@ test("the recent past is laid along the strand: newest at the head", () => {
   const width = 32;
   const data = new Uint8Array(width * 4 * (parts.length + 1));
   const lead = parts.findIndex((p) => p.name === "lead");
-  const step = 40.5; // just into the third note
+  const step = 43.5; // near the end of the third note
   score.history(data, width, step);
   const row = 4 * width * (lead + 1);
   const texel = (seconds, span) => row + 4 * Math.round(seconds / span * (width - 1));
   // Pitch now is high, a second ago (two notes back) it was low.
-  assert.ok(data[texel(0, PITCH_SPAN)] > 150);
+  assert.ok(data[texel(0, PITCH_SPAN)] > 170);
   assert.ok(data[texel(1, PITCH_SPAN)] < 90);
-  // The attack half a second back is the previous note's.
-  assert.ok(data[texel(0, PULSE_SPAN) + 1] > 100);
+  // The flash of this note's attack is 0.4 s down the strand by now.
+  assert.ok(data[texel(0.4, PULSE_SPAN) + 1] > 100);
+  assert.ok(data[texel(0, PULSE_SPAN) + 1] < 40);
   // Nothing sounded before the part's first note.
-  assert.equal(data[texel(2, PITCH_SPAN) + 3], 0);
+  assert.equal(data[texel(2.5, PITCH_SPAN) + 3], 0);
   // Row 0 carries the drums: the kick on step 32 is a second and a bit ago.
-  const kickThen = data[4 * Math.round((8.5 * sps) / DRUM_SPAN * (width - 1))];
+  const kickThen = data[4 * Math.round((11.5 * sps) / DRUM_SPAN * (width - 1))];
   assert.ok(kickThen > 150, `kick ${kickThen}`);
 });
 
