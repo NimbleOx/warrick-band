@@ -1,6 +1,6 @@
 # Ignition
 
-Open [Gravity Well](http://localhost:5467/?view=ignition#gravity-well) on the local preview. A heavy rocket is counted down, launched and flown to orbit over the length of the song, with every stage of the flight placed on one of the song's sections. With reduced motion the camera holds one composition for the pad, one for the climb and one for orbit, with no shake.
+Open [Gravity Well](http://localhost:5173/?view=ignition#gravity-well) on the local preview. A heavy rocket is counted down, launched and flown to orbit over the length of the song, with every stage of the flight placed on one of the song's sections. With reduced motion the camera holds one composition for the pad, one for the climb and one for orbit, with no shake.
 
 The picker entry in [visualizers.js](../visualizers.js) loads [index.js](index.js) on demand through the shared `scene` loader. The module exports `createScene(canvas, feeds)` and returns `setSong`, `frame` and `dispose`. The picker owns the canvas and animation loop. The scene owns its WebGL resources.
 
