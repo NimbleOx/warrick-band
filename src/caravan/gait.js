@@ -134,7 +134,7 @@ export function createGait(falls, bars, sps, loop = false) {
     } else list.unshift(first);
   }
 
-  const out = Array.from({ length: LEGS }, () => ({}));
+  const out = Array.from({ length: LEGS }, () => ({ trail: [NaN, NaN, NaN] }));
   /**
    * Every leg at this step: where the foot is ahead of its hip (x), how
    * high it is lifted (0 to 1), how long ago it came down (age, seconds)
@@ -164,8 +164,10 @@ export function createGait(falls, bars, sps, loop = false) {
       // The step before, for dust that is still hanging where it left.
       const before = list[lo - 2];
       state.beforeAge = before && Number.isFinite(before.step) ? (local - before.step) * sps : Infinity;
-      state.beforeAt = before ? before.x - here : 0;
+      state.beforeAt = before ? before.x - here : NaN;
       state.beforeWeight = before?.weight ?? 0;
+      // And the prints it left before that.
+      for (let k = 0; k < 3; k++) state.trail[k] = list[lo - 3 - k] ? list[lo - 3 - k].x - here : NaN;
       if (!to) continue;
       const span = (to.step - from.step) * sps;
       const time = Math.min(clamp(0.44 * span, 0.5, 1.45), Math.max(0.2, span - 0.12));

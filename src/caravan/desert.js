@@ -160,8 +160,9 @@ export function createDesert(scene, air) {
         vec4 dune = texture2D(dunes, place / ${TILE.toFixed(1)});
         float away = length(airPos - cameraPosition);
         // Wind ripples at two sizes, each fading out before it would shimmer.
-        vec2 pixel = fwidth(place);
-        float span = max(pixel.x, pixel.y);
+        // Measured along the slope, so a dune face seen square-on doesn't shimmer.
+        vec3 pixel = fwidth(airPos);
+        float span = max(pixel.x, max(pixel.y, pixel.z));
         vec2 drift = texture2D(airNoise, place * .013).rg + .5 * texture2D(airNoise, place * .061).ga;
         float coarse = place.x * 11. + place.y * 1.8 + 9. * drift.x;
         float fine = place.x * 47. - place.y * 6. + 12. * drift.y + 2. * sin(coarse);

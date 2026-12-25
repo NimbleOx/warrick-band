@@ -56,7 +56,7 @@ function hullGeometry() {
   // The transom closes the stern.
   const stern = ring(-LENGTH), mid = [-LENGTH, (stern[0][1] + lines(-LENGTH).keel) / 2 + 0.6, 0];
   for (let k = 0; k + 1 < stern.length; k++) {
-    positions.push(...stern[k + 1], ...stern[k], ...mid);
+    positions.push(...stern[k], ...stern[k + 1], ...mid);
     for (let i = 0; i < 3; i++) colours.push(...PAINT.rust.map((c) => c * 0.8));
   }
   const geometry = new THREE.BufferGeometry();

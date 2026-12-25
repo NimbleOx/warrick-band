@@ -48,7 +48,7 @@ test("every landing is on a footfall and no leg is hurried", () => {
 test("the foot is down on the beat, lifts between its steps and stays where it was planted", () => {
   const gait = createGait(footfalls(floor(16), 16, sps), 16, sps);
   const leg = gait.falls[12].legs[0];
-  const at = (step) => ({ ...gait.pose(step)[leg] });
+  const at = (step) => ({ ...gait.pose(step)[leg], trail: [...gait.pose(step)[leg].trail] });
   const landed = at(48);
   assert.equal(landed.lift, 0);
   assert.equal(landed.age, 0);
@@ -61,6 +61,8 @@ test("the foot is down on the beat, lifts between its steps and stays where it w
   assert.ok(at(next - 0.05).lift < at(next - 2).lift);
   assert.equal(at(next).lift, 0);
   assert.ok(Math.abs(at(next).x) < STRIDE);
+  const later = at(next + 1);
+  assert.ok(later.beforeAt < later.x && later.trail[0] < later.beforeAt, "its older prints lie astern, in order");
 });
 
 test("the hull travels only while it walks, and the same distance wherever you seek", () => {

@@ -110,6 +110,39 @@ export function createDust(scene, air, walker, city) {
   scene.add(riders, riderLamps);
   const train = Array.from({ length: RIDERS }, (_, i) => ({ x: -16 + 34 * rng(), z: (i % 2 ? -1 : 1) * (10.5 + 5 * rng()), pace: rng() * 6.283, tall: 0.85 + 0.3 * rng() }));
 
+  // ── The prints the feet leave: shallow dishes, dark on the sunward side ──
+  const PRINTS = LEGS * 5;
+  const dish = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2);
+  const prints = new THREE.InstancedMesh(dish, new THREE.ShaderMaterial({
+    uniforms: air.uniforms, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    vertexShader: /* glsl */`
+      varying vec2 st;
+      varying vec3 airPos;
+      void main() {
+        st = position.xz;
+        vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.);
+        airPos = world.xyz;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+    fragmentShader: /* glsl */`
+      varying vec2 st;
+      varying vec3 airPos;
+      ${airGLSL}
+      void main() {
+        float r = length(st);
+        // The wall of the dish nearest the sun is in shadow, the far one catches it.
+        float wall_ = smoothstep(.45, .8, r) * (1. - smoothstep(.8, 1., r));
+        float facing = dot(normalize(st + 1e-4), normalize(sunDir.xz));
+        float shade = (.3 * (1. - smoothstep(.5, .95, r)) + .5 * wall_ * max(facing, 0.)) * min(1., sunColor.g + .35);
+        float catchLight = .16 * wall_ * max(-facing, 0.) * min(1., sunColor.g);
+        vec3 c = throughAir(sunColor * vec3(.5, .36, .24) * catchLight, airPos, 1.);
+        gl_FragColor = vec4(c * step(r, 1.), shade * step(r, 1.));
+      }`,
+  }), PRINTS);
+  prints.frustumCulled = false;
+  prints.renderOrder = 1;
+  scene.add(prints);
+
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
   const view = new THREE.Vector3();
   let moving = 0;
@@ -192,6 +225,18 @@ export function createDust(scene, air, walker, city) {
           grey + (colour[0] - grey) * tint, grey + (colour[1] - grey) * tint, grey * 1.05 + (colour[2] - grey) * tint, 0.9 * tint);
       }
     }
+
+    // Prints: where each foot stands, and the last four places it stood.
+    for (let leg = 0; leg < LEGS; leg++) {
+      const { x, lift, trail, beforeAt } = legs[leg];
+      const side = leg & 1 ? -1 : 1, hip = -10 + 4 * (leg >> 1);
+      [lift > 0 ? NaN : x, beforeAt, ...trail].forEach((ahead, k) => {
+        const there = hip + ahead, shown = Number.isFinite(ahead) && there > -90;
+        const y = shown ? desert.under(there, side * FEET, travel) : -50;
+        prints.setMatrixAt(leg * 5 + k, m.compose(p.set(shown ? there : 0, y + 0.03, side * FEET), q.identity(), s.setScalar(shown ? 1.45 : 0.001)));
+      });
+    }
+    prints.instanceMatrix.needsUpdate = true;
 
     // Draw the farthest first.
     view.copy(camera.position);
