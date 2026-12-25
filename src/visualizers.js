@@ -11,6 +11,9 @@
 // Band and Eclipse pose the song's players in 3D, playing the notes as
 // they come. They share a canvas and load src/stage/ on first use.
 //
+// Standalone 3D views supply a lazy scene module. createScene(canvas, feeds)
+// returns { setSong, frame, dispose }. Only the selected scene holds a context.
+//
 // The picture is a strip for the ones that read across it, and four wide by
 // three tall for the ones marked `tall` (the size is in style.css).
 
@@ -23,6 +26,7 @@ export const VISUALIZERS = [
   { id: "halo", name: "Halo", create: halo, tall: true },
   { id: "band", name: "Band", stage: true, tall: true },
   { id: "eclipse", name: "Eclipse", stage: true, tall: true },
+  { id: "event-horizon", name: "Event Horizon", tall: true, scene: () => import("./event-horizon/index.js") },
 ];
 
 const ACCENT = "#f2a65a";
@@ -64,7 +68,7 @@ export function createVisuals(canvas, { analysers, isPlaying, band = null }) {
   const ctx = canvas.getContext("2d");
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const made = new Map();
-  const list = VISUALIZERS.filter((v) => band || !v.stage);
+  const list = VISUALIZERS.filter((v) => band || !(v.stage || v.scene));
   const known = (id) => list.some((v) => v.id === id);
   let mode = [inAddress(PARAM), localStorage.getItem(STORAGE_KEY)].find(known) ?? list[0].id;
   toAddress(PARAM, mode);
@@ -72,6 +76,8 @@ export function createVisuals(canvas, { analysers, isPlaying, band = null }) {
   let song = null;
   let stage = null; // the band's stage, once its code has arrived
   let eclipse = null; // additional set and models, only fetched for Eclipse
+  let scene = null;
+  let screen = null;
   let seen = true; // is the picture on screen?
 
   const now = () => VISUALIZERS.find((v) => v.id === mode);
@@ -88,15 +94,41 @@ export function createVisuals(canvas, { analysers, isPlaying, band = null }) {
   };
 
   function cast() {
+    if (scene && song) scene.setSong(song);
     if (!stage || !song || !onStage() || (mode === "eclipse" && !eclipse)) return;
     stage.setSong(song, mode === "eclipse" ? eclipse : null);
   }
 
-  // Shows the canvas the mode draws on, and fetches each stage on first use.
+  // Independent 3D scenes own their canvas and release it when the view changes.
   async function arrange() {
-    canvas.parentElement.classList.toggle("tall", now().tall === true);
-    canvas.hidden = onStage();
+    scene?.dispose();
+    scene = null;
+    screen?.remove();
+    screen = null;
+    const view = now();
+    canvas.parentElement.classList.toggle("tall", view.tall === true);
+    canvas.hidden = onStage() || !!view.scene;
     if (band) band.canvas.hidden = !onStage();
+    if (view.scene) {
+      const target = document.createElement("canvas");
+      target.className = "scene";
+      target.setAttribute("aria-hidden", "true");
+      canvas.after(target);
+      screen = target;
+      say(`Loading ${view.name}…`);
+      try {
+        const { createScene } = await view.scene();
+        if (screen !== target) return;
+        scene = createScene(target, band);
+        say("");
+        cast();
+      } catch (error) {
+        if (screen !== target) return;
+        console.error(`Couldn't load ${view.name}:`, error);
+        say(`Couldn't load ${view.name}. Try another view.`);
+      }
+      return;
+    }
     if (!onStage()) return say("");
     const requested = mode;
     if (!stage || (requested === "eclipse" && !eclipse)) {
@@ -142,6 +174,10 @@ export function createVisuals(canvas, { analysers, isPlaying, band = null }) {
       hzPerBin: a ? a.fft.getFrequencyOfIndex(1) : 1,
       wave: a ? a.wave.getValue() : null,
     };
+    if (screen) {
+      if (scene && seen) scene.frame({ ...heard, w: screen.clientWidth, h: screen.clientHeight });
+      return;
+    }
     if (onStage()) {
       if (stage && seen) stage.frame({ ...heard, w: band.canvas.clientWidth, h: band.canvas.clientHeight });
       return;
@@ -175,7 +211,7 @@ export function createVisuals(canvas, { analysers, isPlaying, band = null }) {
     },
     // A new section has started (only the waterfall shows these).
     mark(label) {
-      if (!onStage()) active().mark?.(label);
+      if (!onStage() && !screen) active().mark?.(label);
     },
     // The song that's playing (or the same one again, after its file was saved):
     // the band changes with it.
