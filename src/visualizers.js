@@ -36,6 +36,7 @@ export const VISUALIZERS = [
   { id: "caravan", name: "Caravan", tall: true, scene: () => import("./caravan/index.js") },
   { id: "resonance", name: "Resonance", tall: true, scene: () => import("./resonance/index.js") },
   { id: "ignition", name: "Ignition", tall: true, scene: () => import("./ignition/index.js") },
+  { id: "sumi", name: "Sumi", tall: true, scene: () => import("./sumi/index.js") },
 ];
 
 const ACCENT = "#f2a65a";
