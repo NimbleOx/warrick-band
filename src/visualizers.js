@@ -38,6 +38,7 @@ export const VISUALIZERS = [
   { id: "ignition", name: "Ignition", tall: true, scene: () => import("./ignition/index.js") },
   { id: "sumi", name: "Sumi", tall: true, scene: () => import("./sumi/index.js") },
   { id: "murmuration", name: "Murmuration", tall: true, scene: () => import("./murmuration/index.js") },
+  { id: "crucible", name: "Crucible", tall: true, scene: () => import("./crucible/index.js") },
 ];
 
 const ACCENT = "#f2a65a";
