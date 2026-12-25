@@ -172,7 +172,7 @@ export function createBell(scene, light, iron) {
         vec3 col = illuminate(world, N, V, bronze, gloss, 48.);
         // Polished metal carries a picture of the room: fire below, sky above.
         vec3 R = reflect(-V, N);
-        vec3 room = riverGlow() * .5 * smoothstep(.2, -.75, R.y) + vec3(.5, .66, .9) * daylight * .3 * smoothstep(.45, 1., R.y);
+        vec3 room = riverGlow() * .5 * (1. - smoothstep(-.75, .2, R.y)) + vec3(.5, .66, .9) * daylight * .3 * smoothstep(.45, 1., R.y);
         col += room * vec3(1., .72, .4) * (.25 + .75 * pow(1. - max(0., dot(N, V)), 3.)) * (1. - .85 * crust) * (1. - cut);
 
         // The thick sound bow and the crown lose their heat last.

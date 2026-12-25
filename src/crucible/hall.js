@@ -199,9 +199,9 @@ function ground(light) {
         float shore = smoothstep(-1.2, 0., edge);
         float slag = smoothstep(.43, .58, rafts + .17 * shore - .16 * river.x - .08 * river.y);
         float veins = pow(1. - abs(2. * n2.r - 1.), 6.);
-        float t = mix(.5 + .1 * river.x + .07 * n3.r, .15 + .12 * river.x + .5 * veins * (.3 + river.x), slag);
+        float t = mix(.52 + .15 * river.x + .07 * n3.r, .15 + .12 * river.x + .5 * veins * (.3 + river.x), slag);
         t += .22 * river.z * (1. - .6 * slag) + .18 * river.y * pow(n3.g, 3.);
-        return fire(t) * (1.2 + .65 * river.x);
+        return fire(t) * (.7 + .22 * river.x);
       }
 
       void main() {

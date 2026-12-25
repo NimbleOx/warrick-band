@@ -88,6 +88,7 @@ export function createAir(scene, light) {
     }
     geometry.setAttribute("seed", new THREE.InstancedBufferAttribute(seed, 4));
     geometry.setAttribute("who", new THREE.InstancedBufferAttribute(who, 1));
+    geometry.instanceCount = total; // copy() from a plain geometry leaves this unset
     const material = new THREE.ShaderMaterial({
       uniforms: { now: sparkNow, origin: sparkAt, aim: sparkAim, kind: sparkKind, hue: sparkHue, pixels, aspect: { value: 4 / 3 } },
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
@@ -226,6 +227,7 @@ export function createAir(scene, light) {
     }
     geometry.setAttribute("home", new THREE.InstancedBufferAttribute(new Float32Array(home), 3));
     geometry.setAttribute("kind", new THREE.InstancedBufferAttribute(new Float32Array(kind), 4));
+    geometry.instanceCount = kind.length / 4;
     const material = new THREE.ShaderMaterial({
       uniforms: { ...share, origin: jetAt, now: jetNow, daylight: light.daylight, glare: light.glare },
       transparent: true, depthWrite: false,
@@ -263,9 +265,13 @@ export function createAir(scene, light) {
             colour = vec3(.055, .03, .02) * (.6 + 1.3 * river.x) + vec3(.012, .015, .02) * daylight + vec3(.3, .2, .12) * glare;
           } else {
             p.y += .7 * sin(clock * .2 + kind.z * 30.);
-            colour = vec3(.5, .13, .02) * (.05 + .28 * river.x + .1 * river.z);
+            colour = vec3(.5, .13, .02) * (.02 + .09 * river.x + .04 * river.z);
           }
           vec4 mv = viewMatrix * vec4(p, 1.);
+          // A puff the lens is inside would fill the frame: let it thin out.
+          float close = smoothstep(.6 * size, 1.6 * size, -mv.z);
+          colour *= close;
+          cover *= close;
           mv.xy += position.xy * size;
           tone = vec4(colour, cover);
           gl_Position = projectionMatrix * mv;
@@ -280,7 +286,7 @@ export function createAir(scene, light) {
           vec2 p = st * 2. - 1.;
           float billow = texture(field, vec3(st * .55 + churn * 9., clock * .03 + churn)).r
             + .5 * texture(field, vec3(st * 1.3 - churn * 5., clock * .05)).g;
-          float puff = smoothstep(1., .15, length(p) + .5 * (billow - .7));
+          float puff = 1. - smoothstep(.15, 1., length(p) + .5 * (billow - .7));
           // Smoke hides what is behind it; the glow over the metal only adds.
           gl_FragColor = vec4(tone.rgb * puff * (tone.a > 0. ? tone.a : 1.), tone.a * puff);
         }`,

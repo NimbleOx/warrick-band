@@ -119,7 +119,7 @@ export function assign(tracks) {
       // Wheels straddle the moat either side of the mould.
       const n = spare.wheel++;
       const side = n % 2 ? 1 : -1;
-      const bearing = side * [62, 118, 90, 152][(n >> 1) % 4] * DEG, r = (HALL.moat[0] + HALL.moat[1]) / 2;
+      const bearing = side * [118, 62, 90, 152][(n >> 1) % 4] * DEG, r = (HALL.moat[0] + HALL.moat[1]) / 2;
       const x = r * Math.sin(bearing), z = r * Math.cos(bearing);
       site = { x, y: 0, z, side, tier: 0, yaw: inward(x, z) };
     } else if (family === "rivet") {

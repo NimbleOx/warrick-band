@@ -95,7 +95,7 @@ export const lighting = /* glsl */`
     float lb = 1.25 / (1. + db * .2 + db * db * .014);
     vec3 Ha = normalize(a / da + V), Hb = normalize(b / db + V);
     sum += glow * (albedo * (wa * la + wb * lb) * 1.15
-      + gloss * (.5 * la * pow(max(0., dot(N, Ha)), shine * .35) + .5 * lb * pow(max(0., dot(N, Hb)), shine * .35)));
+      + gloss * (.2 * la * pow(max(0., dot(N, Ha)), shine * .5) + .2 * lb * pow(max(0., dot(N, Hb)), shine * .5)));
 
     // Daylight through the roof, grey-blue against all that orange.
     float sun = max(0., dot(N, -shaftDir));

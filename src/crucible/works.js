@@ -73,7 +73,7 @@ function createStreams(light, capacity) {
       void main() {
         float streak = texture(field, vec3(along.y * .4, along.x * .11 - clock * 1.9, clock * .05)).r;
         float t = .52 + .2 * amount + .2 * streak;
-        gl_FragColor = vec4(haze(hue * fire(t) * (.75 + .65 * amount), world), 1.);
+        gl_FragColor = vec4(haze(hue * fire(t) * (.7 + .4 * amount), world), 1.);
       }`,
   });
   const mesh = new THREE.Mesh(geometry, material);
@@ -121,7 +121,7 @@ function createFlames(light, capacity) {
       void main() {
         float t = position.y;
         // Fat just above the lip, drawn out to a point.
-        float girth = size.y * (.35 + 1.5 * t) * pow(1. - t, 1.25) * 2.2;
+        float girth = size.y * (.35 + 1.5 * t) * pow(max(1e-4, 1. - t), 1.25) * 2.2;
         vec3 sway = texture(field, vec3(base.w * 7.3, t * .6 - clock * 1.6, clock * .21)).rgb - .5;
         vec3 at = base.xyz + vec3(position.x * girth, t * size.x, position.z * girth) + vec3(sway.x, 0., sway.z) * t * t * size.x * .5;
         hue = tint[int(size.z)];
@@ -140,10 +140,10 @@ function createFlames(light, capacity) {
       void main() {
         float t = where.x;
         float lick = texture(field, vec3(where.y * 3.1 + gl_FragCoord.x * .004, t * 1.3 - clock * 2.3, clock * .3)).g;
-        float body = pow(rim, 1.6) * smoothstep(1., .25, t + .45 * lick) * smoothstep(0., .05, t);
+        float body = pow(max(rim, 1e-4), 1.6) * (1. - smoothstep(.25, 1., t + .45 * lick)) * smoothstep(0., .05, t);
         // Blue where the gas leaves the pipe, then yellow, then red at the tip.
-        vec3 col = mix(vec3(.25, .5, 1.6), mix(vec3(2.6, 1.5, .5), vec3(1.6, .3, .04), smoothstep(.25, .95, t)), smoothstep(.02, .22, t));
-        gl_FragColor = vec4(col * hue * body * (.25 + 1.6 * power), 1.);
+        vec3 col = mix(vec3(.2, .45, 1.5), mix(vec3(2., .95, .22), vec3(1.5, .26, .03), smoothstep(.2, .9, t)), smoothstep(.02, .2, t));
+        gl_FragColor = vec4(col * hue * body * (.2 + .7 * power), 1.);
       }`,
   });
   const mesh = new THREE.Mesh(geometry, material);
@@ -288,7 +288,7 @@ export function createWorks(scene, light, iron) {
         m.ring(1.2, 0.09, [0, -0.3, 0], [PI / 2, 0, 0]);
         m.box(0.2, 0.2, 3.3, [0, 0, 0]);
         m.box(0.75, 0.2, 0.7, [1.5, 1.08, 0], [0, 0, -0.2]);
-        m.add(new THREE.CircleGeometry(1.36, 16).rotateX(-PI / 2), [0, 1.17, 0], undefined, undefined, { heat: [0.3, 0.8, 0.6] });
+        m.add(new THREE.CircleGeometry(1.36, 16).rotateX(-PI / 2), [0, 1.17, 0], undefined, undefined, { heat: [0.2, 0.5, 0.4] });
       });
       const lip = new THREE.Vector3();
       machine.radius = 5;
@@ -384,7 +384,7 @@ export function createWorks(scene, light, iron) {
         const z = -2.9 + k * 0.725, key = -1 + k * 0.25;
         f.box(1.05, tall(k), 0.56, [-1.7, 0.9 + tall(k) / 2, z]);
         f.box(0.8, 0.2, 0.36, [-1.7, 0.9 + tall(k) + 0.03, z], undefined, { heat: [0.06, 0.55, 1.1], key });
-        f.box(0.08, tall(k) - 0.6, 0.12, [-1.15, 0.9 + tall(k) / 2, z], undefined, { heat: [0.03, 0.45, 0.9], key });
+        f.box(0.08, tall(k) - 0.6, 0.3, [-1.15, 0.9 + tall(k) / 2, z], undefined, { heat: [0.03, 0.6, 1.1], key });
       }
       for (const z of [-3.9, 3.9]) f.post(0.2, 0.2, 9.6, [-1.7, 0, z], undefined, 8);
       f.box(0.7, 0.5, 8.2, [-1.7, 9.6, 0]);
@@ -576,7 +576,7 @@ export function createWorks(scene, light, iron) {
       f.add(new THREE.CylinderGeometry(0.26, 0.26, 1.7, 10).rotateZ(PI / 2), [0.8, 6.4, 0]);
       f.post(0.26, 0.16, 1.1, [1.6, 6.4, 0], undefined, 10);
       f.add(new THREE.CylinderGeometry(0.2, 0.2, 0.9, 8).rotateZ(PI / 2), [0.7, 2.6, 0]);
-      f.add(new THREE.CircleGeometry(0.33, 12).rotateY(PI / 2), [0.53, 4.1, 0], undefined, undefined, { heat: [0.16, 0, 1.1] });
+      f.add(new THREE.CircleGeometry(0.33, 12).rotateY(PI / 2), [0.53, 4.1, 0], undefined, undefined, { heat: [0.16, 0.8, 1.1] });
       f.ring(0.36, 0.05, [0.52, 4.1, 0], [0, PI / 2, 0]);
       const wheel = part((m) => {
         m.add(new THREE.TorusGeometry(0.85, 0.08, 6, 20).rotateY(PI / 2), [0, 0, 0]);
@@ -585,7 +585,7 @@ export function createWorks(scene, light, iron) {
       wheel.position.set(1.15, 2.6, 0);
       machine.radius = 2.5;
       machine.reach = 8;
-      machine.lamp = [0.03, 0, 0.9];
+      machine.lamp = [0.03, 0.5, 0.9]; // a reversed cymbal swells the gauge before the jet
       toWorld(0.6, 4.1, 0, machine.anchor);
       machine.steam = toWorld(1.6, 7.6, 0);
       machine.update = (s, dt, calm) => {
@@ -597,24 +597,25 @@ export function createWorks(scene, light, iron) {
     rivet(ctx) {
       const { f, part, machine, toWorld } = ctx;
       // Here +x points away from the bell and the plate leans back on the steps.
-      f.box(0.16, 1.7, 3.3, [0.25, -0.55, 0], [0, 0, -0.5]);
+      f.box(0.5, 0.22, 3.4, [0.1, -0.5, 0]);
+      for (const z of [-1.6, 1.6]) f.box(0.3, 0.5, 0.2, [0.1, -0.36, z]);
       for (let k = 0; k < 6; k++) {
-        f.box(0.2, 0.2, 0.2, [0.42, -0.4, -1.25 + k * 0.5], [0, 0, -0.5], { heat: [0.05, 0, 1.4], key: -1 + k * 0.4 });
+        f.box(0.24, 0.16, 0.24, [0.1, -0.34, -1.25 + k * 0.5], undefined, { heat: [0.05, 0, 1.4], key: -1 + k * 0.4 });
       }
       const gun = part((m) => {
-        m.box(0.9, 0.3, 0.3, [0.55, 0, 0]);
-        m.box(0.3, 0.7, 0.3, [1, -0.3, 0]);
-        m.beam([1, 0.1, 0], [1.9, -1.1, 0], 0.12);
+        m.box(0.26, 0.9, 0.26, [0, 0.45, 0]);
+        m.box(0.5, 0.3, 0.4, [0, 0.95, 0]);
+        m.beam([0, 0.9, 0], [0.9, 0.2, 0], 0.1);
       });
       machine.radius = 2;
       machine.reach = 9;
       machine.lamp = [0, 0, 1.6];
       machine.custom = (s) => -1 + 0.4 * (s.count % 6);
-      machine.sparks = { at: toWorld(0.6, -0.3, 0), aim: toWorld(0.8, 0.6, 0).sub(machine.group.position).normalize(), spread: 0.9, speed: 5, life: 0.5, share: 1 };
+      machine.sparks = { at: toWorld(0.1, -0.25, 0), aim: toWorld(0.6, 0.8, 0).sub(machine.group.position).normalize(), spread: 0.9, speed: 5, life: 0.5, share: 1 };
       machine.update = (s, dt, calm) => {
         const z = -1.25 + 0.5 * (s.count % 6);
-        gun.position.set(0.5 + (calm ? 0.3 : 0.32 * exp(-s.since / 0.07)), -0.25, z);
-        toWorld(0.5, -0.3, z, machine.anchor);
+        gun.position.set(0.1, -0.2 + (calm ? 0.25 : 0.3 * exp(-s.since / 0.07)), z);
+        toWorld(0.1, -0.25, z, machine.anchor);
         machine.sparks.at.copy(machine.anchor);
       };
     },

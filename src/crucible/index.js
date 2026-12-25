@@ -225,7 +225,7 @@ export function createScene(canvas, feeds) {
     // Draw frames on demand: the preview pane does not run animation frames
     // while it is hidden.
     window.__crucible = {
-      canvas, scene, camera, light, renderer, works, setSong, dispose,
+      canvas, scene, camera, light, renderer, works, setSong, frame, dispose,
       get song() { return song; },
       get route() { return shot; },
       shot(w = 960, h = 720, n = 3, quality = 0.9) {
