@@ -17,12 +17,16 @@ const tracks = [
 const parts = readParts(tracks);
 const score = createScore(parts, 4, sps, false);
 
-test("drums are heard on the hit and die away", () => {
-  assert.ok(score.sample(0).kick > 0.95);
-  assert.ok(score.sample(2).kick < score.sample(0.5).kick);
-  assert.ok(score.sample(8).snare > 0.75 && score.sample(7.5).snare < 0.01);
-  assert.ok(score.sample(4).hat > 0.45 && score.sample(8).hat < 0.01);
-  assert.equal(score.sample(8).kick < 0.1, true);
+test("drums swell within a few frames of the hit and die away", () => {
+  // A sixteenth at this tempo is 125 ms.
+  assert.ok(score.sample(0).kick < 0.4);
+  assert.ok(score.sample(1).kick > 0.5);
+  assert.ok(score.sample(4).kick < score.sample(1).kick);
+  assert.ok(score.sample(8.8).snare > 0.5 && score.sample(7.5).snare < 0.01);
+  assert.ok(score.sample(4.5).hat > 0.25 && score.sample(8).hat < 0.01);
+  assert.equal(score.sample(10).kick < 0.1, true);
+  // No more than a third of the way in any 16 ms.
+  for (let step = 0; step < 4; step += 0.125) assert.ok(Math.abs(score.sample(step + 0.125).kick - score.sample(step).kick) < 0.35, `step ${step}`);
 });
 
 test("the bass leans on the cloud for as long as it sounds", () => {
@@ -38,11 +42,13 @@ test("a part's attack, level and pitch follow its notes", () => {
   // Pitch runs from the bottom of the part's own range to the top.
   assert.ok(score.part(lead, 35.5).pitch < -0.6);
   assert.ok(Math.abs(score.part(lead, 39.5).pitch) < 0.25);
-  assert.ok(score.part(lead, 43.5).pitch > 0.6);
+  assert.ok(score.part(lead, 43.5).pitch > 0.3);
+  // A strand can't leap: an octave in a sixteenth is still a climb.
+  assert.ok(Math.abs(score.part(lead, 40.5).pitch - score.part(lead, 40).pitch) < 0.15);
   // The strand starts to gather before its first note and lets go after its last.
-  assert.ok(score.part(lead, 8).active < 0.02);
+  assert.ok(score.part(lead, 2).active < 0.02);
   assert.ok(score.part(lead, 29).active > 0.05);
-  assert.ok(score.part(lead, 38).active > 0.6);
+  assert.ok(score.part(lead, 38).active > 0.3 && score.part(lead, 38).active > score.part(lead, 29).active);
   assert.equal(score.firsts[lead], 2);
 });
 
@@ -75,9 +81,9 @@ test("the recent past is laid along the strand: newest at the head", () => {
   assert.ok(data[texel(0, PULSE_SPAN) + 1] < 40);
   // Nothing sounded before the part's first note.
   assert.equal(data[texel(2.5, PITCH_SPAN) + 3], 0);
-  // Row 0 carries the drums: the kick on step 32 is a second and a bit ago.
-  const kickThen = data[4 * Math.round((11.5 * sps) / DRUM_SPAN * (width - 1))];
-  assert.ok(kickThen > 150, `kick ${kickThen}`);
+  // Row 0 carries the drums: the kick on step 32 swelled a second and a bit ago.
+  const kickThen = data[4 * Math.round((10.7 * sps) / DRUM_SPAN * (width - 1))];
+  assert.ok(kickThen > 120, `kick ${kickThen}`);
 });
 
 test("a looping song carries tails and history across the seam", () => {
@@ -85,7 +91,7 @@ test("a looping song carries tails and history across the seam", () => {
     { name: "kick", kind: "hits", notes: [{ start: 63.5, length: 0, midi: null, velocity: 1 }] },
     { name: "pad", kind: "notes", notes: [{ start: 56, length: 8, midi: 60, velocity: 0.8 }] },
   ]), 4, sps, true);
-  assert.ok(loop.sample(0.2).kick > 0.3);
+  assert.ok(loop.sample(0.5).kick > 0.25);
   assert.deepEqual({ ...loop.sample(10), clock: 0, turn: 0 }, { ...loop.sample(74), clock: 0, turn: 0 });
   assert.ok(loop.sample(74).clock > loop.sample(10).clock);
   const data = new Uint8Array(16 * 4 * 3);

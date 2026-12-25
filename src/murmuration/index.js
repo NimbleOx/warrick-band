@@ -283,6 +283,12 @@ export function createScene(canvas, feeds) {
         info: renderer.info.render, memory: renderer.info.memory,
       }),
       set size(value) { flockSize = Math.min(MOST, value); },
+      // Where the first `count` birds are, to check that nothing jumps between frames.
+      places(count = 4096) {
+        const out = new Float32Array(count * 4);
+        renderer.readRenderTargetPixels(birds.state, 0, 0, 512, Math.ceil(count / 512), out, undefined, 0);
+        return out;
+      },
     };
   }
 

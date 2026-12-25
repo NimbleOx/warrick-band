@@ -128,10 +128,13 @@ const FLIGHT = /* glsl */`
     vec4 slow = past(behind / speed, ${PITCH_SPAN.toFixed(1)}, row);
     vec4 older = past(behind / speed + .12, ${PITCH_SPAN.toFixed(1)}, row);
     vec4 fast = past(behind / 48., ${PULSE_SPAN.toFixed(1)}, row);
-    float sung = smoothstep(.02, .22, slow.a);
-    float pitch = (slow.r * 2. - 1.) * sung;
-    float climb = ((slow.r - older.r) * 2. / .12) * form.y * stretch * sung;
+    // The contour already glides between notes and settles in a silence,
+    // so nothing here may switch on or off with a note.
+    float pitch = slow.r * 2. - 1.;
+    float climb = ((slow.r - older.r) * 2. / .12) * form.y * stretch;
     float pulse = fast.g, level = fast.b;
+    // The surge forward is the same flash, spread over a few frames.
+    float surge = (pulse + past(behind / 48. + .04, ${PULSE_SPAN.toFixed(1)}, row).g + past(behind / 48. + .08, ${PULSE_SPAN.toFixed(1)}, row).g) / 3.;
 
     // Across it. The body is a thick sheet that banks and twists along its
     // length, showing the eye now its edge and now its face, which is where
@@ -145,7 +148,7 @@ const FLIGHT = /* glsl */`
 
     // Cloud coordinates: metres ahead of the core, outward from the wheel's
     // axis, and up.
-    vec3 q = vec3(where.x * spread * mix(.45, 1., stretch) + d + pulse * 3.5 * stretch,
+    vec3 q = vec3(where.x * spread * mix(.45, 1., stretch) + d + surge * 2.6 * stretch,
       where.y * spread * mix(.45, 1., stretch) + stretch * form.x + across.x,
       where.z * mix(.3, .55 + .45 * spread, stretch) + across.y + stretch * form.y * pitch);
 
@@ -165,11 +168,12 @@ const FLIGHT = /* glsl */`
 
     // A kick is a shock that leaves the core as a shell.
     vec3 outwards = normalize(q + vec3(.01, .02, .03));
-    q += outwards * drums.r * motion * (6. + .12 * reach);
+    q += outwards * drums.r * motion * (5.5 + .11 * reach);
     // Hats shiver the fringe.
     float fringe = smoothstep(1.1, 2.3, length(vec3(bell, a.y, a.z)));
-    float hat = past(b.w * .14, ${DRUM_SPAN.toFixed(1)}, 0.).b;
-    q += outwards * hat * fringe * 2.6 * motion;
+    // The shiver runs round the fringe as ripples, not bird by bird.
+    float hat = past(fract(reach * .06 + b.w * .12) * .14, ${DRUM_SPAN.toFixed(1)}, 0.).b;
+    q += outwards * hat * fringe * 2.4 * motion;
     // A snare runs through the cloud from head to tail as a band of birds
     // that roll their wings to the sun together.
     float flip = past((120. - q.x) / 300., ${DRUM_SPAN.toFixed(1)}, 0.).g;
@@ -499,7 +503,7 @@ export function createBirds(scene, air, renderer) {
     for (const item of [texA, texB, lanes, trail, state, flight, quad.geometry, feathers, shape, hunter.geometry, hunter.material]) item.dispose();
     flock.dispose();
   }
-  return { cast, fly, dispose, uniforms, hunter, mesh: flock };
+  return { cast, fly, dispose, uniforms, hunter, mesh: flock, state };
 }
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x));

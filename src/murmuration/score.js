@@ -100,12 +100,15 @@ export function createScore(parts, bars, sps, loop, gather = () => 0.5) {
     // A strand is hundreds of birds long: it draws the line of the melody,
     // not every semiquaver, and a bass line more slowly still.
     const flash = decay(0.17), release = decay(drum ? 0.2 : 0.32), glide = decay(family === "bass" ? 0.7 : 0.38), home = decay(2.4);
+    const climb = (family === "bass" ? 1.1 : 1.6) * sps / RESOLUTION;
     let a = 0, l = 0, p = 0;
     for (let k = loop ? -count : 0; k < count; k++) {
       const i = k < 0 ? k + count : k;
       a = Math.max(hit[i], a * flash);
       l = Math.max(hold[i], l * release);
-      if (top[i] >= 0) p += (Math.max(-1, Math.min(1, (top[i] - centre) / span)) - p) * (1 - glide);
+      // Glide to the note, but no faster than a flock can climb: a leap
+      // across the whole range takes over a second.
+      if (top[i] >= 0) p += Math.max(-climb, Math.min(climb, (Math.max(-1, Math.min(1, (top[i] - centre) / span)) - p) * (1 - glide)));
       else p *= home;
       if (k >= 0) {
         attack[i] = byte(a);
@@ -113,24 +116,28 @@ export function createScore(parts, bars, sps, loop, gather = () => 0.5) {
         pitch[i] = Math.round(128 + 127 * p);
       }
     }
-    const presence = average(average(sounding, 1.6 * second), 1.6 * second);
+    // Slow enough that birds stream out to a strand, not dart to it.
+    const presence = average(average(sounding, 3.2 * second), 3.2 * second);
     const active = Uint8Array.from(presence, byte);
     return { attack, level, pitch, active, first: first / 16, drum };
   });
 
   // Hits peak at once and fall away; the bass follows its notes with a
   // little weight. Warm up over one pass so tails cross a loop's seam.
-  const tails = [[kick, decay(0.24)], [snare, decay(0.2)], [hat, decay(0.09)]];
-  for (const [line, tail] of tails) {
-    let value = 0;
+  // These move birds, and a bird can't be somewhere else on the next
+  // frame: each hit swells over a few frames before it falls.
+  const tails = [[kick, decay(0.24), decay(0.07)], [snare, decay(0.2), decay(0.03)], [hat, decay(0.09), decay(0.022)]];
+  for (const [line, tail, swell] of tails) {
+    let value = 0, eased = 0;
     for (let k = loop ? -count : 0; k < count; k++) {
       const i = k < 0 ? k + count : k;
       value = Math.max(line[i], value * tail);
-      if (k >= 0) line[i] = value;
+      eased += (value - eased) * (1 - swell);
+      if (k >= 0) line[i] = eased;
     }
   }
   {
-    const rise = decay(0.045), fall = decay(0.34);
+    const rise = decay(0.13), fall = decay(0.34);
     let value = 0;
     for (let k = loop ? -count : 0; k < count; k++) {
       const i = k < 0 ? k + count : k;
