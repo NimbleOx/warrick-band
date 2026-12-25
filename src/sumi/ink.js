@@ -220,8 +220,8 @@ const fragment = /* glsl */`
       a = smoothstep(1. + f, 1. - f, cap) * min(1., 1.5 / max(fine, 1.));
       vec2 c = (q - vec2(L * .5, 0.)) * vec2(1., 2.7);
       float radius = L * .5 + 1.6 + 15. * vX.y * (1. - exp(-local * 1.5));
-      float band = .5 + .1 * radius;
-      loose = smoothstep(band + f, band - f, abs(length(c) - radius)) * .5 * wet * wet * (.6 + .6 * uAir)
+      float band = .4 + .045 * radius;
+      loose = smoothstep(band + f, band - f, abs(length(c) - radius)) * .42 * wet * wet * (.6 + .6 * uAir)
         * min(1., 1.2 / max(fine, 1.));
     }
 

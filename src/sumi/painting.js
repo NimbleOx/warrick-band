@@ -467,7 +467,7 @@ const SUBJECTS = {
     const want = clamp(Math.round(part.notes.length / 4), 9, 34);
     const birds = Math.round(want * 0.55);
     const slots = [];
-    const groups = [[[-3.4, 4.4, 1], [0.9, 3.5, 0.66]], [[2.6, 4.7, 0.8], [-5.9, 3.2, 0.55]], [[-0.6, 4.9, 0.6], [5.2, 3.9, 0.5]]][part.variant % 3];
+    const groups = [[[-3.4, 4.4, 1], [0.9, 3.5, 0.66]], [[1.4, 4.9, 0.7], [-5.9, 3.2, 0.55]], [[-0.6, 5.1, 0.6], [4.4, 3.6, 0.5]]][part.variant % 3];
     for (let i = 0; i < birds; i++) {
       const [gx, gy, gs] = groups[i % 3 === 2 ? 1 : 0];
       const rank = i % 3 === 2 ? Math.floor(i / 3) : i - Math.floor((i + 1) / 3), arm = rank % 2 ? 1 : -0.8, back = Math.ceil(rank / 2);

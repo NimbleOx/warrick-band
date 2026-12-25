@@ -84,7 +84,9 @@ const develop = /* glsl */`
     colour += .1 * wet * (1. - uDry) * smoothstep(.56, .8, relief + .12 * sin(uTime * .7 + page.x * 3.)) * clamp(dense * 2., 0., 1.);
 
     // The seal: the one colour on the sheet until the dawn.
-    vec2 seat = clamp(uSeal.xy, uView.xy - uView.zw + uSeal.z * 2.2, uView.xy + uView.zw - uSeal.z * 2.2);
+    // It stays in the frame when the camera goes inside, below the picker's buttons.
+    vec2 seat = clamp(uSeal.xy, uView.xy - uView.zw + uSeal.z * 2.2,
+      uView.xy + uView.zw - vec2(uSeal.z * 2.2, uSeal.z + .2 * uView.w));
     vec2 sp = (page - seat) / uSeal.z;
     sp = vec2(sp.x * .9986 - sp.y * .052, sp.x * .052 + sp.y * .9986);
     float box = max(abs(sp.x), abs(sp.y)) + (texture2D(uNoise, g * .3).b - .5) * .1;
