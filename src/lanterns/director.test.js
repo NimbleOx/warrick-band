@@ -87,3 +87,14 @@ test("reduced motion holds one wide frame for the whole song", () => {
   }
   assert.ok(shoot(170 * 16, true).outro > 0); // the sky still drifts off at the end
 });
+
+test("every frame has a focus, and it racks smoothly from cut to cut", () => {
+  const camera = direct(info, 176);
+  let before = camera(0);
+  for (let step = 0; step <= 176 * 16; step++) {
+    const now = camera(step);
+    assert.ok(now.focus > 3 && now.aperture >= 0 && now.aperture < 8, `bar ${step / 16}: focus ${now.focus}, aperture ${now.aperture}`);
+    assert.ok(Math.abs(now.focus - before.focus) < 4, `focus jumps at bar ${step / 16}`);
+    before = now;
+  }
+});
