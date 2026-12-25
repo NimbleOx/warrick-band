@@ -88,17 +88,13 @@ export default {
   sound: {
     room: { size: 0.78, dampening: 2800, level: 0.24 },
     echo: { time: "8n.", feedback: 0.38 },
-    // A techno drum machine's kick, hats and toms (the hats high-passed to clear
-    // a kick's bleed); the clap, rim and ride stay synthesized
+    // A techno drum machine's kick, snare, hats and toms (the hats high-passed to
+    // clear a kick's bleed), and a recorded clap, rim and ride
     kit: {
-      samples: "techno-kit", kick: -6, closed: -26, open: -24, tom: -9, room: 0.4, closedLength: 0.06,
+      samples: "techno-kit", kick: -6, snare: -28, closed: -26, open: -24, tom: -9, room: 0.4, closedLength: 0.06,
+      recorded: { clap: -17, rim: -16, ride: -34 },
       highpass: { closed: 400, open: 400 }, lowpass: { closed: 8000, open: 8000 },
     },
-    kick: { note: "G1", pitchDecay: 0.045, octaves: 5.5, decay: 0.38, volume: -5 },
-    snare: { volume: -18, decay: 0.11 },
-    hats: { closed: -27, open: -31 },
-    tom: { volume: -14, octaves: 2.5, decay: 0.26, above: 12 },
-    ride: -36,
     bass: { type: "acid", range: [220, 2400] },
     hook: { type: "pluck", volume: -7, range: [380, 2000], echo: 1, room: 0.3 },
     chords: { type: "pad", volume: -24, range: [300, 2600], room: 0.9 },

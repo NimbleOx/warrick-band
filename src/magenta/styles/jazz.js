@@ -112,13 +112,12 @@ export default {
     master: { trim: 1 }, // a quiet, open style: a little more overall
     room: { size: 0.7, dampening: 2600, level: 0.22 },
     echo: { time: "4n", feedback: 0.15 },
-    kit: { samples: "acoustic-kit", kick: -14, snare: -10, closed: -22, tom: -16, room: 0.4 },
-    kick: { note: "A1", pitchDecay: 0.05, octaves: 3, decay: 0.3, volume: -12 },
-    snare: { volume: -18, decay: 0.15 },
-    hats: { closed: -30, open: -32, lowpass: 6500 },
-    tom: { volume: -18, octaves: 2, decay: 0.3, above: 12 },
-    ride: { metal: true, volume: -36 },
-    bass: { samples: "upright", volume: -4, range: [220, 2000], duck: 0.9 },
+    // A drum kit, and a recorded ride (the drummer keeps time on it), open hat, rim and clap
+    kit: {
+      samples: "acoustic-kit", kick: -14, snare: -10, closed: -22, tom: -16, room: 0.4,
+      recorded: { ride: -19, open: -32, rim: -16, clap: -17 },
+    },
+    bass: { samples: "contrabass-pizz", volume: -2, range: [220, 2000], duck: 0.9 },
     hook: { samples: "sax", volume: -9, range: [900, 4200], echo: 0.15, room: 0.4 },
     chords: { samples: "piano", label: "Piano", volume: -6, range: [700, 4000], room: 0.35, strum: 0.012 },
   },

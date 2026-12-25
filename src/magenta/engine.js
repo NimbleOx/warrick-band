@@ -71,7 +71,6 @@ export function createPlayer(firstRig, { onStep = () => {}, onEnd = () => {} } =
     shapes = new Map();
     // The chord on every degree of the scale, ready for whichever the song asks for
     chords = song ? chordsFor(DEGREES, settings.key, song.style) : [];
-    if (song) rig.setKey(rootOf(song.style, "bass", settings.key));
   }
 
   // A bass note moved along with the chords: up or down the scale (whichever is

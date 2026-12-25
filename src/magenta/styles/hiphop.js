@@ -99,13 +99,11 @@ export default {
     room: { size: 0.5, dampening: 2400, level: 0.18 },
     echo: { time: "8n.", feedback: 0.3 },
     master: { lowpass: 9000, trim: 0.74 }, // room for GrooVAE's accents
-    kit: { samples: "break-kit", kick: -5, snare: -7, closed: -18, room: 0.2 },
-    kick: { note: "A1", pitchDecay: 0.05, octaves: 3, decay: 0.3, volume: -6 },
-    snare: { volume: -14, decay: 0.15 },
-    rim: -22,
-    hats: { closed: -30, open: -32, lowpass: 6500 },
-    tom: { volume: -18, octaves: 2, decay: 0.2, above: 12 },
-    ride: -40,
+    // Drums cut from a breakbeat, and a recorded open hat, rim, toms, ride and clap
+    kit: {
+      samples: "break-kit", kick: -5, snare: -7, closed: -18, room: 0.2,
+      recorded: { open: -31.5, rim: -18, tom: -10, ride: -37, clap: -17 },
+    },
     bass: { samples: "bass", volume: -2, range: [200, 2000], duck: 0.7 },
     hook: { samples: "piano", volume: 3, range: [600, 4000], echo: 0.5, room: 0.35 },
     chords: { samples: "trumpet", label: "Horns", volume: -13, range: [800, 4000], room: 0.3 },

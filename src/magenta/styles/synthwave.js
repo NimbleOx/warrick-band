@@ -81,16 +81,12 @@ export default {
   sound: {
     room: { size: 0.85, dampening: 2600, level: 0.26 },
     echo: { time: "8n.", feedback: 0.4 },
-    // The LinnDrum, its snare through the gated reverb
+    // The LinnDrum, its snare through the gated reverb, and a recorded rim, clap and ride
     kit: {
       samples: "linn-kit", kick: -8.5, snare: -14.5, closed: -27, open: -26, tom: -5, room: 0.6, closedLength: 0.06,
-      lowpass: { closed: 7000, open: 7000 },
+      lowpass: { closed: 7000, open: 7000 }, gate: true,
+      recorded: { rim: -16, clap: -17, ride: -38 },
     },
-    kick: { note: "C2", pitchDecay: 0.04, octaves: 5, decay: 0.32, volume: -5 },
-    snare: { volume: -14, decay: 0.2, body: true, lowpass: 5500, gated: true },
-    hats: { closed: -30, open: -32 },
-    tom: { volume: -12, octaves: 3, decay: 0.34, above: 10, room: 0.6 },
-    ride: -40,
     bass: { type: "pulse", range: [200, 2200] },
     hook: { type: "lead", volume: -13, range: [500, 2800], echo: 0.9, room: 0.35 },
     chords: { type: "lush", volume: -23, range: [400, 3200], room: 0.7 },
