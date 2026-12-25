@@ -29,6 +29,7 @@ export const VISUALIZERS = [
   { id: "event-horizon", name: "Event Horizon", tall: true, scene: () => import("./event-horizon/index.js") },
   { id: "leviathan", name: "Leviathan", tall: true, scene: () => import("./leviathan/index.js") },
   { id: "lanterns", name: "Ten Thousand Lanterns", tall: true, scene: () => import("./lanterns/index.js") },
+  { id: "supercell", name: "Supercell", tall: true, scene: () => import("./supercell/index.js") },
 ];
 
 const ACCENT = "#f2a65a";
