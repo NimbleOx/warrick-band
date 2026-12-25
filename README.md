@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed to the console and press **Play** to hear *First Light*. While it plays, open [the song file](src/songs/01-first-light.js) and change the kick in `drums` to `"x...x...x...x..."`. Each character is a sixteenth note. Save the file and you’ll hear the kick land on all four beats. The playhead keeps moving while you edit.
+Open the local URL printed to the console and press **Play** to hear *Roll Call*. While it plays, open [the song file](src/songs/01-roll-call.js) and change `shaker` in `HANDS` to `"x...x...x...x..."`. Each character is a sixteenth note. Save the file and you’ll hear the shaker thin out from sixteenths to one shake on each beat. The playhead keeps moving while you edit.
 
 To generate a song using a given seed, open `/magenta/` and choose one of the [eight styles](#the-magenta-page).
 
@@ -25,7 +25,7 @@ Click a section name to cue its first bar. **Stop** returns there, which is hand
 
 Press **+** on a song, or `A` while it plays, to add it to the playlist. To add every song your search and tags show, click **add these to the playlist** next to the song count. The playlist plays its songs in order, leaving two seconds between them for the last notes to ring out. Under the time, the player shows which song comes next. While a playlist song plays, the skip buttons and `Shift` + `←` / `→` move through the playlist rather than the library.
 
-Drag a song by its grip to reorder the playlist, or focus the grip and press `↑` / `↓`. **Shuffle** puts the songs in a random order, keeping the playing song first. With **Repeat** on, the playlist starts again from the top after the last song. A loop such as *First Light* has no ending, so in the playlist it plays for about three minutes and then fades out. The browser keeps the playlist, so it’s still there the next time you open the player.
+Drag a song by its grip to reorder the playlist, or focus the grip and press `↑` / `↓`. **Shuffle** puts the songs in a random order, keeping the playing song first. With **Repeat** on, the playlist starts again from the top after the last song. A song with no `length` loops and has no ending, so in the playlist it plays for about three minutes and then fades out. The browser keeps the playlist, so it’s still there the next time you open the player.
 
 | Key | Action |
 | --- | --- |
@@ -78,7 +78,7 @@ For a song with an ending, set `info.length` in bars. Without it, the player kee
 
 ### How the songs are put together
 
-[First Light](src/songs/01-first-light.js) has a one-bar drum pattern, a four-bar chord sequence and a bass part with each note placed by hand. After four bars, a separate loop starts picking notes from the A minor pentatonic scale. Raise `melody.probability` from `0.35` to hear the lead more often.
+[Roll Call](src/songs/01-roll-call.js) calls its band out one instrument at a time over a heavy bass and a crowd of hand drums. Each tune is a string with one note per sixteenth: a dash holds the note, a dot is a rest, and `:s` after a note scoops up into it. The tunes were written over the same four chords, so the last section can play them all at once. Cue **Everybody** and change a note in `TUNE` to hear it against the marimba and the horns. The drums are grids in `KIT` and `HANDS`, and the congas and toms are retuned to notes of the key (`rate` in `CONGA_HITS` and `TOM_HITS`).
 
 [Gravity Well](src/songs/02-gravity-well.js) has three drops. Its `everyStep()` callback reads the current bar and sixteenth note to decide which groove to play. Cue the first **Drop** and edit the bass line in `GROOVES.A`. An `e` sets the filter wobbling in eighth notes, a `t` in triplets. A dash holds the note and a dot leaves a rest. The filter sweeps follow the same clock. Each `automation()` curve gives a value at a particular bar, so the filter is already in the right place when you jump into the song.
 
@@ -378,11 +378,11 @@ Things to know about Magenta:
 
 ## Track list
 
-Each title opens its score. Times are for the song’s original tempo. In the player, the **made by** filter groups tracks by author. Tracks 01–32 are by Claude Opus 5.5 at extra effort (`opus-5-5-extra`). Tracks 33–47 carry the `astra-6-2-high` tag, 48–52 the `qwen-4-35b` tag and 53 the `opus-5-5` tag. Tracks 54–63 are by Claude Fable 5.2 at extra effort (`fable-5-2-extra`). Tracks 64–73 are by Claude Opus 5.5 (`opus-5-5`). Tracks 74–83 carry the `astra-6-3-high` tag. Tracks 84–100 are by Claude Fable 5.2 (`fable-5-2`) and are for drums and basses alone (`rhythm-section`).
+Each title opens its score. Times are for the song’s original tempo. In the player, the **made by** filter groups tracks by author. Tracks 02–32 are by Claude Opus 5.5 at extra effort (`opus-5-5-extra`). Tracks 33–47 carry the `astra-6-2-high` tag, 48–52 the `qwen-4-35b` tag and 53 the `opus-5-5` tag. Tracks 54–63 are by Claude Fable 5.2 at extra effort (`fable-5-2-extra`). Tracks 64–73 are by Claude Opus 5.5 (`opus-5-5`). Tracks 74–83 carry the `astra-6-3-high` tag. Track 01 and tracks 84–100 are by Claude Fable 5.2 (`fable-5-2`); 84–100 are for drums and basses alone (`rhythm-section`).
 
 | No. | Song | Style and key | BPM | Time | Tags |
 | --- | --- | --- | ---: | ---: | --- |
-| 01 | [First Light](src/songs/01-first-light.js) | Lo-fi loop, A minor | 84 | loop | chill, dreamy, lo-fi |
+| 01 | [Roll Call](src/songs/01-roll-call.js) | Carnival bass, G minor | 108 | 4:44 | playful, bass-heavy, global, groovy |
 | 02 | [Gravity Well](src/songs/02-gravity-well.js) | Half-time bass music, G minor | 140 | 5:01 | dark, epic, bass-heavy, half-time |
 | 03 | [Night Swim](src/songs/03-night-swim.js) | Deep house, F minor | 122 | 4:59 | night, dance, hypnotic |
 | 04 | [Neon Causeway](src/songs/04-neon-causeway.js) | Synthwave, D minor | 104 | 4:36 | night, uplifting, retro |
