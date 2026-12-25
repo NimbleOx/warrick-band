@@ -66,8 +66,8 @@ function bandLevels({ spectrum, hzPerBin }, out, lo = 25, hi = 16000) {
 
 // Start drawing into `canvas`. `analysers()` returns { fft, wave } once audio has
 // started (null before), and `isPlaying()` says whether the song is running.
-// `band` is what the band on stage needs: its own `canvas`, a `note` to say what
-// it's waiting for, and the feeds createStage() takes (see src/stage/index.js).
+// `band` is what the band on stage needs: its own `canvas`, the loading
+// screen that covers it (`wait`), and the feeds createStage() takes (see src/stage/index.js).
 // A page with no band (the Magenta page has no written-out songs to cast one
 // from) leaves it out, and isn't offered that one: `list` is what it can show.
 export function createVisuals(canvas, { analysers, isPlaying, band = null }) {
@@ -93,10 +93,20 @@ export function createVisuals(canvas, { analysers, isPlaying, band = null }) {
     return made.get(mode);
   };
 
-  const say = (text) => {
-    if (!band) return;
-    band.note.textContent = text;
-    band.note.hidden = !text;
+  // The loading screen over the picture, with what it's waiting for; say("")
+  // lifts it. index.html has it up from the start, so the wait for this code is
+  // covered too. "failed" leaves the words up with nothing moving, and "patient"
+  // is for a wait that's often short and has something to look at meanwhile
+  // (the lights going down between songs): it takes longer to come up.
+  let said = null;
+  let staged = false; // the stage and its set have arrived, for the view that's showing
+  const say = (text, how = "") => {
+    if (!band || said === text) return;
+    said = text;
+    if (text) band.wait.lastElementChild.textContent = text; // the old words stay while it fades
+    band.wait.classList.toggle("done", !text);
+    band.wait.classList.toggle("failed", how === "failed");
+    band.wait.classList.toggle("patient", how === "patient");
   };
 
   function cast() {
@@ -111,6 +121,7 @@ export function createVisuals(canvas, { analysers, isPlaying, band = null }) {
     scene = null;
     screen?.remove();
     screen = null;
+    staged = false;
     const view = now();
     canvas.parentElement.classList.toggle("tall", view.tall === true);
     canvas.hidden = onStage() || !!view.scene;
@@ -131,7 +142,7 @@ export function createVisuals(canvas, { analysers, isPlaying, band = null }) {
       } catch (error) {
         if (screen !== target) return;
         console.error(`Couldn't load ${view.name}:`, error);
-        say(`Couldn't load ${view.name}. Try another view.`);
+        say(`Couldn't load ${view.name}. Try another view.`, "failed");
       }
       return;
     }
@@ -144,16 +155,17 @@ export function createVisuals(canvas, { analysers, isPlaying, band = null }) {
           stage ? null : import("./stage/index.js"),
           requested === "eclipse" ? import("./stage/eclipse/index.js") : null,
         ]);
+        await extra?.ready; // its skyline
         if (requested !== mode) return;
         stage ??= core.createStage(band.canvas, band);
         if (extra) eclipse = extra;
       } catch (error) {
         if (requested !== mode) return;
         console.error("Couldn't set the stage:", error);
-        return say("The band couldn't get on stage (the console says why).");
+        return say("The band couldn't get on stage (the console says why).", "failed");
       }
     }
-    say("");
+    staged = true;
     cast();
   }
   // A picture that's scrolled out of sight isn't drawn: the stage is real work for the graphics card
@@ -186,6 +198,8 @@ export function createVisuals(canvas, { analysers, isPlaying, band = null }) {
     }
     if (onStage()) {
       if (stage && seen) stage.frame({ ...heard, w: band.canvas.clientWidth, h: band.canvas.clientHeight });
+      // Up until the song's band is built (its samples may have to download first)
+      if (staged) say(song && stage.waiting ? `Setting the stage for ${song.info.title}…` : "", "patient");
       return;
     }
     const w = canvas.clientWidth;
