@@ -183,8 +183,16 @@ code {
   margin: 0 0 22px;
 }
 
+/* The picture and its loading screen share one cell; the picker sits over them
+   (or, on a phone, in a row of its own underneath) */
 .visual {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.visual > :is(canvas, .wait) {
+  grid-area: 1 / 1;
 }
 
 /* The picture: a strip for the visualizers that read across it… */
@@ -222,19 +230,90 @@ code {
   cursor: grabbing;
 }
 
-/* What the picture is waiting for, while it's waiting */
-.visual-note {
-  position: absolute;
-  left: 50%;
-  bottom: 14px;
-  transform: translateX(-50%);
-  margin: 0;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: rgb(18 19 24 / 0.7);
+/* The loading screen: over the picture until there's something to see. It's up
+   from the start in index.html. Later waits only show once they've lasted a
+   moment, so a quick one doesn't flash. */
+.wait {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #15161c;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
+  text-align: center;
+  text-wrap: balance;
+  transition:
+    opacity 0.25s 0.4s,
+    visibility 0s 0.4s;
+}
+
+.wait.patient {
+  transition-delay: 0.9s;
+}
+
+.wait.done {
+  opacity: 0;
+  visibility: hidden;
   pointer-events: none;
+  transition:
+    opacity 0.6s,
+    visibility 0s 0.6s;
+}
+
+.wait p {
+  margin: 0;
+}
+
+/* Five meter bars, rising and falling out of step */
+.wait-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  height: 40px;
+}
+
+.wait-bars i {
+  width: 5px;
+  height: 100%;
+  border-radius: 2.5px;
+  background: var(--accent);
+  transform: scaleY(var(--rest));
+  transform-origin: bottom;
+  animation: wait-bar 1.1s ease-in-out infinite;
+}
+
+.wait-bars i:nth-child(1) { --rest: 0.45; animation-delay: -0.9s; }
+.wait-bars i:nth-child(2) { --rest: 0.8; animation-delay: -0.3s; }
+.wait-bars i:nth-child(3) { --rest: 1; animation-delay: -0.6s; }
+.wait-bars i:nth-child(4) { --rest: 0.6; animation-delay: -0.1s; }
+.wait-bars i:nth-child(5) { --rest: 0.35; animation-delay: -0.75s; }
+
+@keyframes wait-bar {
+  0%,
+  100% {
+    transform: scaleY(0.2);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* Nothing's on its way any more */
+.wait.failed .wait-bars {
+  display: none;
+}
+
+.wait.done .wait-bars i {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wait-bars i {
+    animation: none;
+  }
 }
 
 /* Tuck the picker into the top-right corner of the picture. */
@@ -384,6 +463,16 @@ code {
 .skip:hover {
   color: var(--text);
   background: var(--line);
+}
+
+.skip:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.skip:disabled:hover {
+  color: var(--muted);
+  background: var(--raised);
 }
 
 .skip svg {
@@ -1346,6 +1435,20 @@ code {
   .visualizer-picker button {
     white-space: nowrap;
     padding: 7px 10px;
+  }
+
+  /* Five buttons in a row on a phone */
+  .buttons {
+    gap: 8px;
+  }
+
+  #play {
+    min-width: 100px;
+    padding: 12px 20px;
+  }
+
+  .skip {
+    flex: none;
   }
 
   .controls input {
