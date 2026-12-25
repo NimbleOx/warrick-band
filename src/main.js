@@ -25,6 +25,7 @@ const ui = {
   kicker: $("kicker"),
   prev: $("prev-song"),
   next: $("next-song"),
+  stop: $("stop"),
   add: $("playlist-add"),
   upNext: $("up-next"),
   songTags: $("song-tags"),
@@ -33,7 +34,7 @@ const ui = {
   visualizer: $("visualizer"),
   visualizerPicker: $("visualizer-picker"),
   stage: $("stage"),
-  visualNote: $("visual-note"),
+  visualWait: $("visual-wait"),
   sections: $("sections"),
   play: $("play"),
   time: $("time"),
@@ -85,7 +86,8 @@ let bpm = current?.info.bpm; // the tempo: the song's own, until the slider move
 let disposeSong = null;
 let builtSong = null; // the song disposeSong belongs to
 let loadingSong = null; // a song whose samples are loading
-let playing = false; // what the Play button says: the song is playing, or about to start
+let playing = false; // a song is on: playing, about to start, or paused partway through
+let paused = false; // held where it is: see pause()
 // Every Play, Stop, seek and change of song adds one. An action that had to wait
 // (for samples, or for a rebuild) gives up if another one came along meanwhile.
 let turns = 0;
@@ -126,7 +128,8 @@ const transport = () => Tone.getTransport();
 // Not the transport's own state: that only turns to "started" when the start
 // it was given arrives, 50 ms later (see startAt), and a second press in
 // between would start it twice.
-const isPlaying = () => playing;
+// Whether the song is going (which it isn't while it's paused)
+const isPlaying = () => playing && !paused;
 
 // ── Formatting ──────────────────────────────────────────────
 
@@ -491,15 +494,19 @@ function setUpAudio() {
   // a proper limiter instead.)
   const fader = new Tone.Gain(1);
   const limiter = new Tone.Compressor({ threshold: -2, ratio: 20, knee: 0, attack: 0.002, release: 0.15 });
-  Tone.getDestination().chain(fader, limiter);
+  // Last, a gain of its own for Pause: the fader may be partway through a
+  // playlist loop's long fade-out, which a pause has to leave as it is.
+  const hold = new Tone.Gain(1);
+  Tone.getDestination().chain(fader, limiter, hold);
   Tone.getDestination().volume.value = volumeDb();
-  // What the visualizers listen to: the spectrum, and the waveform itself
+  // What the visualizers listen to: the spectrum, and the waveform itself.
+  // They listen before `hold`, so a paused picture keeps its levels.
   const fft = new Tone.FFT({ size: 4096, smoothing: 0.8 });
   const wave = new Tone.Waveform(4096);
-  Tone.getDestination().fan(fft, wave);
+  limiter.fan(fft, wave);
 
   transport().scheduleRepeat(onStep, "16n");
-  audio = { fader, fft, wave };
+  audio = { fader, hold, fft, wave };
   keepAudioAwake(isPlaying);
   setTransport(); // at the slider's tempo, if it was moved before the first Play
 }
@@ -633,13 +640,55 @@ function startAt(bar) {
   showPlaying();
 }
 
-// The Play button's label, and the little equalizer on the playing song's card
+// The Play button's label, whether there's anything to stop, and the little
+// equalizer on the playing song's card
 function showPlaying() {
-  ui.play.textContent = playing ? "Stop" : "Play";
-  document.body.classList.toggle("playing", playing);
+  ui.play.textContent = isPlaying() ? "Pause" : "Play";
+  ui.stop.disabled = !playing;
+  document.body.classList.toggle("playing", isPlaying());
+}
+
+// Holds the song where it is. After a fade too short to hear (so the cut doesn't
+// click) the audio clock itself is stopped: every note, echo and filter sweep
+// waits where it was, and so do the transport and whatever is drawn from it.
+// Play carries on from there; anything else (Stop, a seek, another song) ends it.
+let suspending = null; // the timer that stops the clock, until it has
+function pause() {
+  if (!isPlaying()) return;
+  if (nextTimer !== null) return stop(); // between two songs: only the last notes are left
+  paused = true;
+  showPlaying();
+  audio.hold.gain.rampTo(0, FADE, Tone.immediate());
+  suspending = setTimeout(() => Tone.getContext().rawContext.suspend(), FADE * 1000 + 30);
+}
+
+// Sets the clock going again after a pause. While it's stopped, "now" stands
+// still, so what's scheduled here happens as it starts.
+function wake() {
+  paused = false;
+  clearTimeout(suspending);
+  wakeAudio().catch(() => {});
+}
+
+function resume() {
+  wake();
+  audio.hold.gain.rampTo(1, FADE, Tone.immediate());
+  showPlaying();
+}
+
+// For whatever stops the song while it's paused. The sound stays held down until
+// the rebuild that follows has faded the old copy out, so none of it is heard.
+function endPause() {
+  if (!paused) return;
+  wake();
+  const gain = audio.hold.gain;
+  const now = Tone.immediate();
+  gain.cancelScheduledValues(now + FADE);
+  gain.setValueAtTime(1, now + FADE);
 }
 
 async function play() {
+  if (paused) return resume();
   if (loadingSong?.id === current.id) return; // its samples are loading (the button says so)
   const turn = ++turns;
   await ensureAudio();
@@ -658,6 +707,7 @@ async function stop() {
   if (!playing) return;
   turns++;
   cancelNext();
+  endPause();
   transport().stop();
   playing = false;
   showPlaying();
@@ -708,6 +758,7 @@ function cancelNext() {
 async function seek(bar) {
   const { length } = current.info;
   cueBar = Math.max(0, Math.min(bar, (length ?? Infinity) - 1));
+  if (paused) return stop(); // Play starts from the new place
   if (playing) {
     const turn = ++turns;
     transport().stop();
@@ -731,6 +782,7 @@ function jumpSection(direction) {
 async function selectSong(id, { autoplay = false } = {}) {
   const turn = ++turns;
   cancelNext();
+  endPause();
   if (playing) transport().stop();
   playing = false;
   current = songs.find((s) => s.id === id) ?? songs[0];
@@ -757,8 +809,9 @@ const stepNow = { step: 0, sps: 0.125, playing: false };
 function heardStep() {
   stepNow.sps = 15 / bpm;
   // Between two songs of the playlist the last notes are ringing out: nobody's playing
-  stepNow.playing = playing && nextTimer === null && audio !== null;
-  if (!stepNow.playing) {
+  const on = playing && nextTimer === null && audio !== null;
+  stepNow.playing = on && !paused; // paused, they hold still where the song stopped
+  if (!on) {
     stepNow.step = cueBar * 16;
     return stepNow;
   }
@@ -774,7 +827,7 @@ const visuals = createVisuals(ui.visualizer, {
   isPlaying,
   band: {
     canvas: ui.stage,
-    note: ui.visualNote,
+    wait: ui.visualWait,
     tracks: tracksOf,
     where: heardStep,
   },
@@ -822,14 +875,15 @@ function markSection(bar) {
 
 const volumeDb = () => Tone.gainToDb((Number(ui.volume.value) / 100) ** 2);
 
-ui.play.addEventListener("click", () => (isPlaying() ? stop() : play()));
+ui.play.addEventListener("click", () => (isPlaying() ? pause() : play()));
+ui.stop.addEventListener("click", () => stop());
 
 // Before the first Play there's no transport yet: the tempo waits in `bpm`
 ui.tempo.addEventListener("input", () => {
   bpm = Number(ui.tempo.value);
   ui.tempoValue.textContent = bpm;
   if (audio) transport().bpm.rampTo(bpm, 0.1);
-  if (!isPlaying()) showPosition(cueBar * 16, { lit: false });
+  if (!playing) showPosition(cueBar * 16, { lit: false });
 });
 
 ui.volume.addEventListener("input", () => {
@@ -866,7 +920,9 @@ document.addEventListener("keydown", (e) => {
     if (e.target.matches("input[type=checkbox], summary")) return;
     // preventDefault also stops a focused button from being "clicked" by the space bar
     e.preventDefault();
-    isPlaying() ? stop() : play();
+    isPlaying() ? pause() : play();
+  } else if (e.key === "s" || e.key === "S") {
+    stop();
   } else if (e.key === "/") {
     e.preventDefault();
     ui.search.focus();
@@ -901,7 +957,7 @@ window.addEventListener("hashchange", () => {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden || !current) return;
   if (loadingSong?.id !== current.id) showPlaying(); // leave "Loading…" alone
-  if (!isPlaying()) showPosition(cueBar * 16, { lit: false });
+  if (!playing) showPosition(cueBar * 16, { lit: false });
 });
 
 // ── Start ───────────────────────────────────────────────────
