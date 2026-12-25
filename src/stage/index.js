@@ -125,6 +125,7 @@ export function createStage(canvas, feeds) {
   let song = null;
   let design = null; // requested Eclipse module, or null for the original Band
   let request = 0;
+  let loading = false; // working out who plays the song, and building them
   let players = []; // { update, level, glow }
   let bars = 0;
   let lights = 0; // 0 dark, 1 up
@@ -221,6 +222,7 @@ export function createStage(canvas, feeds) {
     }
     song = next;
     const mine = ++request;
+    loading = true;
     bars = song.info.length ?? LOOP_BARS;
     wantLights = 0;
     let tracks = null;
@@ -236,6 +238,7 @@ export function createStage(canvas, feeds) {
       console.error(`Couldn't set the stage for ${song.info.title}:`, error);
       pending = { made: group(), list: [], seating: { seats: [], rows: [0], wide: 4 }, risers: [] };
     }
+    loading = false;
   }
 
   // ── The camera ──
@@ -373,6 +376,10 @@ export function createStage(canvas, feeds) {
   return {
     setSong,
     frame,
+    /** Whether there's nothing to see yet: no set, or a song whose band isn't built. */
+    get waiting() {
+      return loading || !scene;
+    },
     /** Who's on stage, for anything that wants to say so: [{ label, players }]. */
     get band() {
       return players.map((player) => player.part.label);
