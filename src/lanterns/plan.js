@@ -97,17 +97,19 @@ export function release(site, track, k) {
 }
 
 // Firecracker strings and sparklers hang along the parapets of the bridges.
-// Each small percussion part gets one string and its hits run along it.
+// Each small percussion part gets one string and its hits run along it. The
+// upstream parapets come first: they face the camera for most of the song.
+const STRINGS = [[1, -1], [0, -1], [1, 1], [2, -1], [0, 1], [2, 1]];
 export function string(n) {
-  const bridge = BRIDGES[[1, 1, 0, 0, 2, 2][n % 6]];
-  const side = n % 2 ? 1 : -1;
+  const [which, side] = STRINGS[n % STRINGS.length];
+  const bridge = BRIDGES[which];
   return { bridge, x: bridge.x + side * (bridge.width / 2 - 0.2), from: -RIVER + 2, to: RIVER - 2, phase: hash(n, 3) };
 }
 export function spark(line, k) {
   // Thirty-one places along the string, so a bar of sixteenths walks half of it.
   const t = (line.phase + k / 31) % 1;
   const z = mix(line.from, line.to, t);
-  return { x: line.x, y: deck(line.bridge, z) + 1.35, z };
+  return { x: line.x, y: deck(line.bridge, z) + 1.6, z };
 }
 
 // Shells break over the open water downstream of the main bridge, where the

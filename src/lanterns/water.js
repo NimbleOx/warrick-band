@@ -89,7 +89,7 @@ export function createWater(shared, hdr) {
           float r = length(out2);
           slope += out2 / max(r, .5) * sin(r * 1.5 - now * 7.5) * exp(-r * .055) * bass * .9 * (1. - .7 * still);
         }
-        float steep = .045 + .085 * bass;
+        float steep = .026 + .075 * bass;
         slope *= steep;
         vec2 ahead = normalize(v.xz);
         float along = dot(slope, ahead), across = dot(slope, vec2(-ahead.y, ahead.x));
@@ -101,7 +101,7 @@ export function createWater(shared, hdr) {
         // Eleven taps up the streak, each from a copy of the mirror soft
         // enough to cover the gap to the next.
         float jitter = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5;
-        float level = clamp(log2(smear * .2 * frame.y * .5) + .6, 0., 3.4);
+        float level = clamp(log2(smear * .2 * frame.y * .5) + .4, 0., 2.6);
         vec3 sum = vec3(0.);
         float total = 0.;
         for (float i = -5.; i <= 5.; i++) {
@@ -112,7 +112,7 @@ export function createWater(shared, hdr) {
           total += w;
         }
         float mirrored = mix(.6, 1., pow(1. - abs(v.y), 3.));
-        vec3 color = vec3(.003, .009, .02) + sum / total * mirrored;
+        vec3 color = vec3(.003, .009, .02) + sum / total * mirrored * 1.3;
         // Dark under the quay walls.
         color *= .35 + .65 * smoothstep(${RIVER.toFixed(1)}, ${(RIVER - 2.5).toFixed(1)}, abs(world.z));
         gl_FragColor = vec4(mist(color, world), 1.);

@@ -424,6 +424,8 @@ export function buildTown() {
     });
     const tiers = [ring(wide, 0), ring(wide * 0.74, tall * 0.52), ring(wide * 0.62, tall * 0.8), ring(0.07, tall * 0.84),
       ring(0.115, tall * 0.9), ring(0.105, tall * 0.99), ring(hat ? 0.34 : 0.02, tall * (hat ? 0.98 : 1.04)), ring(0.01, tall * 1.1)];
+    // One in three carries a small lantern of their own.
+    if (rng() < 0.34) lamp(x + Math.cos(facing) * 0.36, y + tall * 0.62, z + Math.sin(facing) * 0.3, 0.3, pick(WARM), 2);
     for (let t = 0; t < tiers.length - 1; t++) {
       if (!hat && t === tiers.length - 2) break;
       for (let i = 0; i < 6; i++) {

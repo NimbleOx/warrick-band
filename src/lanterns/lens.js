@@ -31,7 +31,7 @@ export function createLens(renderer, hdr) {
       sum = min(sum, 40.);
       // Only what is brighter than lit stone feeds the glow, softly.
       float bright = max(sum.r, max(sum.g, sum.b));
-      gl_FragColor = vec4(sum * mix(1., smoothstep(.35, 1.8, bright), first), 1.);
+      gl_FragColor = vec4(sum * mix(1., smoothstep(.22, 1.5, bright), first), 1.);
     }`);
   const finish = pass({
     picture: { value: picture.texture }, soft: { value: levels.map((l) => l.texture) }, calm: { value: 0 },

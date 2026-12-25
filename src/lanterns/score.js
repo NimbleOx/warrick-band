@@ -25,10 +25,11 @@ const FIREWORKS = {
   shell: { life: 1.75, fall: 2.4, flicker: 0, lead: 0.85, light: 1 },
   willow: { life: 3.1, fall: 3.4, flicker: 0.35, lead: 1.1, light: 0.7 },
   crackle: { life: 1.05, fall: 1.4, flicker: 1, lead: 0, light: 0.3 },
-  sparkler: { life: 0.4, fall: 5, flicker: 0.5, lead: 0, light: 0 },
+  sparkler: { life: 0.5, fall: 5, flicker: 0.5, lead: 0, light: 0 },
 };
 const CRACKLES = [[1, 0.9, 0.74], [0.74, 0.86, 1], [1, 0.76, 0.86]];
-const SPARKS = [[1, 0.8, 0.46], [0.8, 0.9, 1], [1, 0.58, 0.3], [0.7, 1, 0.8]];
+// Brighter than white: a firecracker is small, and has to read from across the town.
+const SPARKS = [[2.6, 2, 1.1], [2, 2.3, 2.6], [2.6, 1.4, 0.7], [1.7, 2.6, 2]];
 
 export function createScore(song, tracks, bars = song.info.length ?? 64) {
   tracks ??= [];
@@ -36,6 +37,16 @@ export function createScore(song, tracks, bars = song.info.length ?? 64) {
   const loop = !song.info.length;
   const period = bars * 16;
   const span = period * sps;
+  // A solo piano is three parts to the eye: each register lets its lanterns
+  // go from a place of its own.
+  const pitched = tracks.filter((track) => track.kind !== "hits");
+  if (pitched.length === 1 && pitched[0].sample === "piano") {
+    const [solo] = pitched;
+    const hands = [["low", (m) => m < 55], ["middle", (m) => m >= 55 && m < 68], ["high", (m) => m >= 68]];
+    tracks = tracks.filter((track) => track !== solo).concat(hands.map(([register, has]) => (
+      { ...solo, name: `${solo.name} (${register})`, notes: solo.notes.filter((n) => has(n.midi ?? 60)) }
+    )).filter((track) => track.notes.length));
+  }
   const families = tracks.map(familyOf);
 
   // The song's own range sets the height of the sky: its lowest notes skim
@@ -50,10 +61,14 @@ export function createScore(song, tracks, bars = song.info.length ?? 64) {
   const high = pitches[Math.floor(pitches.length * 0.98)] ?? 72;
 
   const seats = seat(families.map((family, i) => (tracks[i].kind === "hits" ? null : family)));
+  // The busiest of the small percussion gets the first string of
+  // firecrackers, which is the one in plainest view.
+  const busiest = tracks.map((track, i) => i).filter((i) => families[i] === "sparkler")
+    .sort((a, b) => tracks[b].notes.length - tracks[a].notes.length);
   const counts = {};
   const parts = tracks.map((track, i) => {
     const family = families[i];
-    const n = counts[family] = (counts[family] ?? -1) + 1;
+    const n = family === "sparkler" ? busiest.indexOf(i) : counts[family] = (counts[family] ?? -1) + 1;
     const drum = track.kind === "hits";
     return {
       track: i, name: track.name, family, drum, n,
@@ -101,7 +116,7 @@ export function createScore(song, tracks, bars = song.info.length ?? 64) {
           : SPARKS[part.n % SPARKS.length];
         const firework = {
           start: start * sps, x: at.x, y: at.y, z: at.z,
-          radius: (at.radius ?? 1.3 + 1.5 * hash(part.track, k)) * (0.7 + 0.3 * velocity),
+          radius: (at.radius ?? 2 + 1.6 * hash(part.track, k)) * (0.7 + 0.3 * velocity),
           color, velocity, seed: hash(part.track * 53 + 5, k), ...style,
         };
         fireworks[kind].push(firework);

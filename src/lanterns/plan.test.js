@@ -51,7 +51,8 @@ test("firecrackers run along a bridge parapet, just above its roadway", () => {
   assert.ok(BRIDGES.includes(line.bridge));
   const a = spark(line, 0), b = spark(line, 1);
   assert.ok(Math.abs(a.x - line.bridge.x) <= line.bridge.width / 2);
-  assert.ok(Math.abs(a.y - deck(line.bridge, a.z) - 1.35) < 1e-9);
+  assert.ok(Math.abs(a.y - deck(line.bridge, a.z) - 1.6) < 1e-9);
+  assert.ok(line.x < line.bridge.x); // the busiest part gets the side the camera sees
   assert.ok(Math.abs(b.z - a.z) > 1 && Math.abs(b.z - a.z) < 2);
   assert.notEqual(string(1).x, line.x);
 });

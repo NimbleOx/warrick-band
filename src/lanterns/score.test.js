@@ -59,7 +59,7 @@ test("drums become fireworks, and a layered kick is one shell", () => {
   assert.equal(score.lanterns.some((l) => score.parts[l.part].drum), false);
   // Shells break high over the water, sparklers sit on a bridge parapet.
   assert.ok(score.fireworks.shell.every((b) => b.y > 20 && Math.abs(b.z) < 24 && b.lead > 0));
-  assert.ok(score.fireworks.sparkler.every((b) => b.y < 12 && b.radius < 4));
+  assert.ok(score.fireworks.sparkler.every((b) => b.y < 12 && b.radius < 4 && b.lead === 0));
   // Successive hats run along the string.
   const [a, b, c] = score.fireworks.sparkler;
   assert.ok(b.z > a.z && c.z > b.z);
@@ -87,6 +87,15 @@ test("a song with no length loops, and its envelopes cross the seam", () => {
   assert.ok(loop.sample(0.2).bass > 0.5); // the tail of the last kick
   assert.equal(loop.sample(1024 + 300).bass, loop.sample(300).bass);
 });
+
+test("a solo piano lets go of each register from its own place", () => {
+    const solo = [{ name: "piano", kind: "notes", sample: "piano", notes: [note(0, 40), note(2, 60), note(4, 76), note(6, 80)] }];
+    const score = createScore(song(), solo);
+    assert.deepEqual(score.parts.map((p) => p.name), ["piano (low)", "piano (middle)", "piano (high)"]);
+    assert.equal(score.lanterns.length, 4);
+    assert.equal(new Set(score.parts.map((p) => `${p.site.x},${p.site.z}`)).size, 3);
+    assert.notDeepEqual(score.parts[0].paper.color, score.parts[2].paper.color);
+  });
 
 test("with no recording yet there is still a score to draw", () => {
   const score = createScore(song(), []);

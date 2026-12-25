@@ -38,7 +38,8 @@ test("the intro is down on the quay and the pull-back ends far up the river", ()
   assert.ok(build.eye[1] > intro.eye[1] + 8);
   const climax = shoot(159 * 16);
   assert.equal(climax.shot, "pull");
-  assert.ok(climax.eye[0] < intro.eye[0] - 150 && climax.eye[1] > 40);
+  // Far up the river, clear of the bridges and out over the water that mirrors the sky.
+  assert.ok(climax.eye[0] < intro.eye[0] - 150 && climax.eye[1] > 12 && Math.abs(climax.eye[2]) < 24);
   for (const bar of [30, 60, 80, 100, 130]) assert.ok(shoot(bar * 16).eye[0] > climax.eye[0]);
 });
 

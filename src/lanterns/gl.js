@@ -18,6 +18,7 @@ export function createShared() {
     bass: { value: 0 },
     still: { value: 0 }, // 1 with reduced motion
     outro: { value: 0 },
+    aloft: { value: 0 }, // how full the sky is, 0 to 1
     moonDir: { value: MOON },
     frame: { value: new THREE.Vector2(1, 1) }, // drawing buffer, in pixels
     flashAt: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, // xyz and strength
@@ -26,7 +27,7 @@ export function createShared() {
 }
 
 export const COMMON = /* glsl */`
-  uniform float flip, clock, now, glow, bass, still, outro;
+  uniform float flip, clock, now, glow, bass, still, outro, aloft;
   uniform vec3 moonDir;
   uniform vec2 frame;
   uniform vec4 flashAt[4];
@@ -55,21 +56,28 @@ export const COMMON = /* glsl */`
   // The camera as the mirrored pass sees it.
   vec3 eyeAt() { return vec3(cameraPosition.x, cameraPosition.y * flip, cameraPosition.z); }
 
-  // Night air: thin blue haze that thickens toward the water and warms over
-  // the town, brighter toward the moon and when the sky is full of light.
+  // How much air a ray crosses when the air thins with height.
+  float column(float density, float fall, vec3 eye, float slope, float dist) {
+    return density * exp(-max(eye.y, 0.) * fall) * (1. - exp(-dist * slope * fall)) / (slope * fall);
+  }
+  // Night air in two layers: thin blue haze up to the hilltops, and a low
+  // mist over the river and streets that the lamps turn amber. Both are
+  // brighter toward the moon and round a bursting shell.
   vec3 mist(vec3 color, vec3 p) {
-    vec3 ray = p - eyeAt();
+    vec3 eye = eyeAt();
+    vec3 ray = p - eye;
     float dist = length(ray);
     vec3 dir = ray / dist;
-    float fall = .016;
     float slope = abs(dir.y) < 1e-3 ? 1e-3 : dir.y;
-    float depth = .0023 * exp(-max(eyeAt().y, 0.) * fall) * (1. - exp(-dist * slope * fall)) / (slope * fall);
-    float veil = 1. - exp(-depth);
-    float low = exp(-max(p.y, 0.) * .02);
-    vec3 air = mix(vec3(.011, .02, .052), vec3(.15, .075, .04) * (.45 + .8 * glow), .34 * low);
+    float high = column(.0021, .016, eye, slope, dist);
+    float low = column(.0034, .085, eye, slope, dist);
+    float veil = 1. - exp(-high - low);
+    vec3 blue = vec3(.011, .02, .052);
+    vec3 amber = mix(blue, vec3(.19, .095, .045) * (.45 + .7 * glow + .5 * aloft), .75);
+    vec3 air = (blue * high + amber * low) / max(high + low, 1e-5);
     air += vec3(.42, .5, .68) * .045 * pow(max(dot(dir, moonDir), 0.), 6.);
     for (int i = 0; i < 4; i++) {
-      vec3 to = flashAt[i].xyz - eyeAt();
+      vec3 to = flashAt[i].xyz - eye;
       air += flashHue[i] * flashAt[i].w * .012 * pow(max(dot(dir, normalize(to)), 0.), 12.);
     }
     return mix(color, air, veil);

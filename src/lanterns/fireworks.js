@@ -149,7 +149,7 @@ function volley(shared, sparks, most) {
 }
 
 export function createFireworks(shared) {
-  const kinds = { shell: volley(shared, 230, 28), crackle: volley(shared, 84, 40), sparkler: volley(shared, 18, 160) };
+  const kinds = { shell: volley(shared, 230, 28), crackle: volley(shared, 84, 40), sparkler: volley(shared, 30, 160) };
   const lit = [];
   let glare = [0, 0, 0, 0];
   return {

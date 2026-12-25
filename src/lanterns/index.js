@@ -163,6 +163,7 @@ export function createScene(canvas, feeds) {
     camera.updateProjectionMatrix();
 
     lanterns.update(now, lap);
+    shared.aloft.value = Math.min(1, (lap ? score.lanterns.length : lanterns.released) / 2400);
     fireworks.update(now, score, calm, dt);
     if (waiting?.list.length) {
       const { array } = waiting.levels;

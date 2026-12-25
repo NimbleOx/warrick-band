@@ -1,7 +1,7 @@
 // The camera is choreographed in bars, so a seek (even with Play off) goes
 // straight to the right shot. Each section of the song gets a shot by its
-// type; the last big entrance gets the great pull-back, which shows the whole
-// sky the song has written. A song with no marked sections follows the same
+// type; the last big entrance gets the great pull-back: up the river and down
+// near the water, under the whole sky the song has written. A song with no marked sections follows the same
 // arc by proportion, and a loop comes home to its first frame.
 import { mix, unit } from "./plan.js";
 
@@ -18,14 +18,14 @@ const KINDS = [
 const SHOTS = {
   quay: [[[-37, 4.3, 29.4], [10, 9.5, 8], 52], [[-26, 4.7, 28.7], [26, 16, 4], 52]],
   river: [[[-88, 2.1, -6.5], [38, 12, 0], 44], [[-42, 3.5, 2.5], [46, 17, 0], 46]],
-  bridge: [[[40.6, 8.3, 13], [-60, 22, 4], 54], [[40.6, 8.1, 16.5], [-80, 32, 6], 54]],
+  bridge: [[[38.4, 8.4, 13.6], [-60, 22, 3], 54], [[38.4, 8.3, 16], [-80, 32, 5], 54]],
   axis: [[[-98, 21, 0], [60, 25, 0], 48], [[-72, 30, 0], [92, 30, 0], 48]],
   roofs: [[[-70, 6.5, 30.5], [20, 14, -4], 48], [[-96, 31, 43], [30, 27, -8], 48]],
   wide: [[[-112, 34, 37], [30, 30, -6], 48], [[-134, 44, 41], [34, 36, -6], 48]],
-  pull: [[[-134, 44, 41], [34, 36, -6], 48], [[-212, 47, 25], [6, 46, -4], 55]],
-  aloft: [[[-212, 47, 25], [6, 46, -4], 55], [[-224, 50, 19], [-2, 54, -3], 55]],
+  pull: [[[-134, 44, 41], [34, 36, -6], 48], [[-222, 15, 4], [20, 50, -2], 64]],
+  aloft: [[[-222, 15, 4], [20, 50, -2], 64], [[-236, 16, 1], [10, 58, -1], 64]],
   water: [[[-32, 1.25, 8], [40, 25, -2], 56], [[-8, 1.5, 3], [72, 35, -4], 56]],
-  stars: [[[-224, 50, 19], [-2, 54, -3], 55], [[-230, 52, 17], [-110, 170, -4], 56]],
+  stars: [[[-236, 16, 1], [10, 58, -1], 64], [[-242, 18, 0], [-120, 190, -2], 60]],
 };
 // With reduced motion the camera stays on the far side of the upstream bend,
 // where the quays, the bridge and most of the sky are in frame.

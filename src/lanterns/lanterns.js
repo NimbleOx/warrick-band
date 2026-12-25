@@ -48,7 +48,7 @@ const VERTEX = /* glsl */`
     float grow = max(1., 2.2 / pixels);
     level /= grow * grow;
     // Fade out as it brushes past the camera instead of filling the frame.
-    level *= smoothstep(2.5, 11., -view.z);
+    level *= smoothstep(4., 22., -view.z);
     if (level < .002) size = 0.;
     px = 1. / (pixels * grow);
     float lean = .16 * swing * live * position.y;

@@ -101,8 +101,11 @@ export function createCity(shared) {
           // Far away a window is smaller than a pixel: show the wall's average instead.
           float fine = sharp(max(fwidth(g.x), fwidth(g.y)) * 2.);
           float paneArea = mix(.3, .58, shop);
+          // Lit windows spill a little onto the wall round them.
+          vec2 away = max(max(lo - f, f - hi), 0.) * vec2(1.75, 3.);
+          vec3 spill = tint * on * (1. - pane) * exp(-length(away) * 3.2) * .1 * crisp;
           emit = mix(vec3(1., .6, .28) * 1.1 * paneArea * (.4 + .28 * shop) * step(0., st.y) * (.25 + 1.1 * hash(vec2(seed * 211., id.y))),
-            tint * bright * pane * on * (1. - .72 * glass), fine);
+            tint * bright * pane * on * (1. - .72 * glass) + spill * bright, fine);
           albedo *= 1. - fine * pane * (1. - on) * .7;
         } else if (kind < 1.5) {
           // Glazed tiles in courses, catching the moon.
@@ -148,8 +151,8 @@ export function createCity(shared) {
         vec3 light = vec3(.5, .62, .95) * .32 * max(dot(n, moonDir), 0.);
         light += vec3(.048, .072, .135) * (.35 + .65 * max(n.y, 0.));
         light += lamps(world, n, above);
-        // The sky lanterns overhead warm whatever faces up.
-        light += vec3(1., .5, .2) * .05 * glow * (.4 + .6 * max(n.y, 0.));
+        // The sky lanterns overhead warm whatever faces up, more as the sky fills.
+        light += vec3(1., .56, .26) * (.03 * glow + .13 * aloft) * (.25 + .75 * max(n.y, 0.));
         vec3 shine = vec3(0.);
         for (int i = 0; i < 4; i++) {
           vec3 d = flashAt[i].xyz - world;
