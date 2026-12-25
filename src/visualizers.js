@@ -32,6 +32,7 @@ export const VISUALIZERS = [
   { id: "supercell", name: "Supercell", tall: true, scene: () => import("./supercell/index.js") },
   { id: "night-mail", name: "Night Mail", tall: true, scene: () => import("./night-mail/index.js") },
   { id: "calving", name: "Calving", tall: true, scene: () => import("./calving/index.js") },
+  { id: "orrery", name: "Orrery", tall: true, scene: () => import("./orrery/index.js") },
 ];
 
 const ACCENT = "#f2a65a";
