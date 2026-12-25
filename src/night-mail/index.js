@@ -71,7 +71,11 @@ export function createScene(canvas, feeds) {
   canvas.addEventListener("lostpointercapture", () => { grip = null; });
   canvas.addEventListener("dblclick", () => turn.set(0, 0));
   // The reflection map is drawn on the graphics card, so a lost context takes it.
-  canvas.addEventListener("webglcontextrestored", () => sky.forget());
+  let reborn = false;
+  canvas.addEventListener("webglcontextrestored", () => {
+    reborn = true;
+    sky.forget();
+  });
 
   function board(next, tracks) {
     const bars = next.info.length ?? 64;
@@ -214,19 +218,24 @@ export function createScene(canvas, feeds) {
 
   function dispose() {
     disposed = true;
-    const resources = new Set();
-    scene.traverse((node) => {
-      if (node.isInstancedMesh) resources.add(node);
-      if (node.geometry) resources.add(node.geometry);
-      for (const material of [node.material].flat()) if (material) resources.add(material);
-    });
-    for (const resource of resources) resource.dispose();
-    sky.dispose();
-    smoke.dispose();
-    works.dispose();
-    train.dispose();
-    air.dispose();
-    lens.dispose();
+    // After a restored context, three.js still holds the dead context's
+    // handles for anything made before the loss, and deleting those only
+    // logs warnings. Giving up the context below frees everything anyway.
+    if (!reborn) {
+      const resources = new Set();
+      scene.traverse((node) => {
+        if (node.isInstancedMesh) resources.add(node);
+        if (node.geometry) resources.add(node.geometry);
+        for (const material of [node.material].flat()) if (material) resources.add(material);
+      });
+      for (const resource of resources) resource.dispose();
+      sky.dispose();
+      smoke.dispose();
+      works.dispose();
+      train.dispose();
+      air.dispose();
+      lens.dispose();
+    }
     renderer.dispose();
     renderer.forceContextLoss();
   }
