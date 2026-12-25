@@ -230,6 +230,24 @@ export function createHall(scene, grain, clock) {
   }
   root.add(shafts);
 
+  // Daylight hanging in the dust at the far end of the hall, so the machine
+  // stands against something brighter than the wall.
+  const haze = new THREE.Mesh(new THREE.PlaneGeometry(96, 64), new THREE.ShaderMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    uniforms: { level: ambience.shafts },
+    vertexShader: "varying vec2 st; void main() { st = uv - .5; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+    fragmentShader: /* glsl */`
+      varying vec2 st;
+      uniform float level;
+      void main() {
+        float r = length(st * vec2(1.7, 2.));
+        gl_FragColor = vec4(vec3(.1, .2, .36) * pow(max(0., 1. - r), 2.2) * (.22 + .5 * level), 1.);
+      }`,
+  }));
+  haze.position.set(0, 19, -HALL + 5);
+  haze.renderOrder = 2;
+  root.add(haze);
+
   // Motes everywhere, bright only where a shaft or the open core finds them.
   const rng = dice(2203);
   const motes = [];
@@ -264,12 +282,12 @@ export function createHall(scene, grain, clock) {
         float reach = length(p - heart);
         float warm = core * 26. / (6. + reach * reach);
         float twinkle = .55 + .45 * sin(clock * (1.1 + 2.3 * seed) + seed * 87.);
-        light = vec3(.55, .78, 1.) * lit * level * (.5 + .9 * pow(seed, 3.) + .6 * sparkle * twinkle)
+        light = vec3(.55, .78, 1.) * lit * level * (.9 + 2.2 * pow(seed, 3.) + 1.2 * sparkle * twinkle) * (.6 + .4 * twinkle)
           + vec3(1., .74, .42) * (.004 + warm) * (.5 + twinkle);
         vec4 mv = modelViewMatrix * vec4(p, 1.);
         gl_Position = projectionMatrix * mv;
         blur = 1. - smoothstep(2., 9., -mv.z);
-        gl_PointSize = max(1.2, height * (.022 + .09 * blur) * (.5 + seed) / max(1., -mv.z));
+        gl_PointSize = max(1.4, height * (.03 + .09 * blur) * (.5 + seed) / max(1., -mv.z));
         light *= (1. - .8 * blur) * smoothstep(.3, 1.5, -mv.z);
       }`,
     fragmentShader: /* glsl */`

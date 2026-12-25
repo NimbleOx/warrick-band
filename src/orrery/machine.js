@@ -107,8 +107,8 @@ export function createMachine(scene, metals, halos, clock, grain) {
   root.add(built);
   scene.add(root);
 
-  const brass = metal({ color: 0xd9a655, roughness: 0.27, wear: 0.55 });
-  const gold = metal({ color: 0xf6c56e, roughness: 0.24, wear: 0.3, seat: 3, side: THREE.DoubleSide });
+  const brass = metal({ color: 0xd9a655, roughness: 0.27, wear: 0.55, engrave: true });
+  const gold = metal({ color: 0xf6c56e, roughness: 0.24, wear: 0.3, seat: 3, side: THREE.DoubleSide, engrave: true });
   const bronze = metal({ color: 0x55432f, roughness: 0.5, wear: 0.9, patina: 0x17241f, seat: 7 });
   const iron = metal({ color: 0x8e8880, roughness: 0.42, wear: 0.65, patina: 0x1c1916, seat: 11 });
   const chimeMetal = {
@@ -190,7 +190,7 @@ export function createMachine(scene, metals, halos, clock, grain) {
   const bassLight = new THREE.PointLight(0xff7a30, 0, 0, 2);
   root.add(bassLight);
 
-  let machine = null, tiers = [], rings = [], stations = [], swing = null, hammers = null, sps = 0.125;
+  let machine = null, tiers = [], rings = [], stations = [], swing = null, hammers = null, pinions = null, sps = 0.125;
   let live = 0, kick = 0, bassLevel = 0;
 
   function crowd(geometry, material, count, { spark = false, moving = false, shadow = true } = {}) {
@@ -379,6 +379,19 @@ export function createMachine(scene, metals, halos, clock, grain) {
     }
     hammers = struckCount ? crowd(hammerGeometry(), gold, struckCount, { moving: true }) : null;
 
+    // A lantern pinion on a shaft either side of each ring, turned by the
+    // teeth of the gear above it.
+    const driven = tiers.slice(0, -1).flatMap((tier) => [-1, 1].map((side) => ({ tier, side })));
+    pinions = null;
+    if (driven.length) {
+      pinions = crowd(merge([gearGeometry(0.05, 0.16, 9, 0.06, 0.07).translate(0, -0.05, 0), post(0.028, 1, 0, -1, 0, 6),
+        new THREE.CylinderGeometry(0.09, 0.09, 0.03, 12).translate(0, 0.05, 0)]), gold, driven.length, { moving: true });
+      pinions.list = driven.map(({ tier, side }) => {
+        const a = side * (2.05 + 0.13 * (tier.t.turns % 3)), r = tier.t.rOut + 0.03 + 0.075 + 0.2;
+        return { tier, x: Math.sin(a) * r, z: Math.cos(a) * r, y: tier.t.y + 0.09, ratio: Math.round((tau * (tier.t.rOut + 0.03)) / 0.3) / 9 };
+      });
+    }
+
     // Blind arches round the rest of each riser, where no chime stands.
     const niches = [];
     for (const { t } of tiers) {
@@ -539,6 +552,16 @@ export function createMachine(scene, metals, halos, clock, grain) {
       tier.halo(Math.sin(a) * tier.mid, tier.lift, Math.cos(a) * tier.mid, colour, 0.22 + 0.5 * tier.level + 0.9 * align, 0.55 + 0.5 * tier.k + 0.5 * align);
     }
     if (hammerMoved) hammers.instanceMatrix.needsUpdate = true;
+    if (pinions) {
+      pinions.list.forEach((p, i) => {
+        place.position.set(p.x, p.y, p.z);
+        place.rotation.set(0, -p.tier.angle * p.ratio, 0);
+        place.scale.set(1, 1, 1);
+        place.updateMatrix();
+        pinions.setMatrixAt(i, place.matrix);
+      });
+      pinions.instanceMatrix.needsUpdate = true;
+    }
     bassLevel = damp(bassLevel, lowest, lowest > bassLevel ? 10 : 2.5, dt);
     bassLight.intensity = 55 * bassLevel;
 

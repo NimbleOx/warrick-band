@@ -31,10 +31,11 @@ export function grainTexture() {
  * and the marks turn with it. `seat` moves the pattern for a different part.
  *   spark    instances carry a tint and a level that makes them shine
  *   quiver   "wire" bends in the middle, "rod" at the free end, with the level
+ *   engrave  fine turned rings and waves, for the faces of the gears
  */
 export function createMetals(grain, clock, motion) {
   const made = [];
-  function metal({ color, roughness = 0.3, wear = 0.6, patina = 0x2b3a2e, spark = false, quiver = null, side = THREE.FrontSide, metalness = 1, flatShading = false, seat = 0 }) {
+  function metal({ color, roughness = 0.3, wear = 0.6, patina = 0x2b3a2e, spark = false, quiver = null, side = THREE.FrontSide, metalness = 1, flatShading = false, seat = 0, engrave = false }) {
     const material = new THREE.MeshStandardMaterial({ color, roughness, metalness, side, flatShading });
     material.onBeforeCompile = (shader) => {
       shader.uniforms.grain = { value: grain };
@@ -71,7 +72,14 @@ export function createMetals(grain, clock, motion) {
           vec4 coarse = texture(grain, hallPosition * .083);
           vec4 fine = texture(grain, hallPosition * .61);
           worn = wear * smoothstep(.38, .7, coarse.r * .62 + fine.g * .38);
-          diffuseColor.rgb = mix(diffuseColor.rgb, patina, worn * .82);`)
+          diffuseColor.rgb = mix(diffuseColor.rgb, patina, worn * .82);
+          ${engrave ? /* glsl */`
+            // Engine turning: fine rings crossed by a wave, cut into the face.
+            float span = length(hallPosition.xz), bearing = atan(hallPosition.x, hallPosition.z);
+            float cut = smoothstep(.55, .95, sin(span * 41.) * sin(bearing * 72. + span * 7.));
+            cut = max(cut, smoothstep(.9, 1., sin(span * 9.2)) * .8);
+            diffuseColor.rgb *= 1. - .42 * cut;
+            worn = max(worn, cut * .5);` : ""}`)
         .replace("#include <roughnessmap_fragment>", /* glsl */`#include <roughnessmap_fragment>
           roughnessFactor = clamp(roughnessFactor + worn * .46 + (fine.b - .5) * .1, .05, 1.);`)
         .replace("#include <metalnessmap_fragment>", /* glsl */`#include <metalnessmap_fragment>
@@ -82,7 +90,7 @@ export function createMetals(grain, clock, motion) {
         .replace("#include <lights_fragment_end>", /* glsl */`#include <lights_fragment_end>
           reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(.85));`);
     };
-    material.customProgramCacheKey = () => `orrery-${spark}-${quiver}`;
+    material.customProgramCacheKey = () => `orrery-${spark}-${quiver}-${engrave}`;
     made.push(material);
     return material;
   }

@@ -167,7 +167,7 @@ export function createScene(canvas, feeds) {
         frames = seconds = 0;
       }
     }
-    const pixel = Math.min(f.dpr, 2, Math.sqrt(1700000 / (f.w * f.h))) * (at.playing ? scale : 1);
+    const pixel = Math.min(f.dpr, 2, Math.sqrt(1450000 / (f.w * f.h))) * (at.playing ? scale : 1);
     draw(f, at, Math.round(f.w * pixel), Math.round(f.h * pixel));
   }
 

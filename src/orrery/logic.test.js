@@ -15,6 +15,10 @@ test("each instrument family gets its own kind of mechanism", () => {
   assert.equal(familyOf(hits("snare", [4])), "hammer");
   assert.equal(familyOf(hits("closedHat", [2])), "escapement");
   assert.equal(familyOf(hits("crash", [0])), "gong");
+  // The kit a hit came from doesn't name the piece.
+  assert.equal(familyOf({ ...hits("congaHigh", [0]), sample: "percussion" }), "hammer");
+  assert.equal(familyOf({ ...hits("snareNoise", [0]), sample: "kit" }), "hammer");
+  assert.equal(familyOf(hits("riser", [0])), "gong");
   assert.equal(familyOf(part("sub", null, [note(0, 36, 4)])), "bass");
   assert.equal(familyOf(part("line", "contrabass", [note(0, 40, 2)])), "bass");
   assert.equal(familyOf(part("reed", "bassoon", [note(0, 50, 2), note(4, 52, 2)])), "tubes");
