@@ -36,6 +36,9 @@ const STORAGE_KEY = "visualizer";
 // The one that's showing is in the address too (?view=band), so a link opens on
 // the same picture: see address.js.
 const PARAM = "view";
+// What a first visit opens on. A page that can't show it (the Magenta page has
+// no band) opens on the first one it can.
+const DEFAULT = "eclipse";
 
 // Decibels to 0–1 for drawing: -85 dB and below is nothing, -10 dB is full.
 const SILENT = -85;
@@ -71,7 +74,7 @@ export function createVisuals(canvas, { analysers, isPlaying, band = null }) {
   const made = new Map();
   const list = VISUALIZERS.filter((v) => band || !(v.stage || v.scene));
   const known = (id) => list.some((v) => v.id === id);
-  let mode = [inAddress(PARAM), localStorage.getItem(STORAGE_KEY)].find(known) ?? list[0].id;
+  let mode = [inAddress(PARAM), localStorage.getItem(STORAGE_KEY), DEFAULT].find(known) ?? list[0].id;
   toAddress(PARAM, mode);
   let last = performance.now();
   let song = null;
