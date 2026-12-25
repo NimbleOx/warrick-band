@@ -52,11 +52,11 @@ export function createLens(renderer) {
     void main() {
       vec2 p = coord - .5;
       // A little colour fringing towards the corners.
-      vec2 fringe = p * dot(p, p) * .012;
+      vec2 fringe = p * dot(p, p) * .0045;
       vec3 light = vec3(texture2D(picture, coord + fringe).r, texture2D(picture, coord).g, texture2D(picture, coord - fringe).b);
-      vec3 glare = .1 * texture2D(blur[0], coord).rgb + .1 * texture2D(blur[1], coord).rgb
-        + .09 * texture2D(blur[2], coord).rgb + .08 * texture2D(blur[3], coord).rgb
-        + .07 * texture2D(blur[4], coord).rgb + .06 * texture2D(blur[5], coord).rgb;
+      vec3 glare = .09 * texture2D(blur[0], coord).rgb + .08 * texture2D(blur[1], coord).rgb
+        + .07 * texture2D(blur[2], coord).rgb + .055 * texture2D(blur[3], coord).rgb
+        + .04 * texture2D(blur[4], coord).rgb + .03 * texture2D(blur[5], coord).rgb;
       vec3 streak = vec3(0.);
       for (int i = 1; i <= 14; i++) {
         float reach = float(i) / 14.;

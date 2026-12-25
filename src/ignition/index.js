@@ -278,7 +278,7 @@ export function createScene(canvas, feeds) {
       root: vehicle.root, engines, exit, floor, spread: thin, length: reach, turbulence: 0.3 + 0.7 * churn,
       diamonds, pitch: mids[0]?.pitch ?? 0.5, power, time: clock, camera, pad: padPoint, sunTint, hot, cool,
       // A sea-level flame fades as the air thins; the vacuum engines keep theirs.
-      dim: stage < 2 ? 1 - 0.9 * thin : 0.5 + 0.8 * daylight,
+      dim: stage < 2 ? 1 - 0.9 * thin : 0.4 + 0.5 * daylight,
       kicks: calm ? [9, 0, 9, 0] : kicks,
     });
     smoke.update(state, padPoint, camera, sunDir.y, calm);
@@ -324,7 +324,7 @@ export function createScene(canvas, feeds) {
     wind.set(1.6, 0.4, 5.5).multiplyScalar(1 - smoothstep(state.rise, 0.5, 30)).addScaledVector(axis, -drift);
     trails.update({
       root: vehicle.root, step, sps, wind, base: anchors.wake.y, radius: anchors.wake.radius,
-      reach: anchors.size * 0.3, thickness: anchors.size * 0.009, camera, calm,
+      reach: anchors.size * 0.3, thickness: anchors.size * 0.014, camera, calm,
       pixel: 2 * Math.tan(camera.fov * Math.PI / 360) / h,
     });
 
@@ -361,6 +361,7 @@ export function createScene(canvas, feeds) {
     skyU.mood.value.set(live.bass, live.mid, live.air);
     skyU.scorch.value = smoothstep(since.ignite, 0, 8);
     skyU.dusk.value = smoothstep(state.sun, -12, -5) * Math.exp(-camAlt / 14);
+    skyU.lights.value = smoothstep(camAlt, 125, 210) * (1 - 0.7 * daylight);
 
     // ── Exposure ──
     // The eye opens for the floodlit pad, closes for the engines and for

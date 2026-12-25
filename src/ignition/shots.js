@@ -20,8 +20,8 @@ const SHOTS = {
   padWide({ u, side, pad }) {
     // Looking east, so the first light on the horizon is behind the vehicle.
     position.copy(pad).add(v3(lerp(-236, -205, u), GROUND + 2.4 + 3 * u, -side * lerp(150, 118, u)));
-    target.copy(pad).add(v3(4, 37, 0));
-    return { fov: 33 };
+    target.copy(pad).add(v3(4, 44, 0));
+    return { fov: 29 };
   },
   stackTilt({ u, side, pad }) {
     const rise = ease(u);
@@ -138,7 +138,7 @@ const SHOTS = {
   },
   // Behind the vehicle, looking down the flight path into the dawn.
   sunrise({ u, side, focus }) {
-    on(focus - 118 + 22 * u, 22 + 8 * u, -44 + 10 * u);
+    on(focus - 78 + 14 * u, 15 + 5 * u, -30 + 6 * u);
     look(focus + 120, -35, 84);
     return { fov: 36, grip: 0.3 };
   },

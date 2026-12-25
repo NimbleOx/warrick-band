@@ -113,6 +113,9 @@ const fragmentShader = /* glsl */`
     vec2 seam = abs(fract(skin / vec2(2.6, 3.4)) - .5);
     float line = smoothstep(.485, .5, max(seam.x, seam.y)) * smoothstep(60., 14., range * max(fwidth(skin.x), fwidth(skin.y)) * 20.);
     albedo *= .86 + .22 * grime - .1 * speck;
+    // Each panel between the seams is a slightly different batch of paint.
+    float batch = texture2D(grain, (floor(skin / vec2(2.6, 3.4)) + .5) / 256.).a;
+    albedo *= .86 + .28 * batch;
     albedo *= 1. - .35 * line;
     rough = clamp(rough + .16 * (grime - .5), .08, 1.);
 

@@ -74,7 +74,7 @@ const fragmentShader = /* glsl */`
         // Sparse gas far behind: mostly sunlight, with a little of its own.
         float tail = exp(-s / (bounds.y * .42)) * smoothstep(0., 60., s);
         float wisp = .55 + .9 * swirl;
-        sum += (sunTint * .012 + cool * .04) * e.w * across * tail * wisp * pow(e.z / radius, .5) * spread;
+        sum += (sunTint * .003 + cool * .03) * e.w * across * tail * wisp * pow(e.z / radius, .5) * spread;
       #else
         float len = shape.y * (.35 + .65 * e.w) * (.55 + e.z * .22);
         float along = exp(-s / len) * smoothstep(-.4, .5, s);

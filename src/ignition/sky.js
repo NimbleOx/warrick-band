@@ -87,6 +87,7 @@ export function createSky(noise) {
       mood: { value: new THREE.Vector3() },
       scorch: { value: 0 },
       dusk: { value: 0 },
+      lights: { value: 0 },
     },
     vertexShader: /* glsl */`
       varying vec2 ndc;
@@ -100,7 +101,7 @@ export function createSky(noise) {
       uniform mat3 view;
       uniform vec2 lens;
       uniform vec3 eye, sun, lampTint, flareTint, mood;
-      uniform float time, spin, scorch, dusk;
+      uniform float time, spin, scorch, dusk, lights;
       uniform sampler2D grain;
       uniform vec4 lamps[4];
       uniform vec4 flare;
@@ -179,7 +180,7 @@ export function createSky(noise) {
           vec3 at = id + .5 + .34 * (vec3(hash(id + 7.1), hash(id + 3.7), hash(id + 9.2)) - .5);
           float size = layer == 0 ? .11 : .075;
           float core = smoothstep(size, 0., length(p - at));
-          float lit = step(layer == 0 ? .93 : .8, seed) * (layer == 0 ? 2.6 : .7) * (.35 + fract(seed * 91.7));
+          float lit = step(layer == 0 ? .9 : .72, seed) * (layer == 0 ? 3.4 : .9) * (.35 + fract(seed * 91.7));
           int kind = int(fract(seed * 37.3) * 4.);
           vec3 voice = kind == 0 ? glow[0] : kind == 1 ? glow[1] : kind == 2 ? glow[2] : glow[3];
           float twinkle = .8 + .2 * sin(time * (2. + 5. * fract(seed * 13.)) + seed * 40.);
@@ -189,7 +190,8 @@ export function createSky(noise) {
         // The galaxy's band, faint.
         float off = dot(d, normalize(vec3(.3, .62, .72))) * 3.3;
         float band = exp(-off * off);
-        sum += band * vec3(.011, .012, .017) * (.4 + tile(d.xz * .9 + d.y, 0.).g);
+        float lane = .5 * (fbm(d.xy * 30., .01, 4) + fbm(d.yz * 30. + 5., .01, 4));
+        sum += band * (vec3(.022, .024, .036) * (.25 + 1.5 * lane * lane) + vec3(.02, .007, .012) * smoothstep(.55, .85, lane));
         return sum;
       }
 
@@ -209,6 +211,28 @@ export function createSky(noise) {
           sum += tint * path * .017;
         }
         return sum * inside;
+      }
+
+      // Aurora: curtains along the ridges of a drifting field, drawn out
+      // into rays. The pads and voices lend it their colours.
+      vec3 aurora(vec3 ro, vec3 rd, float r0, float b) {
+        if (lights <= 0.) return vec3(0.);
+        float shell = PLANET + 118.;
+        float cc = r0 * r0 - shell * shell, dc = b * b - cc;
+        if (dc <= 0.) return vec3(0.);
+        float t = cc < 0. ? -b + sqrt(dc) : (b < 0. ? -b - sqrt(dc) : -1.);
+        if (t < 0.) return vec3(0.);
+        vec3 n = (ro + rd * t) / shell;
+        vec2 P = vec2(eye.x + shell * atan(n.x, n.y), eye.z + shell * asin(clamp(n.z, -1., 1.)));
+        float field = value(P / 420. + vec2(time * .003, 3.), 0.) + .22 * value(P / 130. + 7., 0.);
+        float ridge = pow(clamp(1. - abs(field - .6) * 9., 0., 1.), 2.);
+        float rays = .7 + .6 * value(P / 36. + time * .03, 0.);
+        float zone = smoothstep(.4, .6, value(P / 1900. + 9., 0.));
+        // Seen edge on near the limb the curtains pile up; from above they are ribbons.
+        float slant = min(1. / max(abs(dot(rd, n)), .08), 9.);
+        vec3 voice = glow[0] + glow[1] + glow[2] + glow[3];
+        vec3 tint = mix(vec3(.06, 1., .4), vec3(.8, .16, .6), smoothstep(.5, 1., ridge) * .7) + .5 * voice;
+        return tint * ridge * rays * zone * slant * lights * .02 * (1. + mood.y);
       }
 
       float coast(float z) { return .86 + .5 * sin(z * .7 + .4) + .22 * sin(z * 2.3 + 1.) + .07 * sin(z * 7.1); }
@@ -390,6 +414,7 @@ export function createSky(noise) {
           }
         }
         col = col * through + air;
+        col += aurora(ro, rd, r0, b);
         // First light: a warm band low in the sky on the side of the sun.
         float sunward = max(dot(normalize(rd.xz + 1e-5), normalize(sun.xz)), 0.);
         float low = exp(-max(rd.y, 0.) * 11.) * smoothstep(-.06, .01, rd.y);

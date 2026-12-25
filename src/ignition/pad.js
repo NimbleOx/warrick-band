@@ -127,7 +127,8 @@ function beamMaterial(lights) {
         vec3 v = normalize(cameraPosition - place);
         float edge = pow(abs(dot(normalize(facing), v)), 2.2);
         float mist = .55 + .9 * texture2D(grain, place.xz * .0007 + vec2(time * .0016, place.y * .0009)).r;
-        float reach = (1. - along) * (1. - along) * smoothstep(0., .04, along);
+        float far = 1. - along; // 0 at the lamp
+        float reach = (1. - far) * (1. - far) * smoothstep(0., .02, far);
         gl_FragColor = vec4(tint * power * edge * mist * reach * .006, 1.);
       }`,
   });
@@ -162,6 +163,17 @@ export function createPad(lights) {
     root.add(shaft);
   }
 
+  // Two searchlights cross above the vehicle and wander slowly.
+  const sweeps = [v3(150, GROUND, 170), v3(-190, GROUND, -130)].map((from) => {
+    const cone = new THREE.CylinderGeometry(0.8, 9, 460, 20, 1, true);
+    cone.translate(0, -230, 0);
+    const shaft = mesh(cone, beam);
+    shaft.position.copy(from);
+    root.add(shaft);
+    return shaft;
+  });
+  const aim = v3(), down = v3(0, -1, 0);
+
   /** Place the pad under the vehicle and swing the arms clear before liftoff. */
   function update(state, power) {
     root.position.set(-state.down * 1000, -state.alt * 1000, 0);
@@ -172,6 +184,11 @@ export function createPad(lights) {
       arm.rotation.y = (i === 1 ? -1 : 1) * swing * 1.72;
     });
     beam.uniforms.power.value = power;
+    const t = lights.uniforms.time.value;
+    sweeps.forEach((shaft, i) => {
+      aim.set(30 * Math.sin(t * 0.11 + i * 2), 130 + 30 * Math.sin(t * 0.07 + i), 30 * Math.cos(t * 0.09 + i * 3)).sub(shaft.position).normalize();
+      shaft.quaternion.setFromUnitVectors(down, aim);
+    });
     for (let i = 0; i < 4; i++) {
       lights.uniforms.lamps.value[i].set(root.position.x + LAMPS[i].x, root.position.y + LAMPS[i].y, root.position.z + LAMPS[i].z, power);
     }

@@ -30,7 +30,7 @@ const material = () => new THREE.ShaderMaterial({
       else if (style < 2.5) shape = smoothstep(.5, 0., edge) * (.25 + .75 * smoothstep(.2, .5, abs(fract(along * 26.) - .5))); // beads
       else shape = smoothstep(.22, 0., edge) * 1.6 + .16 * (1. - edge);                    // a hard line in a halo
       float fade = pow(clamp(1. - along, 0., 1.), 1.6) * smoothstep(0., .03, along);
-      gl_FragColor = vec4(tint * shape * fade * (.07 + 2.3 * at.z * at.z), 1.);
+      gl_FragColor = vec4(tint * shape * fade * (.12 + 3.2 * at.z * at.z), 1.);
     }`,
 });
 

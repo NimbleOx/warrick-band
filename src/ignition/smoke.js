@@ -70,7 +70,7 @@ export function createSmoke(noise, lights) {
         // Billow: a round puff eaten away by two scales of noise.
         vec2 at = disc * .011 + misc.x * 7.3;
         float lumps = texture2D(grain, at + vec2(0., time * .0006)).r * .6 + texture2D(grain, at * 2.7 + misc.x).g * .4;
-        float body = smoothstep(1., .12, r + (lumps - .5) * 1.1);
+        float body = smoothstep(1., .12, r + (lumps - .5) * 1.1) * smoothstep(1., .7, r);
         float alpha = body * misc.y;
         if (alpha < .003) discard;
         vec3 n = normalize(vec3(disc + (lumps - .5) * .8, sqrt(max(0., 1. - r * r)) + .25));
