@@ -2,6 +2,14 @@ import * as THREE from "three";
 import eclipse from "./eclipse.webp";
 import { dice } from "../parts.js";
 
+// Resolves once the skyline has been fetched, so the loading screen can wait for
+// it: the texture below then comes from the browser's cache.
+export const ready = new Promise((resolve) => {
+  const image = new Image();
+  image.onload = image.onerror = resolve;
+  image.src = eclipse;
+});
+
 // Project the skyline onto the inside of a cylinder at infinity. The wings
 // continue round the sides when the camera orbits, without a second sun.
 export function createSky(room) {

@@ -24,10 +24,14 @@
           <div id="song-tags" class="tags"></div>
         </header>
 
-        <div class="visual">
+        <div class="visual tall">
           <canvas id="visualizer" aria-hidden="true"></canvas>
           <canvas id="stage" aria-hidden="true" hidden></canvas>
-          <p id="visual-note" class="visual-note" aria-live="polite" hidden></p>
+          <!-- Showing from the start, so it covers the wait for the player's code too -->
+          <div id="visual-wait" class="wait" role="status">
+            <span class="wait-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+            <p>Loading the player…</p>
+          </div>
           <div id="visualizer-picker" class="visualizer-picker" role="group" aria-label="Visualizer"></div>
         </div>
 
@@ -41,6 +45,9 @@
             <button id="play" type="button">Play</button>
             <button id="next-song" class="skip" type="button" aria-label="Next song" title="Next song (Shift →)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM5 5v14l10-7z" /></svg>
+            </button>
+            <button id="stop" class="skip" type="button" aria-label="Stop" title="Stop, and go back to where it started (S)" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z" /></svg>
             </button>
             <button id="playlist-add" class="skip add" type="button" aria-label="In the playlist" aria-pressed="false" title="Add to the playlist (A)">
               <svg class="plus" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" /></svg>
@@ -100,7 +107,8 @@
         <details class="shortcuts">
           <summary>Shortcuts and tips</summary>
           <dl>
-            <div><dt><kbd>Space</kbd></dt><dd>plays and stops</dd></div>
+            <div><dt><kbd>Space</kbd></dt><dd>plays and pauses</dd></div>
+            <div><dt><kbd>S</kbd></dt><dd>stops, back to where it started</dd></div>
             <div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>jump between sections</dd></div>
             <div><dt><kbd>Shift</kbd><kbd>←</kbd><kbd>→</kbd></dt><dd>change song</dd></div>
             <div><dt><kbd>A</kbd></dt><dd>adds it to the playlist</dd></div>
