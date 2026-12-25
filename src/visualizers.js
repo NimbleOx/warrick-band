@@ -27,6 +27,7 @@ export const VISUALIZERS = [
   { id: "band", name: "Band", stage: true, tall: true },
   { id: "eclipse", name: "Eclipse", stage: true, tall: true },
   { id: "event-horizon", name: "Event Horizon", tall: true, scene: () => import("./event-horizon/index.js") },
+  { id: "leviathan", name: "Leviathan", tall: true, scene: () => import("./leviathan/index.js") },
 ];
 
 const ACCENT = "#f2a65a";
