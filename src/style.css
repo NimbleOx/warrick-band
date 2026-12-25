@@ -189,7 +189,7 @@ code {
 
 /* The picture: a strip for the visualizers that read across it… */
 #visualizer,
-#stage {
+:is(#stage, canvas.scene) {
   display: block;
   width: 100%;
   height: 170px;
@@ -198,9 +198,9 @@ code {
 }
 
 /* …and four wide by three tall (but never taller than the window) for Halo
-   and the two 3D stages */
+   and the 3D views */
 .visual.tall #visualizer,
-.visual.tall #stage {
+.visual.tall :is(#stage, canvas.scene) {
   height: auto;
   aspect-ratio: 4 / 3;
   max-height: 82vh;
@@ -237,12 +237,15 @@ code {
   pointer-events: none;
 }
 
-/* Bars · Scope · Waterfall · Halo · Band · Eclipse, tucked into the picture's top-right corner */
+/* Tuck the picker into the top-right corner of the picture. */
 .visualizer-picker {
   position: absolute;
   top: 8px;
   right: 8px;
   display: flex;
+  max-width: calc(100% - 16px);
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 2px;
   padding: 3px;
   border-radius: 999px;
@@ -252,7 +255,7 @@ code {
   transition: opacity 0.2s;
 }
 
-#stage:not([hidden]) ~ .visualizer-picker,
+:is(#stage:not([hidden]), canvas.scene) ~ .visualizer-picker,
 .visual:hover .visualizer-picker,
 .visualizer-picker:focus-within {
   opacity: 1;
@@ -268,11 +271,11 @@ code {
 }
 
 @media (min-width: 641px) {
-  #stage:not([hidden]) ~ .visualizer-picker {
+  :is(#stage:not([hidden]), canvas.scene) ~ .visualizer-picker {
     background: rgb(9 13 20 / 0.82);
   }
 
-  #stage:not([hidden]) ~ .visualizer-picker button:not(:hover, [aria-pressed="true"]) {
+  :is(#stage:not([hidden]), canvas.scene) ~ .visualizer-picker button:not(:hover, [aria-pressed="true"]) {
     color: #b9bec9;
   }
 }
@@ -1323,17 +1326,17 @@ code {
   }
 
   #visualizer,
-  #stage {
+  :is(#stage, canvas.scene) {
     height: 120px;
   }
 
   /* Too little room to sit on top of the picture: put the buttons under it */
   .visualizer-picker {
     position: static;
-    width: fit-content;
+    display: block;
+    text-wrap: balance;
+    text-align: center;
     max-width: 100%;
-    flex-wrap: wrap;
-    justify-content: center;
     margin: 8px auto 0;
     opacity: 1;
     background: transparent;
@@ -1341,7 +1344,8 @@ code {
   }
 
   .visualizer-picker button {
-    padding: 6px clamp(3px, calc((100vw - 272px) / 12), 10px);
+    white-space: nowrap;
+    padding: 7px 10px;
   }
 
   .controls input {
