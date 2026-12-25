@@ -30,6 +30,7 @@ export const VISUALIZERS = [
   { id: "leviathan", name: "Leviathan", tall: true, scene: () => import("./leviathan/index.js") },
   { id: "lanterns", name: "Ten Thousand Lanterns", tall: true, scene: () => import("./lanterns/index.js") },
   { id: "supercell", name: "Supercell", tall: true, scene: () => import("./supercell/index.js") },
+  { id: "night-mail", name: "Night Mail", tall: true, scene: () => import("./night-mail/index.js") },
   { id: "crucible", name: "Crucible", tall: true, scene: () => import("./crucible/index.js") },
 ];
 
