@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BANDS, FUNDAMENTAL, besselI, besselJ, figure, modes, peaks, pitchOf, profiles, response, shape } from "./plate.js";
+import { BANDS, FUNDAMENTAL, besselI, besselJ, figure, modes, peaks, pitchOf, profiles, response, shape, symmetry } from "./plate.js";
 
 const list = modes();
 const find = (n, s) => list.find((mode) => mode.n === n && mode.s === s);
@@ -105,6 +105,23 @@ test("peaks finds the loudest tone in each band, between bins", () => {
   assert.ok(Math.abs(found[2].hz - 1568) < 3);
   assert.ok(found[0].level > found[1].level && found[1].level > found[2].level);
   assert.ok(found.every(({ level }) => level > 0 && level <= 1));
+});
+
+test("the loudest tone sets a symmetry the whole figure is held to", () => {
+  const hzPerBin = 24000 / 2048;
+  assert.equal(symmetry(list, new Float32Array(2048).fill(-120), hzPerBin), 0);
+  const seen = new Set();
+  for (const hz of [41.2, 49, 55, 65.4, 73.4, 82.4, 98, 110]) {
+    const spectrum = spectrumOf([[hz, -28], [hz * 5, -40], [hz * 16, -50]]);
+    const axes = symmetry(list, spectrum, hzPerBin);
+    assert.ok(axes >= 2);
+    seen.add(axes);
+    // A mode outside it is let in only faintly.
+    for (const { parts } of figure(list, spectrum, hzPerBin, { order: axes, lock: 0.9 })) {
+      assert.equal(list[parts[0].mode].n % axes, 0, `${hz} Hz`);
+    }
+  }
+  assert.ok(seen.size >= 3, "different notes, different stars");
 });
 
 test("silence drives nothing and a different chord draws a different figure", () => {

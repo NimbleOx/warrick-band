@@ -27,6 +27,8 @@ export function createWorld(grain) {
     lampColors: { value: Array.from({ length: STONES }, () => new THREE.Color()) },
     // x lift, y level, z attack, w the seconds since its last note began.
     stones: { value: Array.from({ length: STONES }, () => new THREE.Vector4()) },
+    // How faint each monolith is drawn because it stands before the sand.
+    faint: { value: new Float32Array(STONES) },
     // x and z of its foot, y its height, w its turn about the vertical.
     feet: { value: Array.from({ length: STONES }, () => new THREE.Vector4()) },
   };

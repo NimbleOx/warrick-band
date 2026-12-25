@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import { BANDS, figure, modes, profiles } from "./plate.js";
+import { BANDS, figure, modes, profiles, symmetry } from "./plate.js";
 
 // The plate fills this much of the simulation square, leaving a rim of
 // cells that never hold sand.
 export const EXTENT = 1.03;
 const PARTS = 4; // modes drawn per band
-export const MEAN = 0.32; // how deep the sand lies when it is spread evenly
+export const MEAN = 0.46; // how deep the sand lies when it is spread evenly
 
 const vertexShader = /* glsl */`
   varying vec2 st;
@@ -42,8 +42,8 @@ const energyShader = /* glsl */`
 
 // Grains hop at random where the plate moves and stay where it is still, so
 // they drift down the gradient of the shaking and pile on the nodal lines.
-// The loudest band has most of the say (`share`), so its nodal lines are
-// drawn whole and the quieter bands only bead them. Each face between two
+// Each band has a say (`share`) as large as it is loud: the bass draws the
+// heavy ridges and the upper bands lay finer ones between them. Each face between two
 // cells works out one flux from both sides' values, so what leaves a cell
 // arrives next door and no sand is made or lost.
 const sandShader = /* glsl */`
@@ -148,6 +148,9 @@ export function createSand(renderer) {
   const wanted = Array.from(BANDS, () => new Float32Array(list.length));
   const ranked = Array.from(list, (_, j) => j);
   let loud = 0, last = null;
+  // The symmetry the figure is held to, and how long the sound has wanted
+  // another: a kick or a passing note doesn't get to redraw the whole floor.
+  let axes = 0, asking = 0;
 
   function resize(next) {
     if (next === size) return;
@@ -182,7 +185,15 @@ export function createSand(renderer) {
    */
   function step({ spectrum, hzPerBin, dt, calm, lock = 0, order = 6, sharp = 0, blur = 0, jolt = 0, tremor = 0, ring = null, steps = 6 }) {
     if (fresh) seed();
-    const heard = spectrum ? figure(list, spectrum, hzPerBin, { count: 3, order, lock }) : null;
+    const wants = spectrum ? symmetry(list, spectrum, hzPerBin) : 0;
+    asking = wants && wants !== axes ? asking + dt : 0;
+    if (!axes || asking > 0.22) {
+      axes = wants;
+      asking = 0;
+    }
+    const grand = lock > 0.5;
+    const heard = spectrum ? figure(list, spectrum, hzPerBin,
+      { count: 3, order: grand ? order : axes, lock: grand ? 1 : 0.9 }) : null;
     last = heard;
     let level = 0, total = 0;
     const strength = [0, 0, 0];
@@ -212,13 +223,13 @@ export function createSand(renderer) {
     loud += (level - loud) * (1 - Math.exp(-dt * 6));
 
     const u = moving.material.uniforms;
-    for (const x of strength) total += x * x;
+    for (const x of strength) total += x;
     shaking.material.uniforms.gain.value.fromArray(strength.map((x) => 1 / Math.max(1e-4, x * x)));
     // Locked, every sounding band draws its own rosette at full weight: a
     // large figure, a middle one and a fine one laid over each other.
     const sounding = strength.filter((x) => x > 0.02).length || 1;
     u.share.value.fromArray(strength.map((x) => {
-      const own = total > 1e-8 ? (x * x) / total : 0;
+      const own = total > 1e-4 ? x / total : 0;
       return own + ((x > 0.02 ? 1 / sounding : 0) - own) * lock;
     }));
     renderer.setRenderTarget(energy);

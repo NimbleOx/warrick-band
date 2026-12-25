@@ -7,7 +7,7 @@ import { createTemple, stoneMaterials } from "./temple.js";
 import { createStones } from "./stones.js";
 import { createAir } from "./air.js";
 import { createLens } from "./lens.js";
-import { frameShot } from "./camera.js";
+import { frameShot, hides } from "./camera.js";
 import { createScore, density } from "./score.js";
 import { busiest } from "./cast.js";
 import { plan } from "./shots.js";
@@ -83,10 +83,10 @@ export function createScene(canvas, feeds) {
     film = plan(song.info, bars, tracks.length ? density(tracks, bars) : null);
     stones.set(score.parts);
     air.cast(stones.standing);
-    // Each close shot goes to whoever has the most to play in it.
+    // Each shot across the sand faces whoever has the most to play in it.
     let last = -1;
     focus = film.shots.map((shot) => {
-      if (shot.kind !== "stone") return -1;
+      if (shot.kind !== "across") return -1;
       const pick = busiest(score.parts, shot.start, shot.end, last);
       if (pick >= 0) last = pick;
       return pick;
@@ -192,7 +192,7 @@ export function createScene(canvas, feeds) {
     const dpr = Math.min(f.dpr, 2, Math.sqrt(quality.pixels / (f.w * f.h)));
     const w = Math.round(f.w * dpr), h = Math.round(f.h * dpr);
     camera.aspect = w / h;
-    const kind = frameShot(camera, cut, { focus: stones.standing[focus[cut.index]], calm, drag, jolt, time });
+    const overhead = frameShot(camera, cut, { facing: stones.standing[focus[cut.index]]?.angle, calm, drag, jolt, time });
     const view = import.meta.env.DEV && window.__view;
     if (view) {
       camera.position.set(...view.at);
@@ -202,14 +202,15 @@ export function createScene(canvas, feeds) {
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
     }
+    stones.standing.forEach((stone, i) => { world.faint.value[i] = hides(camera.position, stone, stone.lift); });
     // From above the roof is lifted away, though it still casts its shade.
     temple.ceiling.visible = camera.position.y < ROOF;
     u.tall.value = h;
     // One shaft in a dark hall is thick with dust; a dozen in daylight would
     // white the picture out.
-    lens.air.thick.value = lerp(0.03, 0.008, smoothstep(world.flood.value, 0.1, 0.6)) * (1 - 0.72 * cut.open) * (kind === "zenith" ? 0.45 - 0.2 * cut.open : 1);
+    lens.air.thick.value = lerp(0.02, 0.006, smoothstep(world.flood.value, 0.1, 0.6)) * (1 - 0.72 * cut.open) * lerp(1, 0.45 - 0.2 * cut.open, overhead);
     // The eye opens in the dark and narrows when the roof does the opposite.
-    lens.film.exposure.value = lerp(1.5, 0.95, world.flood.value) * (0.72 + 0.28 * world.dawn.value) * (1 - 0.5 * cut.open) * (kind === "zenith" ? 1.12 : 1);
+    lens.film.exposure.value = lerp(1.5, 0.95, world.flood.value) * (0.72 + 0.28 * world.dawn.value) * (1 - 0.5 * cut.open) * lerp(1, 1.12, overhead);
     lens.film.shade.value = lerp(0.62, 0.42, world.flood.value);
     // Glare belongs to a bright thing in a dark room, not to a lit one.
     lens.film.glare.value = lerp(1, 0.3, smoothstep(world.flood.value, 0.25, 0.9));
