@@ -33,6 +33,7 @@ export const VISUALIZERS = [
   { id: "night-mail", name: "Night Mail", tall: true, scene: () => import("./night-mail/index.js") },
   { id: "calving", name: "Calving", tall: true, scene: () => import("./calving/index.js") },
   { id: "orrery", name: "Orrery", tall: true, scene: () => import("./orrery/index.js") },
+  { id: "caravan", name: "Caravan", tall: true, scene: () => import("./caravan/index.js") },
   { id: "resonance", name: "Resonance", tall: true, scene: () => import("./resonance/index.js") },
 ];
 
