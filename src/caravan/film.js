@@ -28,8 +28,7 @@ export function createFilm(renderer) {
       varying vec2 st;
       void main() {
         vec2 step_ = (sun.xy - st) / 28.;
-        float jitter = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .005837))));
-        vec2 at = st + step_ * jitter;
+        vec2 at = st + step_ * .5;
         vec3 sum = vec3(0.);
         float weight = 1.;
         for (int i = 0; i < 28; i++) {
@@ -69,7 +68,7 @@ export function createFilm(renderer) {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         float dither = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .005837))));
-        gl_FragColor.rgb += (dither - .5) * .02;
+        gl_FragColor.rgb += (dither - .5) * .007;
       }`,
   }));
   const point = new THREE.Vector3();

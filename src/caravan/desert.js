@@ -166,8 +166,8 @@ export function createDesert(scene, air) {
         vec2 drift = texture2D(airNoise, place * .013).rg + .5 * texture2D(airNoise, place * .061).ga;
         float coarse = place.x * 11. + place.y * 1.8 + 9. * drift.x;
         float fine = place.x * 47. - place.y * 6. + 12. * drift.y + 2. * sin(coarse);
-        float nearby = 1. - smoothstep(.05, .3, span);
-        float close = 1. - smoothstep(.012, .07, span);
+        float nearby = 1. - smoothstep(.04, .17, span);
+        float close = 1. - smoothstep(.01, .04, span);
         // Rippled sand comes in patches, with smooth sheets between.
         float patchy = .3 + .7 * smoothstep(.36, .62, texture2D(airNoise, place * .0043).a);
         nearby *= patchy;

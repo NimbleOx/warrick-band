@@ -32,7 +32,7 @@ export const SHOTS = {
   // Looking back as the wall closes over it.
   swallowed: (u) => ({ eye: [mix(104, 92, u), 2.8, -10], look: [0, mix(14, 17, u), 0], fov: 31 }),
   // It walks out of the storm with every light burning.
-  emerge: (u) => ({ eye: [mix(54, 33, ease(u)), mix(1.7, 3.2, u), mix(8, 13, u)], look: [mix(-3, 0, u), mix(13, 10.5, u), 0], fov: mix(46, 38, u) }),
+  emerge: (u) => ({ eye: [mix(54, 33, ease(u)), mix(1.7, 3.2, u), mix(8, 13, u)], look: [mix(-3, 0, u), mix(15.5, 11.5, u), 0], fov: mix(46, 38, u) }),
   // Left standing on the sand as it goes: `walked` is how far since the cut.
   recede: (u, walked) => ({ eye: [-56 - 0.9 * walked - 95 * u, 2.2, 12], look: [0, mix(12, 20, u), -3], fov: mix(36, 31, u) }),
   // Reduced motion: one composition for the whole song.
