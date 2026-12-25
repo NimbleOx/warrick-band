@@ -40,7 +40,7 @@ export function createLens(renderer) {
     }`);
   const lens = pass({
     picture: { value: frame.texture }, blur: { value: levels.map((level) => level.texture) },
-    exposure: { value: 1 }, warmth: { value: 0 },
+    exposure: { value: 1.12 }, warmth: { value: 0 },
   }, /* glsl */`
     varying vec2 coord;
     uniform sampler2D picture;

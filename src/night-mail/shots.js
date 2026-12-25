@@ -46,7 +46,6 @@ export const RIGS = {
   passing: stand({ ahead: 60, side: 4.4, up: 0.5, look: { at: -3, up: 1.9 }, fov: 52, shake: 1 }),
   carriages: ride({ at: (length) => [18 - length, -32], side: 5.2, up: [3.1, 2.7], look: { follow: 27, side: 1.3, up: 2.6 }, fov: 46 }),
   roof: ride({ at: -24.6, side: [0.7, -0.6], up: [5, 5.5], look: { at: 3, up: 3.5 }, fov: 54, shake: 0.6 }),
-  trees: stand({ ahead: 72, side: 16, up: 3.4, look: { at: -5, up: 2.6 }, fov: 37, shake: 0.2 }),
   overhead: stand({ ahead: 58, side: 2.6, up: 12.6, look: { at: -6, up: 3 }, fov: 46, shake: 0.2 }),
   // Underground
   lamp: ride({ at: [19.5, 15], side: [0.6, -0.7], up: [1.45, 1.7], look: { at: 0, up: 2.7 }, fov: 41 }),
@@ -61,7 +60,7 @@ export const RIGS = {
   below: stand({ ahead: (_, zone) => zone.from + 0.5 * (zone.to - zone.from), side: 260, up: [-12, -6], look: { at: (length) => -0.5 * length, up: -24 }, fov: 44, shake: 0 }),
   drone: ride({ at: (length) => -0.9 * length, side: [40, 30], up: [10, 16], look: { at: 24, up: 1 }, fov: 40, shake: 0 }),
   // Open country
-  lake: ride({ at: -64, side: [112, 100], up: [-2.2, -1.8], look: { at: -62, up: 2 }, fov: 45, shake: 0 }),
+  lake: ride({ at: -52, side: [72, 62], up: [-2.6, -2.2], look: { at: -50, up: 2.5 }, fov: 47, shake: 0 }),
   astern: ride({ at: (length) => -length - 27, side: [8, -5], up: [12, 17], look: { at: (length) => -length * 0.5, up: 2 }, fov: 41, shake: 0.1 }),
   farewell: stand({ ahead: (length) => 26 - length, side: [6, 9], up: [2, 8], look: { at: (length) => -length - 4, up: [2.6, 5] }, fov: 41, shake: 0.2 }),
   // Reduced motion: ahead of the engine, looking back along the train.
@@ -70,7 +69,7 @@ export const RIGS = {
 
 const RUNS = {
   station: ["platform", "canopy", "gantry"],
-  forest: ["wheels", "quarter", "passing", "carriages", "roof", "trees"],
+  forest: ["wheels", "quarter", "passing", "carriages", "roof", "astern"],
   cutting: ["quarter", "wheels", "overhead", "roof", "carriages"],
   tunnel: ["lamp", "motion", "windows", "footplate"],
   moor: ["quarter", "lake", "astern", "carriages", "lake", "wheels"],

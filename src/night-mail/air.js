@@ -34,7 +34,7 @@ export function createAir() {
   strip.magFilter = strip.minFilter = THREE.LinearFilter;
   const uniforms = {
     clock: { value: 0 },
-    moonDir: { value: new THREE.Vector3(-0.62, 0.34, -0.71).normalize() },
+    moonDir: { value: new THREE.Vector3(-0.36, 0.4, -0.84).normalize() },
     moonLight: { value: new THREE.Color(0.3, 0.42, 0.68) },
     skyLight: { value: new THREE.Color(0.02, 0.03, 0.058) },
     zenith: { value: new THREE.Color(0.004, 0.008, 0.022) },

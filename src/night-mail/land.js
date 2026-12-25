@@ -74,10 +74,10 @@ function createGround(air) {
         vec4 fine = soft(world.xz * 3.1 + world.y * vec2(2.3, 1.7));
         float nearby = 1. / (1. + .03 * length(cameraPosition - world));
         vec3 n = normalize(norm);
+        float steep = smoothstep(.2, .5, 1. - n.y + (coarse.a - .5) * .16);
         n = normalize(n + vec3(coarse.r - .5, 0., coarse.g - .5) * .5 + vec3(fine.b - .5, 0., fine.a - .5) * .45 * nearby);
-        float steep = smoothstep(.2, .5, 1. - n.y + (coarse.a - .5) * .3);
         vec3 turf = mix(vec3(.028, .04, .026), vec3(.062, .056, .034), coarse.b);
-        vec3 rock = mix(vec3(.065, .066, .068), mix(vec3(.04, .043, .05), vec3(.12, .115, .11), fine.r), nearby);
+        vec3 rock = mix(vec3(.065, .066, .068), mix(vec3(.052, .054, .06), vec3(.092, .09, .088), fine.r), nearby);
         vec3 tint = mix(turf, rock, steep);
         tint = mix(tint, vec3(.013, .019, .014), country.z * .8 * (1. - steep));
         // Cinders beside the track, damp sand at the water's edge.
@@ -255,7 +255,7 @@ function createTrees(air, { cell, wide, deep, tiers, seed }) {
         // Needles take light from either side, and the moon edges them.
         vec3 two = allLight(world, n) + allLight(world, -n) * .55;
         float rim = pow(1. - abs(dot(n, v)), 2.) * max(0., dot(-v, moonDir) * .5 + .5);
-        vec3 col = tint * two + moonLight * rim * .012 * openSky(world);
+        vec3 col = tint * two * 1.5 + moonLight * rim * .03 * openSky(world);
         gl_FragColor = vec4(airFog(col, world), 1.);
       }`,
   });

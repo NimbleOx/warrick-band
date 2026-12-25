@@ -17,11 +17,11 @@ const { clamp, damp, lerp } = THREE.MathUtils;
 // How thick the air is in each kind of country: ground mist, and haze.
 const WEATHER = {
   station: [0.03, 0.0026], forest: [0.014, 0.0022], cutting: [0.012, 0.0022], tunnel: [0, 0.011],
-  viaduct: [0.016, 0.0016], moor: [0.03, 0.0019], plain: [0.024, 0.0018],
+  viaduct: [0.016, 0.0016], moor: [0.016, 0.0018], plain: [0.024, 0.0018],
 };
 // A colour of sky for each pad or voice.
 const CURTAINS = [[0.1, 0.9, 0.62], [0.55, 0.3, 1], [1, 0.32, 0.5], [0.2, 0.55, 1]];
-const NIGHT = { moon: [0.3, 0.42, 0.68], sky: [0.02, 0.03, 0.058], haze: [0.02, 0.032, 0.058] };
+const NIGHT = { moon: [0.42, 0.62, 1], sky: [0.03, 0.048, 0.09], haze: [0.022, 0.038, 0.07] };
 const DAWN = { sky: [0.14, 0.125, 0.15], haze: [0.12, 0.105, 0.13] };
 
 function level(spectrum, hz, low, high) {
@@ -202,10 +202,10 @@ export function createScene(canvas, feeds) {
     moon.position.copy(camera.position).addScaledVector(u.moonDir.value, 100);
     moon.target.position.copy(camera.position);
     moon.color.copy(u.moonLight.value);
-    moon.intensity = 3.4 * open;
+    moon.intensity = 3.6 * open;
     dusk.color.copy(u.skyLight.value);
     dusk.intensity = 3 * open;
-    scene.environmentIntensity = (1.1 + 0.9 * dawn) * open;
+    scene.environmentIntensity = (1.7 + 0.6 * dawn) * open;
 
     sky.reflect(renderer, scene);
     lens.resize(w, h);
@@ -244,7 +244,7 @@ export function createScene(canvas, feeds) {
       },
       get route() { return route; },
       get song() { return song; },
-      setSong,
+      setSong, frame,
       get consist() { return consist; },
       get ready() { return !!score && consist?.cars.some((car) => car.parts.length); },
       get shotNow() { return shot(window.__where?.step ?? 0, false); },

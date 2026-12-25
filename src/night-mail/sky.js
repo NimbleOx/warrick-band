@@ -41,9 +41,9 @@ export function createSky(air) {
         vec3 id = floor(g);
         float h = hash(id);
         vec3 o = fract(g) - .5 - (vec3(hash(id + 7.), hash(id + 13.), hash(id + 29.)) - .5) * .7;
-        float star = smoothstep(.12, 0., length(o)) * pow(h, 12.);
+        float star = smoothstep(.12, 0., length(o)) * pow(h, 8.);
         star *= .6 + .4 * sin(clock * (1.5 + 5. * h) + h * 90.) + twinkle;
-        col += vec3(.75, .86, 1.) * star * 9. * smoothstep(.02, .3, d.y) * (1. - .8 * dawn) * (1. - smoothstep(.9, 1., m));
+        col += vec3(.75, .86, 1.) * star * 12. * smoothstep(.02, .3, d.y) * (1. - .8 * dawn) * (1. - smoothstep(.9, 1., m));
 
         // Curtains of light for the pads and voices.
         for (int k = 0; k < 3; k++) {
@@ -119,16 +119,17 @@ export function createSky(air) {
     map = next;
     scene.environment = map.texture;
   }
+  // After a lost context the old map went with it: draw another, and
+  // leave the old one's handles alone (they belong to the dead context).
   function forget() {
-    map?.dispose();
-    pmrem?.dispose();
     map = pmrem = null;
     seen = -1;
   }
   return {
     dome, material, reflect, forget,
     dispose() {
-      forget();
+      map?.dispose();
+      pmrem?.dispose();
       dome.geometry.dispose();
       material.dispose();
     },

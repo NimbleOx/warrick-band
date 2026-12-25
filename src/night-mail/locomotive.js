@@ -34,7 +34,7 @@ function drivingWheel(main) {
   weight.absarc(0, 0, 0.86, Math.PI - 0.72, Math.PI + 0.72, false);
   weight.absarc(-0.05, 0, 0.42, Math.PI + 1.1, Math.PI - 1.1, true);
   const crescent = new THREE.ExtrudeGeometry(weight, { depth: 0.1, bevelEnabled: false, curveSegments: 16 });
-  iron.push(crescent.rotateY(Math.PI / 2).translate(-0.045, 0, 0).toNonIndexed());
+  iron.push(crescent.rotateY(Math.PI / 2).translate(-0.045, 0, 0));
   steel.push(rod(0.062, 0.05, main ? 0.46 : 0.26, { axis: "x", a: CRANK }));
   if (main) {
     // The return crank that drives the valve gear.
@@ -177,7 +177,7 @@ function body() {
     front.holes.push(glass);
   }
   const spectacle = new THREE.ExtrudeGeometry(front, { depth: 0.035, bevelEnabled: false, curveSegments: 14 }).translate(0, 0, 4.68);
-  iron.push(spectacle.toNonIndexed());
+  iron.push(spectacle);
   const arch = Array.from({ length: 15 }, (_, i) => {
     const t = -1 + (2 * i) / 14;
     return [1.42 * t, 4.14 + 0.3 * (1 - t * t)];

@@ -19,7 +19,7 @@ function createMaterials(air) {
     copper: standard({ color: 0xcf7742, metalness: 1, roughness: 0.27 }),
     steel: standard({ color: 0xc6cbd3, metalness: 1, roughness: 0.2 }),
     red: physical({ color: 0x86100f, metalness: 0.1, roughness: 0.42, clearcoat: 0.8, clearcoatRoughness: 0.15 }),
-    coal: standard({ color: 0x060607, metalness: 0.55, roughness: 0.34, flatShading: true }),
+    coal: standard({ color: 0x050506, metalness: 0.15, roughness: 0.62, flatShading: true }),
     coach: physical({ color: 0x40090f, metalness: 0.2, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.07 }),
     roof: standard({ color: 0x101216, metalness: 0.25, roughness: 0.46 }),
   };
@@ -74,7 +74,7 @@ export function createTrain(air) {
   loco.group.add(beam);
   // The fire lights the cab, the tender front and the smoke above.
   const fire = new THREE.PointLight(0xff6a1c, 0, 26, 1.6);
-  fire.position.set(0, 2.9, 5.75);
+  fire.position.set(0, 3.1, 5.5);
   loco.group.add(fire);
   // The lens of the headlamp and the mouth of the firebox.
   const lens = new THREE.Mesh(new THREE.CircleGeometry(0.2, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(60, 50, 34) }));
@@ -128,7 +128,7 @@ export function createTrain(air) {
     const stoked = Math.max(part("fire"), 0.75 * score.low(step), 0.6 * part("plume"));
     const glow = going * Math.min(1.4, 0.22 + 1.1 * Math.max(stoked, 0.85 * state.low)) + (1 - going) * 0.2;
     const flicker = 0.9 + 0.1 * Math.sin(time * 17) * Math.sin(time * 7.3);
-    fire.intensity = (calm ? 22 : 9 + 52 * glow) * flicker;
+    fire.intensity = (calm ? 8 : 2.5 + 15 * glow) * flicker;
     door.material.color.setRGB(30 * glow + 4, 9 * glow + 0.8, 1.6 * glow * glow);
     pan.material.color.setRGB(16 * glow * glow + 0.6, 3.6 * glow * glow + 0.1, 0.5 * glow * glow);
     u.fire.value.set(...ASHPAN).setZ(-ASHPAN[2]).applyMatrix4(loco.group.matrixWorld);
@@ -168,7 +168,7 @@ export function createTrain(air) {
       levels.fill(0);
       for (const { track, from, to } of car.parts) score.parts[track]?.windows(step, levels, from, to);
       const [r, g, bl] = car.color;
-      const rest = car.kind === "coach" ? 0.11 : 0.02;
+      const rest = car.kind === "coach" ? 0.2 : 0.03;
       let sum = 0;
       for (let w = 0; w < CONSIST.windows; w++) {
         const shuttered = car.kind !== "coach" && w % 3 !== 1;
