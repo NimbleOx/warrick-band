@@ -23,6 +23,11 @@ export function createShared() {
     frame: { value: new THREE.Vector2(1, 1) }, // drawing buffer, in pixels
     flashAt: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, // xyz and strength
     flashHue: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) },
+    papers: { value: 1e9 }, // pixels across at which a card becomes a solid lantern
+    aura: { value: null }, // the light the lanterns throw down, seen from above
+    auraBox: { value: new THREE.Vector4(-300, -96, 480, 192) }, // its corner and size, in metres
+    moonMap: { value: null }, // what the moon can see
+    moonView: { value: new THREE.Matrix4() },
   };
 }
 
@@ -32,6 +37,9 @@ export const COMMON = /* glsl */`
   uniform vec2 frame;
   uniform vec4 flashAt[4];
   uniform vec3 flashHue[4];
+  uniform float papers;
+  uniform sampler2D aura;
+  uniform vec4 auraBox;
 
   float hash(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * .1031);
@@ -53,6 +61,15 @@ export const COMMON = /* glsl */`
     return sum;
   }
 
+  // The coloured light of the lanterns overhead, at a place on the ground.
+  vec3 auraAt(vec2 xz) {
+    vec2 at = (xz - auraBox.xy) / auraBox.zw;
+    vec2 edge = smoothstep(vec2(0.), vec2(.08), at) * smoothstep(vec2(1.), vec2(.92), at);
+    vec3 sum = texture2D(aura, at).rgb;
+    // The eye adapts: a hundred lanterns are not a hundred times one.
+    return sum / (1. + 1.1 * max(sum.r, max(sum.g, sum.b))) * edge.x * edge.y;
+  }
+
   // The camera as the mirrored pass sees it.
   vec3 eyeAt() { return vec3(cameraPosition.x, cameraPosition.y * flip, cameraPosition.z); }
 
@@ -70,11 +87,20 @@ export const COMMON = /* glsl */`
     vec3 dir = ray / dist;
     float slope = abs(dir.y) < 1e-3 ? 1e-3 : dir.y;
     float high = column(.0021, .016, eye, slope, dist);
-    float low = column(.0034, .085, eye, slope, dist);
+    float low = column(.0046, .085, eye, slope, dist);
     float veil = 1. - exp(-high - low);
     vec3 blue = vec3(.011, .02, .052);
-    vec3 amber = mix(blue, vec3(.19, .095, .045) * (.45 + .7 * glow + .5 * aloft), .75);
+    vec3 amber = mix(blue, vec3(.115, .05, .03) * (.4 + .75 * glow + .3 * aloft), .8);
     vec3 air = (blue * high + amber * low) / max(high + low, 1e-5);
+    // Every lantern colours the damp air beneath it.
+    if (flip > 0.) {
+      vec3 hung = vec3(0.);
+      for (float i = .5; i < 4.; i++) {
+        vec3 q = eye + dir * min(dist, 170.) * i / 4.;
+        hung += auraAt(q.xz) * exp(-max(q.y, 0.) * .045);
+      }
+      air += hung * .06;
+    }
     air += vec3(.42, .5, .68) * .045 * pow(max(dot(dir, moonDir), 0.), 6.);
     for (int i = 0; i < 4; i++) {
       vec3 to = flashAt[i].xyz - eye;
@@ -116,10 +142,15 @@ export const COMMON = /* glsl */`
     float curve = sqrt(clamp(1. - q.x * q.x * 2.9, 0., 1.));
     float hoops = shape > 8.5 || px > .05 ? 1. : 1. - .22 * smoothstep(.36, .5, abs(fract(q.y * 3.6 + .25) - .5));
     float edge = smoothstep(-.085, -.015, d);
-    float warm = min(heat, 1.6);
-    vec3 glowing = color * (.14 + 1.25 * flame) * (.45 + .55 * curve) * hoops * (1. - .6 * edge) * warm
-      + mix(color, vec3(1., .85, .6), .6) * flame * flame * flame * 1.1 * sqrt(warm);
-    float halo = (exp(-max(d, 0.) * 7.) * .12 + exp(-max(d, 0.) * 2.2) * .04) * (1. - body) * warm;
+    float warm = min(heat, 1.7);
+    // As the flame sinks the light reddens, like a coal.
+    color *= mix(vec3(1., .7, .56), vec3(1.), smoothstep(.1, 1.1, heat));
+    warm = pow(warm, .72) * 1.12;
+    vec3 dye = mix(color * color, mix(color, vec3(1., .72, .38), .3), clamp(flame * 1.3 * curve, 0., 1.));
+    vec3 glowing = dye * (.1 + 1.75 * flame) * (.42 + .58 * curve) * hoops * (1. - .5 * edge) * warm
+      + vec3(1., .78, .5) * pow(flame, 4.) * 1.1 * warm;
+    // A trace of glow on the damp air, gone before the edge of the card.
+    float halo = exp(-max(d, 0.) * 5.) * .05 * (1. - body) * warm * (1. - smoothstep(.75, 1.35, length(q)));
     return vec4(glowing * body + color * halo, body * min(.9, .25 + heat * 1.4));
   }
 `;

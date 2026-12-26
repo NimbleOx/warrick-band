@@ -36,6 +36,7 @@ const VERTEX = /* glsl */`
     vec4 view = viewMatrix * vec4(p, 1.);
     // Never smaller than a couple of pixels: shrink the light instead.
     float pixels = size * projectionMatrix[1][1] * frame.y / max(-view.z, .1);
+    if (flip > 0. && pixels >= papers && (kind < 2.5 || kind > 3.5)) size = 0.;
     float least = kind > 2.5 && kind < 3.5 ? 1.6 : 2.4;
     float grow = max(1., least / pixels);
     level /= grow * grow;

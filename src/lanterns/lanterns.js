@@ -47,8 +47,9 @@ const VERTEX = /* glsl */`
     float pixels = size * projectionMatrix[1][1] * frame.y / max(-view.z, .1);
     float grow = max(1., 2.2 / pixels);
     level /= grow * grow;
-    // Fade out as it brushes past the camera instead of filling the frame.
-    level *= smoothstep(4., 22., -view.z);
+    // Close enough to be a solid lantern (papers.js) instead of a card.
+    if (flip > 0. && pixels >= papers && ghost < .5) level = 0.;
+    if (ghost > .5) level *= smoothstep(4., 22., -view.z);
     if (level < .002) size = 0.;
     px = 1. / (pixels * grow);
     float lean = .16 * swing * live * position.y;
@@ -122,6 +123,7 @@ export function createLanterns(shared) {
   return {
     meshes: [before, sky], fly, update,
     get released() { return released; },
+    get geometry() { return sky.geometry; },
     dispose() { sky.geometry.dispose(); },
   };
 }
