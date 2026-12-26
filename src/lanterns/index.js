@@ -2,6 +2,8 @@
 // lets a paper lantern go, the drums are fireworks, and nothing leaves the
 // sky, so by the last bar it holds the whole song. See README.md.
 import * as THREE from "three";
+import { createMotes, createShadows, createSmoke } from "./air.js";
+import { createAura } from "./aura.js";
 import { createCity } from "./city.js";
 import { direct, storyboard } from "./director.js";
 import { createFireworks } from "./fireworks.js";
@@ -9,6 +11,7 @@ import { createShared } from "./gl.js";
 import { afloat, createLamps } from "./lamps.js";
 import { createLanterns } from "./lanterns.js";
 import { createLens } from "./lens.js";
+import { createPapers } from "./papers.js";
 import { createScore } from "./score.js";
 import { createSky } from "./sky.js";
 import { createWater } from "./water.js";
@@ -32,16 +35,21 @@ export function createScene(canvas, feeds) {
   const lens = createLens(renderer, hdr);
   const water = createWater(shared, hdr);
   const city = createCity(shared);
-  const lamps = createLamps(shared, city.lamps.concat(afloat()));
+  const fixed = city.lamps.concat(afloat());
+  const lamps = createLamps(shared, fixed);
+  const aura = createAura(shared, hdr);
+  const papers = createPapers(shared);
+  const smoke = createSmoke(shared);
   const lanterns = createLanterns(shared);
   const fireworks = createFireworks(shared);
-  scene.add(createSky(shared), city.mesh, water.mesh, lamps.mesh, ...lanterns.meshes, ...fireworks.meshes);
+  const motes = createMotes(shared);
+  scene.add(createSky(shared), city.group, water.mesh, papers.group, createShadows(shared, city.people), smoke.mesh, motes, lamps.mesh, ...lanterns.meshes, ...fireworks.meshes);
 
   let song, score, shoot, waiting;
   let clock = 0, bass = 0, glow = 0;
   let frames = 0, seconds = 0, scale = 1;
   let disposed = false;
-  const aim = new THREE.Vector3();
+  const aim = new THREE.Vector3(), ahead = new THREE.Vector3();
   const look = new THREE.Vector2();
   let grip;
 
@@ -58,6 +66,7 @@ export function createScene(canvas, feeds) {
   canvas.addEventListener("lostpointercapture", () => { grip = null; });
   canvas.addEventListener("dblclick", () => look.set(0, 0));
   canvas.style.touchAction = "pan-y";
+  canvas.addEventListener("webglcontextrestored", () => city.forget());
 
   // Each part's lanterns wait in a row where it stands, in its own paper, and
   // brighten as it plays.
@@ -86,6 +95,7 @@ export function createScene(canvas, feeds) {
     score = createScore(next, tracks, bars);
     lanterns.fly(score);
     fireworks.load(score);
+    smoke.load(score);
     rack();
   }
 
@@ -165,19 +175,37 @@ export function createScene(canvas, feeds) {
     lanterns.update(now, lap);
     shared.aloft.value = Math.min(1, (lap ? score.lanterns.length : lanterns.released) / 2400);
     fireworks.update(now, score, calm, dt);
+    smoke.update(now, calm);
     if (waiting?.list.length) {
       const { array } = waiting.levels;
       waiting.list.forEach((l, i) => {
-        array[i * 2 + 1] = 0.45 + 2.4 * score.attack(l.part, step - lap * score.period) * (calm ? 0.4 : 1);
+        l.level = array[i * 2 + 1] = 0.45 + 2.4 * score.attack(l.part, step - lap * score.period) * (calm ? 0.4 : 1);
       });
       waiting.levels.needsUpdate = true;
     }
 
     renderer.info.reset();
+    camera.updateMatrixWorld();
+    camera.getWorldDirection(ahead);
+    // Below full quality, bring the detailed models in closer as well.
+    const near = scale > 0.9 ? 1 : 0.6;
+    city.shadows(renderer);
+    papers.choose({
+      eye: camera.position, ahead, reach: camera.projectionMatrix.elements[5] * h, now, span: score.span,
+      released: lanterns.released, lanterns: score.lanterns, lamps: waiting ? [fixed, waiting.list] : [fixed],
+    });
+    city.props.choose(camera.position, ahead, near);
+    aura.draw(renderer, lanterns.geometry, score.span, lanterns.released > 0);
+    motes.visible = false;
+    city.layers(camera, true);
+    city.show(camera, true);
     water.reflect(renderer, scene, camera, w, h);
+    motes.visible = true;
+    city.layers(camera, false);
+    city.show(camera, false, near);
     renderer.setRenderTarget(lens.picture);
     renderer.render(scene, camera);
-    lens.develop();
+    lens.develop(camera, { focus: shot.focus, aperture: calm ? 0 : shot.aperture, rich: scale > 0.7, clock, calm });
   }
 
   function dispose() {
@@ -189,6 +217,8 @@ export function createScene(canvas, feeds) {
     });
     for (const resource of resources) resource.dispose();
     lanterns.dispose();
+    city.dispose();
+    aura.dispose();
     fireworks.dispose();
     water.dispose();
     lens.dispose();
@@ -211,10 +241,12 @@ export function createScene(canvas, feeds) {
         parts: score?.parts.map((p) => `${p.name}: ${p.family}${p.site ? ` @ ${p.site.kind} ${p.site.x},${p.site.z}` : ""} (${p.onsets.length})`),
         fireworks: score && Object.fromEntries(Object.entries(score.fireworks).map(([k, v]) => [k, v.length])),
         shot: shoot?.(((import.meta.env.DEV && window.__where) || feeds.where()).step),
-        calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, scale,
+        solid: papers.count, model: city.triangles, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, scale,
         memory: { ...renderer.info.memory },
       }),
       renderer, scene,
+      // Look at the picture a slow machine gets.
+      stepDown: (to) => (scale = to),
       // No song in the book loops at present: hear this one as a 64-bar loop.
       asLoop: () => setSong({ ...song, info: { ...song.info, length: undefined } }),
     };

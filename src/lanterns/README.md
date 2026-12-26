@@ -9,7 +9,21 @@ The picker entry in [visualizers.js](../visualizers.js) loads [index.js](index.j
 - [plan.js](plan.js) is the town plan: the river, four bridges, the hill, and the spot on a quay, bridge, boat or barge where each part stands. Low instruments take the barges.
 - [flight.js](flight.js) says where a lantern is from its note and the song's position alone. It leaves at four metres a second and eases off at the height of its pitch, drifts up the river on the breeze for the rest of the song, and cools from a bright flame to an ember so the newest notes are the brightest. The vertex shader in [lanterns.js](lanterns.js) is written from the same constants, so nothing is simulated and a seek lands on the right sky at once.
 - [director.js](director.js) moves the camera in bars. The intro walks the quay, builds rise over the roofs, breakdowns skim the water, and the last big entrance between 46% and 82% of the song is the pull-back: up the river and down near the water, where the lanterns pass overhead and the whole sky stands over its reflection. The outro tilts up and lets the lanterns go into the stars. A song with no marked sections follows the same arc by proportion.
-- [town.js](town.js) builds the town into one mesh and [city.js](city.js) lights it: moonlight, lamp pools, windows drawn from each wall's own metres, and the fireworks. [water.js](water.js) mirrors the scene in the river with a second, half-size pass and smears it through ripples that the bass steepens. [lamps.js](lamps.js), [fireworks.js](fireworks.js), [sky.js](sky.js) and [lens.js](lens.js) are the fixed lights, the drums, the night and the bloom.
+  A shot can also carry a focus distance and an opening for the lens, so the quay opens with the crowd soft in front and racks to the bridge.
+- [town.js](town.js) builds the town in 60 m blocks: tiled roofs, framed windows, shopfronts, balconies and the stone bridges. [models.js](models.js) models what repeats (the crowd, trees, boats, stalls, lamp posts) and [props.js](props.js) scatters it. [papers.js](papers.js) holds the ten lanterns as solid models. All of it is made with the small modelling kit in [mould.js](mould.js).
+- [city.js](city.js) is the material they share: tile, timber, plaster, stone, cloth and wet paving, lit by the moon with a shadow map drawn once, by the street lamps, by the shops, by every shell, and by the lanterns overhead. [aura.js](aura.js) draws all the lanterns from above into a small map, which is how a stream of them colours the roofs, the quay and the mist below it.
+- [water.js](water.js) mirrors the scene in the river with a second, half-size pass and breaks it up through ripples that the bass steepens. [air.js](air.js) has the smoke the shells leave, the petals and embers near the camera, and the shadows the street lamps throw. [lamps.js](lamps.js), [fireworks.js](fireworks.js) and [sky.js](sky.js) are the fixed lights, the drums and the night.
+- [lens.js](lens.js) is the camera's glass: contact shadows, focus, bloom, a faint sideways flare, a film curve and grain.
+
+## Detail and speed
+
+The whole model is about 1.3 million triangles, of which a frame draws 1.1 to 1.8 million with the reflection counted, in about 300 draw calls. The detail goes where the camera is:
+
+- A block of the town shows its modelled windows, tiles and shopfronts within 105 m and a plain shell beyond that and in the river.
+- Each person, tree, boat, stall and post has three models, chosen every frame by distance.
+- A lantern is a flat card until it is about 25 pixels across, then a light model, then the full one from 105 pixels. The cards and the models follow the same flight path, so the change does not show.
+
+On the Apple laptop it was built on, a 1.9 megapixel frame takes 5 to 13 ms, the longest in the pull-back. If frames drop below 28 a second the picture gets smaller in steps, then the contact shadows and the focus go and the detailed models come in closer.
 
 ## What each part becomes
 
@@ -37,6 +51,6 @@ A song with no `length` repeats every 64 bars. The pass before is drawn again ab
 
 ## Checking it
 
-Run `node --test src/lanterns/*.test.js` from the project root. In development, set `window.__where = { step: 86 * 16, sps: 15 / 92, playing: true }` to hold Starfall Overture in its pull-back without starting audio, and `delete window.__where` to release it. `window.__view = { eye, aim, fov }` places the camera by hand. `__lanterns.shot(w, h, calm)` draws one frame on demand and returns it as a JPEG data URL (the preview pane does not always run frames), and `__lanterns.state()` reports the parts, their places, the storyboard and what the renderer is holding.
+Run `node --test src/lanterns/*.test.js` from the project root. In development, set `window.__where = { step: 86 * 16, sps: 15 / 92, playing: true }` to hold Starfall Overture in its pull-back without starting audio, and `delete window.__where` to release it. `window.__view = { eye, aim, fov, focus, aperture }` places the camera by hand. `__lanterns.shot(w, h, calm)` draws one frame on demand and returns it as a JPEG data URL (the preview pane does not always run frames), and `__lanterns.state()` reports the parts, their places, the storyboard and what the renderer is holding. `__lanterns.stepDown(0.64)` shows the picture a slow machine gets.
 
 The town, the lanterns, the water and the sky are built in code. There are no image or model files.

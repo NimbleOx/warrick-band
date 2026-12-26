@@ -111,8 +111,16 @@ export function createWater(shared, hdr) {
           sum += textureLod(mirror, clamp(at, .002, .998), level).rgb * w;
           total += w;
         }
-        float mirrored = mix(.6, 1., pow(1. - abs(v.y), 3.));
-        vec3 color = vec3(.003, .009, .02) + sum / total * mirrored * 1.3;
+        // Glitter: small facets that each show one sharp piece of the scene,
+        // turned a little further than the swell beneath them.
+        float close = exp(-foot * 1.6);
+        vec2 fine = (texture2D(ripples, p * .61 - flow * .4).rg - .5) + (texture2D(ripples, p.yx * 1.37 + flow.yx * .5).ba - .5);
+        fine *= (.05 + .07 * bass) * close * (1. - .5 * still);
+        vec2 kick = vec2(dot(fine, vec2(-ahead.y, ahead.x)) * abs(v.y) * frame.y / frame.x, dot(fine, ahead)) / span;
+        vec3 glint = textureLod(mirror, clamp(uv + shift * 1.3 + kick, .002, .998), clamp(level - 1.2, 0., 2.)).rgb;
+        float mirrored = mix(.5, 1., pow(1. - abs(v.y), 3.));
+        vec3 seen = mix(sum / total * 1.35, glint * 1.5, .22 + .33 * close);
+        vec3 color = vec3(.0025, .008, .014) + seen * mirrored + auraAt(p) * .03;
         // Dark under the quay walls.
         color *= .35 + .65 * smoothstep(${RIVER.toFixed(1)}, ${(RIVER - 2.5).toFixed(1)}, abs(world.z));
         gl_FragColor = vec4(mist(color, world), 1.);
