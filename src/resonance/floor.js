@@ -47,13 +47,13 @@ const fragmentShader = /* glsl */`
       script = smoothstep(.3, .6, texture2D(glyphs, uv).r);
     }
     float petals = line(abs(sin(a * 3.)) * 1.15 - (r - 1.2) * .62, .016) * step(1.2, r) * step(r, 3.1);
-    return vec4(vec3(.42, .27, .1), max(max(rings, spokes), max(max(rays, script), petals)));
+    return vec4(vec3(.25, .155, .06), max(max(rings, spokes), max(max(rays, script), petals)));
   }
 
   void main() {
     vec2 xz = world.xz;
     float r = length(xz);
-    if (r > ${PLATE.toFixed(1)}) discard;
+    if (r > ${(PLATE + 0.06).toFixed(2)}) discard;
     float h = depthAt(xz);
     vec2 e = vec2(cell, 0.);
     float hx0 = surface(xz - e), hx1 = surface(xz + e), hz0 = surface(xz - e.yx), hz1 = surface(xz + e.yx);
@@ -91,15 +91,15 @@ const fragmentShader = /* glsl */`
     vec3 halfway = normalize(view + sunDir);
     float gloss = pow(max(0., dot(ns, halfway)), 90.);
     float fresnel = pow(1. - max(0., dot(n, view)), 4.);
-    vec3 stone = mix(basalt, metal.rgb, metal.a) * (direct * max(0., dot(ns, sunDir)) * mix(.6, .22, metal.a) + around)
-      + direct * gloss * mix(.12, .9, metal.a)
+    vec3 stone = mix(basalt, metal.rgb, metal.a) * (direct * max(0., dot(ns, sunDir)) * mix(.45, .3, metal.a) + around)
+      + direct * gloss * mix(.02, .22, metal.a)
       + (skyColor * (.03 + .12 * open) + bounceColor * flood * .2) * fresnel * mix(.35, 1., metal.a);
 
-    vec3 tint = mix(vec3(.84, .72, .54), vec3(.98, .9, .74), smoothstep(.3, 2.5, h));
+    vec3 tint = mix(vec3(.9, .74, .52), vec3(1., .88, .67), smoothstep(.3, 2.5, h));
     tint *= .86 + .28 * texture(grain, vec3(xz * .9, .5)).g;
     float wrap = max(0., dot(ns, sunDir) * .85 + .15);
     float sheen = pow(1. - max(0., dot(ns, view)), 3.);
-    vec3 grains = tint * (direct * wrap * .72 + around * 1.3) * (1. + .45 * sheen);
+    vec3 grains = tint * (direct * wrap * .36 + around * mix(2.1, .95, open)) * (1. + .45 * sheen);
     float glint = step(.965 - .02 * sparkle, texture(grain, vec3(xz * 9.7, .2)).b)
       * pow(max(0., dot(reflect(-view, ns), sunDir)), 24.);
     grains += direct * glint * 2.4;
@@ -129,7 +129,7 @@ export function createFloor(world, sand, glyphs) {
       }`,
     fragmentShader,
   });
-  const geometry = new THREE.PlaneGeometry(2 * PLATE, 2 * PLATE, 288, 288).rotateX(-Math.PI / 2);
+  const geometry = new THREE.PlaneGeometry(2 * PLATE + 0.2, 2 * PLATE + 0.2, 288, 288).rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
   return {

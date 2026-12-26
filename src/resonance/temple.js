@@ -44,6 +44,7 @@ const stoneFragment = /* glsl */`
   ${light}
   uniform sampler2D glyphs;
   uniform vec4 stones[${STONES}];
+  uniform float faint[${STONES}];
   varying vec3 world, facing;
   varying vec2 panel;
   varying vec4 info;
@@ -58,6 +59,10 @@ const stoneFragment = /* glsl */`
   void main() {
     vec3 n = normalize(facing);
     float owner = info.z;
+    if (owner > -.5) {
+      float grid = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .005837))));
+      if (grid < faint[int(owner + .5)]) discard;
+    }
     // Monoliths carry their rock with them as they rise.
     vec3 q = world;
     if (owner > -.5) q.y -= stones[int(owner + .5)].x;

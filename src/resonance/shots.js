@@ -12,13 +12,14 @@ const BIG = /drop|chorus|peak|storm|final|climax|hook|boss|clash|drive|victory|t
 const RISING = /build|pre|rise|ignition|muster|hints|thaw/i;
 const QUIET = /intro|outro|break|bridge|coda|prologue|ebb|alone|lament|silt|title|lamp|drums/i;
 
-// Shots a section of each mood cycles through. "zenith" reads the figure
-// from above, "skim" runs low over the ridges, "stone" moves in on whichever
-// monolith is busiest and "orbit" circles behind them.
+// Shots a section of each mood cycles through, every one of them holding the
+// whole floor (see camera.js). "zenith" reads the figure straight down,
+// "lean" from over the roof's edge, "gallery" goes round under the capitals
+// and "across" looks over the sand to whichever monolith is busiest.
 const CYCLES = {
-  big: ["zenith", "orbit", "skim", "stone"],
-  rising: ["skim", "stone", "orbit"],
-  quiet: ["stone", "skim", "zenith"],
+  big: ["zenith", "across", "lean", "gallery"],
+  rising: ["across", "lean", "gallery"],
+  quiet: ["gallery", "zenith", "across"],
 };
 
 function moodOf(type, weight, median) {
@@ -95,8 +96,9 @@ export function plan(info, bars, weight) {
       shots.push({ start, end, kind, mood, type: section.type, from, to });
     }
   });
-  // The roof opens on the climax, seen from below, and the grand figure is
-  // then read from above. Cut there even if no section starts on that bar.
+  // The roof opens on the climax with the camera rising through it, and the
+  // grand figure is then read from above. Cut there even if no section
+  // starts on that bar.
   let reveal = shots.findLastIndex((s) => s.start <= climax);
   if (shots[reveal].start < climax) {
     shots.splice(reveal + 1, 0, { ...shots[reveal], start: climax });
@@ -116,7 +118,11 @@ export function plan(info, bars, weight) {
   } else if (shots[reveal + 1]) shots[reveal + 1].kind = "zenith";
   shots[0].kind = "threshold";
   if (shots.length > 1) shots.at(-1).kind = "withdraw";
-  shots.forEach((s, i) => { s.turn = i; });
+  shots.forEach((s, i) => {
+    s.turn = i;
+    // Moving the peak's shots about can leave two alike side by side.
+    if (i && s.kind === shots[i - 1].kind) s.kind = s.kind === "lean" ? "gallery" : "lean";
+  });
 
   const state = {};
   function at(step) {

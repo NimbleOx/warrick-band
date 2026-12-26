@@ -111,10 +111,13 @@ export function profiles(list, width = 256) {
   return data;
 }
 
-// The lowest mode rings at the bottom of the bass. With λ² running to 620
-// the top of the list sits near 3.5 kHz.
-export const FUNDAMENTAL = 30;
-export const pitchOf = (list, j) => (FUNDAMENTAL * list[j].lambda ** 2) / list[0].lambda ** 2;
+// A plate this wide has its lowest mode far below hearing, so even the
+// lowest bass note lands among modes with some figure to them. A real
+// plate's modes run up as λ² does; here the scale is drawn in a little
+// (STRETCH) so that 3 kHz still falls on ridges the sand can draw.
+export const FUNDAMENTAL = 8;
+const STRETCH = 0.8;
+export const pitchOf = (list, j) => FUNDAMENTAL * (list[j].lambda / list[0].lambda) ** (2 / STRETCH);
 
 // Where to listen, in Hz, and how hard each band shakes the plate. The bass
 // moves the most sand; the upper bands only bead the ridges it leaves.
@@ -164,10 +167,11 @@ export function peaks(spectrum, hzPerBin, bands = BANDS) {
  * response and only the sign of its phase, so the lines stay lines.)
  *
  * `order` > 0 keeps only modes whose nodal diameters are a multiple of it:
- * the figure becomes a rosette with that many axes (the locked climax).
+ * the figure becomes a rosette with that many axes. `lock` below 1 only
+ * favours them.
  */
 export function response(list, hz, { count = 3, order = 0, lock = 0 } = {}) {
-  const want = (hz / FUNDAMENTAL) * list[0].lambda ** 2; // in λ²
+  const want = (hz / FUNDAMENTAL) ** STRETCH * list[0].lambda ** 2; // in λ²
   const scored = [];
   for (let j = 0; j < list.length; j++) {
     const { n, lambda } = list[j];
@@ -184,6 +188,23 @@ export function response(list, hz, { count = 3, order = 0, lock = 0 } = {}) {
   const top = Math.abs(chosen[0]?.weight) || 1;
   for (const c of chosen) c.weight /= top;
   return chosen;
+}
+
+/**
+ * How many axes the sound wants its figure to have: the nodal diameters of
+ * the mode its strongest band shakes hardest. Where a plate is held decides
+ * which modes it can sing together; this one is held to suit the loudest
+ * tone, and the quieter bands then fill in the same symmetry. 0 in silence.
+ */
+export function symmetry(list, spectrum, hzPerBin) {
+  let best = 0, drive = 0;
+  peaks(spectrum, hzPerBin).forEach(({ hz, level }, band) => {
+    if (level * BANDS[band].drive <= drive) return;
+    drive = level * BANDS[band].drive;
+    // Rings and single diameters divide the floor no further.
+    best = response(list, hz).map(({ mode }) => list[mode].n).find((n) => n > 1) ?? 2;
+  });
+  return best;
 }
 
 /**
