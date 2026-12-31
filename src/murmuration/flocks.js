@@ -131,15 +131,15 @@ export function castFlocks(parts) {
         along: part === lead ? 34 : flank ? side * 30 : 52 * slot(order, 0.45),
         out: part === lead ? 20 : side * (flank ? 22 : 6 + 12 * unit(order / 8)),
         high: -10 + 44 * register + (part === lead ? 12 : 0),
-        length: part === lead ? 190 : flank ? 140 : 78 + 26 * unit(span / 12),
+        length: part === lead ? 168 : flank ? 128 : 84 + 26 * unit(span / 12),
         reach: part === lead ? 50 : side * (flank ? 34 : 7),
         swing: part === lead ? 30 : flank ? 20 : 11,
-        girth: family === "voices" ? 1.5 : 1,
-        strung: part === lead ? 0.7 : flank ? 0.6 : 0.45,
+        girth: family === "voices" ? 1.5 : part === lead ? 1.35 : 1,
+        strung: part === lead ? 0.5 : flank ? 0.42 : 0.26,
       });
     }
-    flock.strung ??= family === "bass" ? 0.55 : 0;
-    flock.weight = weight * busy * (part === lead ? 1.9 : 1);
+    flock.strung ??= family === "bass" ? 0.4 : 0;
+    flock.weight = weight * busy * (part === lead ? 3 : 1);
     total += flock.weight;
     return flock;
   });
