@@ -1,50 +1,58 @@
 # Sumi
 
-Open [Roll Call](http://localhost:5291/?view=sumi#roll-call) on the local preview. The view starts on a blank sheet with one red seal. As the song plays, every recorded track paints its own part of an ink landscape. Colour arrives with the last big entrance, and the outro pulls back to the finished, dry sheet. With reduced motion the camera holds one view of the whole sheet, the trees and water stay still, and fresh ink bleeds and dries more slowly.
+Open [Roll Call](http://localhost:5291/?view=sumi#roll-call) on the local preview. A sheet of blank paper becomes a finished landscape in full colour over the length of the song. Every stroke belongs to a note.
 
-The picker entry in [visualizers.js](../visualizers.js) loads [index.js](index.js) on demand. The module exports `createScene(canvas, feeds)` and returns `setSong`, `frame` and `dispose`. The picker owns the canvas and the animation loop. The scene owns its WebGL resources.
+The work goes the way a painting does:
+
+1. **Ink drawing** (from the first bar): the ridges, the rocks and the great tree in line.
+2. **Washes** (from about 4% of the way to the outro): thin colour across the whole sheet.
+3. **Body colour**, then **form**: solid paint laid along the shape of the land, the village, the boat, the woods.
+4. **Detail**: finer strokes, leaves, windows and tiles, and the ink lines restated.
+5. **Light** (from the last big entrance): the sun's edge on the crags, its road on the water, lamps, gold. Leaves or blossom start to fall, or fireflies come out at night.
+
+In the outro the painter's red seal goes on and the camera steps back to show the picture framed on a wall. A looping song is washed clean with water instead and begins again. With reduced motion the camera holds one view of the whole sheet, and the water, trees and mist stay still.
+
+The picker entry in [visualizers.js](../visualizers.js) loads [index.js](index.js) on demand. The module exports `createScene(canvas, feeds)` and returns `setSong`, `frame` and `dispose`.
 
 ## What each instrument paints
 
-[brushes.js](brushes.js) gives every track a family. The recorded instrument decides first, then the name the song gave it.
+[brushes.js](brushes.js) sorts tracks into families. The recorded instrument decides first, then the name the song gave it.
 
-| Family | Brush | Subject |
-| --- | --- | --- |
-| Sub bass | broad pale wash | the far peaks |
-| Mid bass (reese, electric and double bass) | darker wash | the near ridges |
-| Strings | fan of needles | the pines, whose trunks and boughs grow only as far as the notes need |
-| Guitar, harp, koto | hair line | the strands of the willow |
-| Mallets and bells | dab | upper notes are birds, lower notes are reeds |
-| Woodwinds | one-stroke leaf | the bamboo |
-| Brass | dry bristle | texture on the rock faces |
-| Pads, voices, organ, risers | clear water | bands of mist that lift the ink behind them |
-| Piano and other keys | fine line | level lines on the lake, and the pavilion |
-| Synth leads | bone line | outlines of the ridges and their folds, and the boat |
-| Kick | heavy drop | the banks and the rocks in the lake |
-| Toms, timpani | round blot | stepping stones |
-| Snare, claps | flicked spatter | moss along the crests |
-| Rims, congas, small percussion | dotting | lichen in threes |
-| Hats, shakers | fine dash | ripples, each inside a ring that runs out and fades |
-| Cymbals | ring | wide rings on the lake |
+| Family | Paints first |
+| --- | --- |
+| Sub bass | the far mountains |
+| Mid bass | the great peaks |
+| Strings | the leaves and boughs of the great tree |
+| Guitar, harp, koto | grasses and leaves |
+| Mallets and bells | cranes, flowers, lamplight |
+| Woodwinds | the clouds, the boat |
+| Brass | the village, the lit rock |
+| Pads, voices, organ | the sky |
+| Piano and other keys | the lake |
+| Synth leads | the ink drawing |
+| Kick | our own bank |
+| Toms, timpani | grasses and near rocks |
+| Snare, claps | the woods across the water |
+| Rims, congas, small percussion | the small trees on the crags |
+| Hats, shakers | light on the water |
+| Cymbals | the sun and the gold |
 
-The pavilion goes up line by line with the keys, or with the next melodic part if the song has none; the boat does the same with the leads.
-
-Pitch sets how high a stroke sits within its subject and duration sets its length. Each stroke lands dark and wet, then dries to its settled tone. A second part in the same family paints somewhere else (a second string section plants pines on the far point).
-
-A song with no bass has its kick build the whole land from drops. A song with nothing low at all lends the ground the bottom half of its lowest instrument. A lone instrument is split into three registers, so a solo piano paints mountains, lake and pines.
+If a family isn't playing when its part of the picture is due, whoever is playing takes the work, so every song ends with a complete picture. Within a patch, higher notes paint higher on the page and the work moves across it with time. A held note works steadily through its strokes and a short one dashes them off. Notes with nothing left to paint lay a small glaze over ground already covered.
 
 ## How it works
 
-- [painting.js](painting.js) plans the picture before a note sounds. Each part gets a list of places sorted by height. A note takes the free place nearest its pitch, so the painting at any position depends only on the notes before it and a seek shows the right picture at once. Once a part has covered its subject, later notes only wet a place again and leave nothing behind when they dry.
-- [ink.js](ink.js) draws every stroke as an instanced ribbon along a curve. One shader holds the nine brushes and stencils the washes to their ridge. The strokes sit on five sheets from far to near, ink and mist alternating, and add up as absorbance rather than colour.
-- [paper.js](paper.js) develops the ink on the paper. Pigment gathers at the edge of a wash, settles into the tooth of the sheet and skips its high points, and wet ink feathers along the fibres. It also draws the sheet, the desk, the seal and the water that washes a looping song clean.
-- [camera.js](camera.js) is choreographed in bars: the flat sheet, a move inside as the first section ends, a new view on each section, a push towards the sun at the flood and the return in the outro. The flood starts at the last big entrance between 46% and 80% of the song, or at 65% if no section is marked.
-- [score.js](score.js) bakes envelopes from the recording. They stand in for the live spectrum until the audio starts. The live spectrum then drives how wet the sheet is, how far fresh ink bleeds, and the movement of the mist, the trees and the water.
+- [land.js](land.js) chooses the country from the song's title and the light from its tags: `moonlit` for night and dark songs, `autumn`, `blossom` or `jade` (summer) for the rest. The same song always paints the same place.
+- [study.js](study.js) ray-marches that country in 3D, once per song, as a reference for the painter: colour, coverage, and which way each surface runs. It takes about 0.2 to 0.9 seconds and is never shown.
+- [subjects.js](subjects.js) draws what a painter knows by heart: the great tree (grown limb by limb), small trees, houses and the pagoda, the boat, cranes, grasses.
+- [painting.js](painting.js) plans about 50,000 strokes from the study. Each follows the surface it describes and takes its colour from there. `assign` then deals them out to the notes on a timetable of passes.
+- [canvas.js](canvas.js) lays the strokes on six sheets of depth with bristle, wash, line, leaf and needle brushes. Paint stays where it's laid, so a frame only draws what the brushes have covered since the last one. A seek repaints from the start in one go.
+- [gallery.js](gallery.js) stacks the sheets with parallax, live mist, moving water and wind, then lights the surface: ridges of paint, paper tooth, wet strokes, glow, and the mount and frame.
+- [camera.js](camera.js) is choreographed in bars. [score.js](score.js) bakes envelopes that stand in for the live spectrum before the audio starts.
 
 On a slow GPU the moving picture steps its resolution down after a sustained dip below 28 fps. A still frame keeps every pixel.
 
 Run `node --test src/sumi/*.test.js` from the project root.
 
-In development, `window.__where = { step: 110 * 16, sps: 15 / 170, playing: true }` pins the transport without audio (`delete window.__where` releases it). `window.__sumi.shot(1200, 900)` draws one frame at that size and returns a JPEG data URL, which still works while the preview pane is hidden. `window.__sumi.loop()` replays the current song as a 64-bar loop, since no song in the book loops at the moment.
+In development, `window.__where = { step: 110 * 16, sps: 15 / 108, playing: true }` pins the transport without audio (`delete window.__where` releases it). `window.__sumi.shot(1200, 900)` draws one frame at that size and returns a JPEG data URL. `window.__sumi.loop()` replays the current song as a 64-bar loop, since no song in the book loops at the moment.
 
 Everything is built in code. There are no image or model assets.
