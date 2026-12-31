@@ -108,8 +108,8 @@ const SHOTS = {
   // ── Alongside and on board ──
   chase({ u, focus, size, take }) {
     const low = take % 2;
-    on(focus - (0.72 - 0.16 * u) * size, (low ? -0.42 : 0.5) * size, -(1.75 - 0.25 * u) * size);
-    look(focus - 0.22 * size, 0.04 * size);
+    on(focus - (0.72 - 0.16 * u) * size, (low ? 0.22 : 0.52) * size, -(1.75 - 0.25 * u) * size);
+    look(focus - 0.2 * size, -0.14 * size);
     return { fov: 38, grip: 0.4, blur: 0.15 };
   },
   // Holding still while the vehicle goes by.
@@ -120,15 +120,15 @@ const SHOTS = {
     return { fov: 50, grip: 0.7, blur: 0.25 };
   },
   chaseLow({ u, size, focus }) {
-    on(focus - 1.32 * size + 0.12 * size * u, -0.3 * size, -(0.74 + 0.1 * u) * size);
-    look(focus + 0.1 * size, 0.04 * size);
-    return { fov: 44, grip: 0.6, blur: 0.15 };
+    on(focus - 1.28 * size + 0.16 * size * u, (0.34 - 0.1 * u) * size, -(0.7 + 0.12 * u) * size);
+    look(focus + 0.12 * size, -0.12 * size);
+    return { fov: 46, grip: 0.6, blur: 0.15 };
   },
   onboardDown({ u, stage, root }) {
-    const turn = -2.05;
-    const y = stage < 2 ? 55.5 : 57.6, r = stage < 2 ? 5.4 : 4.6;
+    const turn = -1.22;
+    const y = stage < 2 ? 56.5 : 57.6, r = stage < 2 ? 6.6 : 5;
     position.set(r * Math.cos(turn), y, r * Math.sin(turn)).applyQuaternion(root.quaternion);
-    target.set(0.4 * Math.cos(turn), stage < 2 ? 4 + 6 * u : 41, 0.4 * Math.sin(turn)).applyQuaternion(root.quaternion);
+    target.set(3 * Math.cos(turn), stage < 2 ? 2 + 6 * u : 41, 3 * Math.sin(turn)).applyQuaternion(root.quaternion);
     up.set(Math.cos(turn), 0.2, Math.sin(turn)).applyQuaternion(root.quaternion).lerp(UP, 0.35).normalize();
     return { fov: 68, grip: 1, up, near: 0.3, blur: 0.3 };
   },

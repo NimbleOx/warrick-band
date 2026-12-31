@@ -292,7 +292,8 @@ export function createSky(noise, lights, mirror) {
           // Land to the west of the pad and open sea downrange, joined
           // to continents at the scale seen from orbit.
           float far = length(P);
-          float macro = fbm(P / 720. + 3.1, pixel / 720., 5) - .5 - .6 * tanh(P.x / 30.) * exp(-far * far / 62500.);
+          float shore = P.x + 110. * (fbm(P / 130. + 6.2, pixel / 130., 5) - .5) * smoothstep(14., 90., far);
+          float macro = fbm(P / 720. + 3.1, pixel / 720., 5) - .5 - .6 * tanh(shore / 30.) * exp(-far * far / 62500.);
           float land = mix(smoothstep(.03, -.03, P.x - coast(P.y)), smoothstep(-.012, .012, macro), smoothstep(12., 60., far));
           float relief = fbm(P / 38., pixel / 38., 5);
           vec3 soil = mix(vec3(.06, .09, .035), vec3(.24, .19, .11), smoothstep(.35, .7, fbm(P / 260. + 9., pixel / 260., 4)));

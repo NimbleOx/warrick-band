@@ -221,7 +221,10 @@ export function createScene(canvas, feeds) {
     cool.setRGB(...VACUUM);
     const exit = anchors.engines[0].y;
     const floor = exit - GROUND + state.alt * 1000;
-    const glare = stage === 3 ? 0 : burning * (0.45 + 0.9 * sub + (calm ? 0 : 0.5 * kick)) * (stage === 2 ? 0.07 : 1 - 0.6 * thin);
+    // The igniters spark under the engines in the last beats of the count.
+    const spark = smoothstep(step / 16, flight.ignite - 0.75, flight.ignite - 0.1) * (since.ignite < 0 ? 1 : 0)
+      * (calm ? 0.7 : 0.55 + 0.45 * Math.sin(step * 5.1) * Math.sin(step * 11.3 + 1));
+    const glare = stage === 3 ? 0 : 0.045 * spark + burning * (0.45 + 0.9 * sub + (calm ? 0 : 0.5 * kick)) * (stage === 2 ? 0.07 : 1 - 0.6 * thin);
     flarePoint.set(0, exit - Math.min(reach * 0.9, floor * 0.7), 0).applyQuaternion(vehicle.root.quaternion);
     hullU.flare.value.copy(flarePoint);
     hullU.flareTint.value.setRGB(hot.r * 3 * glare, hot.g * 3 * glare, hot.b * 3 * glare);
@@ -271,7 +274,7 @@ export function createScene(canvas, feeds) {
       const fire = stage < 2 ? heat[i] : stage === 2 ? thrust.upper : 0;
       const voice = subs.length ? subs[i % subs.length]?.level ?? 0 : sub;
       // Before ignition and on a coast, the bass still warms the throats.
-      put(CHANNEL.heat + i, nozzle, fire * (7 + 12 * voice) + 0.9 * voice + 1.6 * kick * (0.3 + fire), 0);
+      put(CHANNEL.heat + i, nozzle, fire * (7 + 12 * voice) + 0.9 * voice + 1.6 * kick * (0.3 + fire) + 5 * spark, 0);
     }
     const ticks = slots("hat", 0, (now) => now.attack);
     for (let level = 0; level < 16; level++) {
@@ -414,7 +417,7 @@ export function createScene(canvas, feeds) {
       shot(w = 960, h = 720, extra = {}) {
         lastKey = "";
         frame({ w, h, dpr: 1, dt: 1 / 60, calm: false, spectrum: null, hzPerBin: 1, ...extra });
-        return canvas.toDataURL("image/jpeg", 0.9);
+        return extra.raw ? null : canvas.toDataURL("image/jpeg", 0.92);
       },
       get plan() { return flight; },
       get cast() { return cast.map(({ label, family, style, slot, shared }) => ({ label, family, style, slot, shared })); },

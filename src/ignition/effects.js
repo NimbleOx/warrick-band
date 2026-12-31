@@ -70,8 +70,8 @@ export function createEffects(noise, lights, over) {
       varying vec3 tint, facing, toEye;
       varying float along;
       void main() {
-        float edge = pow(abs(dot(normalize(facing), normalize(toEye))), 1.6);
-        float fade = (1. - along) * (1. - along) * smoothstep(0., .08, along);
+        float edge = pow(clamp(abs(dot(normalize(facing), normalize(toEye))), 0., 1.), 3.2);
+        float fade = pow(clamp(1. - along, 0., 1.), 2.6) * smoothstep(0., .05, along);
         gl_FragColor = vec4(tint * edge * fade * seen(.4), 1.);
       }`,
   });

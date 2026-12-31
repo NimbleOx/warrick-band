@@ -143,7 +143,7 @@ export function createFilm(renderer) {
       vec3 sum = vec3(0.);
       float total = 0.;
       for (int i = -8; i <= 8; i++) {
-        float w = exp(-abs(float(i)) * .34) * (1. - abs(float(i)) / 9.);
+        float w = exp(-abs(float(i)) * .2) * (1. - abs(float(i)) / 9.);
         sum += max(texture2D(source, coord + vec2(float(i) * stride, 0.)).rgb - floor2, 0.) * w;
         total += w;
       }
@@ -305,11 +305,11 @@ export function createFilm(renderer) {
       }
       const S = smear.material.uniforms;
       S.source.value = levels[1].texture;
-      S.stride.value = 0.004;
+      S.stride.value = 0.0032;
       S.floor2.value = 4.5 / uniforms.exposure.value;
       draw(smear, streak[0]);
       S.source.value = streak[0].texture;
-      S.stride.value = 0.034;
+      S.stride.value = 0.019;
       S.floor2.value = 0;
       draw(smear, streak[1]);
       draw(finish, null);

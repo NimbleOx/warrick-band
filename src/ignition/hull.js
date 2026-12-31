@@ -197,7 +197,7 @@ const fragmentShader = /* glsl */`
       float finger = smoothstep(.3, .5, abs(fract(skin.x / .045) - .5)) * smoothstep(.02, .006, texel);
       vec2 id = floor(skin / .36);
       albedo = mix(albedo * (.7 + .7 * hash(id)), vec3(.5, .5, .52), wire * .7 + finger * .08);
-      rough = mix(.12 + .1 * hash(id + 3.), .4, wire);
+      rough = mix(.2 + .12 * hash(id + 3.), .5, wire);
       n = normalize(n + (vec3(hash(id), hash(id + 1.), hash(id + 2.)) - .5) * .035);
       metal = mix(.35, .9, wire);
     } else if (kind > -5.5 && kind < -4.5) {

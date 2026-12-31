@@ -28,7 +28,7 @@ const common = /* glsl */`
   uniform sampler3D puffs;
   const float R2 = 2. * 6371000.;
   float phase(float mu, float g) { return (1. - g * g) / (12.566 * pow(max(1. + g * g - 2. * g * mu, 1e-3), 1.5)); }
-  float jitterAt() { return fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); }
+  float jitterAt() { return fract(52.9829 * fract(dot(gl_FragCoord.xy + 5.588238 * floor(mod(time * 60., 32.)), vec2(.06711056, .00583715)))); }
   // Distance along the ray to whatever solid thing the picture has there.
   float sceneAt(vec3 rd) {
     float d = textureLod(depthMap, ndc * .5 + .5, 0.).r;
@@ -104,22 +104,25 @@ const deckShader = /* glsl */`${common}
     t1 = min(min(t1, solid), t0 + 26000.);
     if (t1 <= t0 || t0 > far) discard;
     float axis = max(dot(-eye, rd), 1.);
-    const int STEPS = 46;
     float jitter = jitterAt(), through = 1., front = 1.;
     vec3 sum = vec3(0.);
     float mu = dot(rd, moon), sunward = dot(rd, dawn);
     float moonPhase = .6 * phase(mu, .55) + .5 * phase(mu, -.2) + .05;
     float dawnPhase = phase(sunward, .6) + .09;
-    float last = t0;
-    for (int i = 0; i < STEPS; i++) {
-      float s = (float(i) + jitter) / float(STEPS);
-      float t = t0 + (t1 - t0) * pow(s, 1.7);
-      float dt = t - last;
-      last = t;
+    // Long strides through clear air, short ones in cloud, both growing with
+    // distance. Going in, step back so the edge is not missed.
+    float t = t0, clear = 1.;
+    for (int i = 0; i < 88; i++) {
+      float fine = 16. + t * .011;
+      float dt = clear > .5 ? fine * 3.4 : fine;
+      t += i == 0 ? dt * jitter : dt;
+      if (t > t1) break;
       vec3 p = eye + rd * t;
       float lod = clamp(log2(t / 9000.) + 1., 0., 4.);
-      float d = density(p, lod, false);
-      if (d <= .004) continue;
+      float d = density(p, lod, clear > .5);
+      if (d <= .004) { clear = min(clear + .34, 1.); if (t < axis) front = through; continue; }
+      if (clear > .5) { clear = 0.; t -= dt * (.55 + .4 * jitter); continue; }
+      clear = 0.;
       float thick = density(p + moon * 110., lod, true) * 110. + density(p + moon * 330., lod + 1., true) * 260. + density(p + moon * 800., lod + 1., true) * 500.;
       float h = clamp((height(p) - BASE) / (CEIL - BASE), 0., 1.);
       float shade = exp(-thick * .013) + .2 * exp(-thick * .0022);
@@ -238,12 +241,12 @@ const smokeShader = /* glsl */`${common}
         vec3 p = q + pad;
         float g;
         float up = density(q + moon * 14., true, g) + density(q + moon * 42., true, g);
-        vec3 light = moonTint * exp(-up * 1.9) * moonPhase * 9.;
+        vec3 light = moonTint * exp(-up * 1.9) * moonPhase * 6.;
         light += mix(earthTint, skyTint, .35 + .65 * clamp(q.y / 90., 0., 1.)) * .7 * (1. - .75 * d);
         light += dawnTint * dawnPhase * 1.1 * exp(-(density(q + dawn * 10., true, g) + density(q + dawn * 34., true, g)) * 2.);
         vec3 lamp = lamps[0].xyz - p;
         float l2 = dot(lamp, lamp);
-        light += lampTint * lamps[0].w * 150. / (l2 + 500.) * exp(-density(q + lamp / sqrt(l2) * 12., true, g) * 2.);
+        light += lampTint * lamps[0].w * 34. / (l2 + 500.) * exp(-density(q + lamp / sqrt(l2) * 12., true, g) * 2.);
         light += floods.rgb * floods.a;
         // Fire from inside: each metre of smoke takes the blue first, so the
         // light goes from white to orange to a deep red as it comes out.
@@ -252,8 +255,9 @@ const smokeShader = /* glsl */`${common}
         vec3 aim = to / f1;
         float near = density(q + aim * min(9., f1), true, g), more = density(q + aim * min(30., f1), true, g);
         float tau = near * 1.3 + more * 2.6;
-        light += flareTint * vec3(1., .86, .6) * (3900. / (f2 + 1500.)) * exp(-tau * vec3(1., 1.25, 1.55));
-        light += flareTint * vec3(1., .55, .25) * (520. / (f2 + 5200.)) * exp(-more * 2.) * (1. - .7 * d);
+        light += flareTint * vec3(.95, 1.05, .62) * (3900. / (f2 + 1500.)) * exp(-tau * vec3(1., 1.12, 1.34));
+        light += flareTint * vec3(1., .55, .25) * (520. / (f2 + 5200.)) * exp(-more * 2.) * (1. - .7 * d)
+          + flareTint * vec3(1., .72, .3) * 430. / (f2 + 2400.);
         float a = 1. - exp(-d * hop * .13);
         sum += through * a * light * .85;
         through *= 1. - a;
