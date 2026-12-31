@@ -77,10 +77,11 @@ export const AIR = /* glsl */`
   vec3 inMist(vec3 colour, vec3 world) {
     return mix(colour, hazeColour(normalize(world - cameraPosition)), mistAmount(cameraPosition, world));
   }
-  // How much sun gets here past the abbey, the trees and the drifting clouds.
-  float sunlit(vec3 world) {
-    float drift = fbm(world.xz * .0052 + vec2(uMist.w * .006, uMist.w * .002));
-    float open = mix(.3, 1., smoothstep(.34, .56, drift));
+  // How much sun gets past the drifting clouds, and past the abbey and trees.
+  float cloudlight(vec2 p) {
+    return mix(.3, 1., smoothstep(.34, .56, fbm(p * .0052 + vec2(uMist.w * .006, uMist.w * .002))));
+  }
+  float shadowed(vec3 world, float open) {
     if (uShaded < .5) return open;
     vec3 at = (uShadowMatrix * vec4(world, 1.)).xyz;
     vec2 edge = abs(at.xy - .5);
@@ -92,6 +93,7 @@ export const AIR = /* glsl */`
     }
     return open * sum * .25;
   }
+  float sunlit(vec3 world) { return shadowed(world, cloudlight(world.xz)); }
   // Light from all of the sky, by which way a surface faces.
   vec3 skylight(vec3 n) {
     vec3 up = textureLod(uAir, vec2(.5, .72), 6.).rgb;
@@ -108,9 +110,10 @@ export const AIR = /* glsl */`
     return sum;
   }
   // A matt surface. \`through\` is how much light a thin one passes from behind.
-  vec3 lit(vec3 albedo, vec3 n, vec3 world, float through) {
+  // \`sunny\` is sunlit(world), which is worth working out only once.
+  vec3 lit(vec3 albedo, vec3 n, vec3 world, float through, float sunny) {
     float face = dot(n, uSun);
     float sun = max(face, 0.) + through * max(-face, 0.);
-    return albedo * (skylight(n) + (uLight * sun * sunlit(world) + lamplight(world, n)) * .3183);
+    return albedo * (skylight(n) + (uLight * sun * sunny + lamplight(world, n)) * .3183);
   }
 `;

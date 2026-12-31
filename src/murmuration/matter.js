@@ -72,15 +72,19 @@ export function createMatter(air, extra) {
           // Courses of block, no two quite one colour, with the mortar
           // weathered out. Up close each face is dressed and pitted.
           float near = 1. - smoothstep(25., 150., dist);
+          // Nothing hand-cut is square: beds rise and fall, faces wander.
+          face += (vec2(noise2(face * 1.4), noise2(face * 1.4 + 20.)) - .5) * .085;
+          face.y += .14 * sin(face.y * 2.3) + .07 * sin(face.y * 5.1 + 1.);
           float course = floor(face.y / .45);
           vec2 block = vec2(face.x / (.72 + .3 * hash11(course)) + .5 * course, face.y / .45);
+          float pits_ = fbm(face * 3.1 + 7.);
           vec2 cell = floor(block), in_ = fract(block);
           vec2 joint = min(in_, 1. - in_) * vec2(.85, .45);
-          float mortar = smoothstep(.012, .045, min(joint.x, joint.y));
+          float mortar = smoothstep(.004, .03 + .05 * pits_, min(joint.x, joint.y));
           float tone = hash11(cell.x * 17.3 + cell.y * 131.7), pits = fbm(face * 5.5);
           float weather = fbm(face * .28 + 3.), streak = fbm(vec2(face.x * 1.6, face.y * .12));
           albedo = mix(vec3(.27, .235, .19), vec3(.46, .405, .325), .5 + (tone - .5) * .62 * near + (weather - .5) * .8);
-          albedo *= mix(1., (.5 + .5 * mortar) * (.72 + .5 * pits), near);
+          albedo *= mix(1., (.66 + .34 * mortar) * (.6 + .74 * pits), near);
           albedo *= .62 + .55 * smoothstep(.25, .7, streak);
           // Damp and green at the foot, lichen on the ledges.
           albedo = mix(albedo, vec3(.085, .1, .045), .62 * smoothstep(.46, .72, weather + .5 * exp(-(vWorld.y - 2.) * .4) - .06));
@@ -115,12 +119,13 @@ export function createMatter(air, extra) {
           albedo = vec3(.045);
           rough = .4;
         }
-        vec3 col = lit(albedo, n, vWorld, through) + glow;
+        float sunny = sunlit(vWorld);
+        vec3 col = lit(albedo, n, vWorld, through, sunny) + glow;
         // The sun grazing an edge.
         float graze = pow(clamp(1. - dot(n, view), 0., 1.), 3.) * pow(clamp(dot(-view, uSun), 0., 1.), 3.);
-        col += albedo * uLight * graze * .5 * sunlit(vWorld);
+        col += albedo * uLight * graze * .5 * sunny;
         vec3 h = normalize(view + uSun);
-        col += uLight * (1. - rough) * .05 * pow(max(dot(n, h), 0.), 28.) * sunlit(vWorld);
+        col += uLight * (1. - rough) * .05 * pow(max(dot(n, h), 0.), 28.) * sunny;
         gl_FragColor = vec4(inMist(col, vWorld), 1.);
       }`,
   });

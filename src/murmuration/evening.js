@@ -23,10 +23,10 @@ export function moodOf(type = "") {
 // Which shots suit which mood, in the order they are used (see shots.js).
 const REELS = {
   arrive: ["reeds", "low"],
-  cruise: ["low", "abbey", "crane", "reeds"],
-  build: ["crane", "low", "abbey"],
-  peak: ["low", "crane", "abbey", "nave"],
-  loose: ["far", "reeds", "nave", "abbey"],
+  cruise: ["low", "abbey", "beside", "reeds", "crane", "nave", "bank", "far"],
+  build: ["crane", "beside", "low", "abbey"],
+  peak: ["low", "beside", "abbey", "crane", "nave", "bank"],
+  loose: ["far", "reeds", "bank", "nave", "abbey"],
 };
 
 const TIGHT = { arrive: 0.3, cruise: 0.55, build: 0.6, peak: 0.76, loose: 0.08, roost: 0.4 };
@@ -99,7 +99,7 @@ export function plan(info, bars) {
     lay(from, to, s.mood === "arrive" || s.mood === "roost" ? "cruise" : s.mood);
   }
   if (loop) cuts.push({ bar: bars - Math.min(3, hold / 2), shot: "opening" });
-  else cuts.push({ bar: outro, shot: "dusk" }, { bar: outro + (bars - outro) * 0.64, shot: "night" });
+  else cuts.push({ bar: outro, shot: "dusk" }, { bar: outro + (bars - outro) * 0.7, shot: "night" });
 
   return { loop, bars, spans, introEnd, climax, climb, stoop, burst, settled, outro, cuts };
 }
@@ -148,7 +148,7 @@ export function direct(info, bars) {
       : calm ? mix(5.2, 1.2, p)
         : mix(mix(7, 2.1, smooth(bar, -climax * 0.25, climax)), 0.7, late) - 5.6 * last ** 1.15;
     const dusk = smooth(-sun, -1.6, 3.6);
-    const roost = loop ? 0 : unit((bar - outro) / Math.max(3, (bars - outro) * 0.6));
+    const roost = loop || calm ? 0 : unit((bar - outro) / Math.max(3, (bars - outro) * 0.72));
     // Cloud gathers all through the song and stands highest at the strike.
     const swell = loop ? 0.75 + 0.25 * Math.sin(Math.PI * p) ** 2 : smooth(bar, 0, climax) * (1 - 0.5 * smooth(bar, climax + 2, bars));
     const weather = [0.34 + 0.3 * swell, 0.62 + 0.5 * swell, 0.45 + 0.4 * smooth(p, 0.1, 0.9)];

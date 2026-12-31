@@ -121,19 +121,22 @@ export function buildAbbey(form) {
   for (const s of [-1, 1]) rib(arch(s * 6.15 - 0.95, s * 6.15 + 0.95, 6.4, 10.2, 1.1, 6), 0.1, 0.14, [0, 0, 0.8]);
   rib([[-9.4, 5], [8.8, 5]], 0.16, 0.3, [0, 0, 0.75]);
   rib([[-7.1, 15.1], [-half - 0.9, 15.1]], 0.14, 0.24, [0, 0, 0.75]);
-  // What is left of the tracery: one light complete, one broken off, and
-  // part of the wheel at the head.
-  const mid = -1.2;
-  rib([[mid, sill], [mid, spring + 0.4]], 0.13, 0.2, [0, 0, 0]);
-  rib([[1.2, sill], [1.2, sill + 2.5]], 0.13, 0.2, [0, 0, 0]);
-  rib(arch(-half, mid, sill, spring - 0.3, 1, 8), 0.12, 0.18, [0, 0, 0]);
-  rib(arch(mid, 1.2, sill, spring - 0.3, 1, 8), 0.12, 0.18, [0, 0, 0], 0, 0.42, 0.72);
-  const wheel = Array.from({ length: 25 }, (_, i) => [Math.cos(i / 24 * tau + 0.5) * 1.18, 14 + Math.sin(i / 24 * tau + 0.5) * 1.18]);
-  rib(wheel, 0.12, 0.18, [0, 0, 0], 0, 0.24, 0.93);
-  for (let k = 0; k < 4; k++) {
-    const a = k / 6 * tau + 2.4;
-    rib([[Math.cos(a) * 0.2, 14 + Math.sin(a) * 0.2], [Math.cos(a) * 1.1, 14 + Math.sin(a) * 1.1]], 0.07, 0.12, [0, 0, 0]);
+  // The tracery: a rose of six lights at the head, still whole, carried on
+  // two lancets of which one has lost its shaft.
+  const roseY = 14.35, rose = 1.5;
+  const circle = (r, x = 0, y = roseY) => Array.from({ length: 29 }, (_, i) => [x + Math.cos(i / 28 * tau) * r, y + Math.sin(i / 28 * tau) * r]);
+  rib(circle(rose), 0.13, 0.2, [0, 0, 0]);
+  rib(circle(0.34), 0.07, 0.14, [0, 0, 0]);
+  for (let k = 0; k < 6; k++) {
+    const t = (k + 0.5) / 6 * tau;
+    rib([[Math.cos(t) * 0.36, roseY + Math.sin(t) * 0.36], [Math.cos(t) * rose, roseY + Math.sin(t) * rose]], 0.06, 0.12, [0, 0, 0]);
   }
+  rib([[0, sill], [0, spring + 1.4]], 0.13, 0.2, [0, 0, 0]);
+  rib(arch(-half, 0, sill, spring - 0.6, 1, 8), 0.12, 0.18, [0, 0, 0]);
+  rib(arch(0, half, sill, spring - 0.6, 1, 8), 0.12, 0.18, [0, 0, 0]);
+  rib([[-half / 2, sill], [-half / 2, spring + 1.5]], 0.08, 0.14, [0, 0, 0]);
+  rib([[half / 2, sill], [half / 2, sill + 2.1]], 0.08, 0.14, [0, 0, 0]);
+
   // Buttresses in three stages.
   for (const [x, tall] of [[-9.3, 1], [-4.6, 0.86], [4.6, 0.92]]) {
     box(x, 0, 1.6, 1.5, 6.5 * tall, 1.9);

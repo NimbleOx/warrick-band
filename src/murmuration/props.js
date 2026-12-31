@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { AIR } from "./air.js";
-import { dice, mould, tau, v3 } from "./gl.js";
+import { CUTOUT, dice, mould, tau, v3 } from "./gl.js";
 import { COTTAGE, JETTY, fbm, heightAt } from "./ground.js";
 import { SUN_AZIMUTH } from "./light.js";
 import { createForm } from "./matter.js";
@@ -74,6 +74,10 @@ export function plantTrees(material) {
     growTree({ seed: 19, tall: 13, girth: 0.42, spread: 1.05, lean: -0.1 }), // oak
     growTree({ seed: 77, tall: 11, girth: 0.24, spread: 0.74, lean: 0.06 }), // alder
     growTree({ seed: 402, tall: 10, girth: 0.34, spread: 0.92, droop: 0.34, lean: 0.14 }), // willow
+    // The same three with a fork fewer, for those across the water.
+    growTree({ seed: 19, tall: 13, girth: 0.42, spread: 1.05, lean: -0.1, depth: 7 }),
+    growTree({ seed: 77, tall: 11, girth: 0.24, spread: 0.74, lean: 0.06, depth: 7 }),
+    growTree({ seed: 402, tall: 10, girth: 0.34, spread: 0.92, droop: 0.34, lean: 0.14, depth: 7 }),
   ];
   // kind, x, z, size, turn
   const places = [
@@ -84,7 +88,7 @@ export function plantTrees(material) {
     [1, -60, 14, 0.8, 3.3], [2, -66, 6, 0.7, 0.9], [1, 12, -248, 1, 2.4], [0, 2, -254, 0.9, 4.9], [1, -34, -200, 0.9, 1.2], [2, -40, -206, 0.8, 3.6],
   ];
   return places.map(([kind, x, z, size, turn]) => {
-    const tree = new THREE.Mesh(kinds[kind], material);
+    const tree = new THREE.Mesh(kinds[kind + (z > 50 ? 0 : 3)], material);
     tree.position.set(x, Math.max(0, heightAt(x, z)), z);
     tree.rotation.y = turn;
     tree.scale.setScalar(size);
@@ -283,7 +287,7 @@ export function createDistance(air) {
     strip(points, tall, rng(), 1);
   }
   const hedge = new THREE.Mesh(woods.geometry(), new THREE.ShaderMaterial({
-    uniforms: { ...air, hedge: { value: hedgeTexture() } }, side: THREE.DoubleSide, alphaToCoverage: true,
+    uniforms: { ...air, hedge: { value: hedgeTexture() } }, side: THREE.DoubleSide, ...CUTOUT,
     vertexShader: /* glsl */`
       attribute vec2 at;
       varying vec3 vWorld;

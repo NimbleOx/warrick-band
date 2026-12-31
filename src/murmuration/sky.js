@@ -332,9 +332,9 @@ export function createSky(renderer, air, noise) {
 
         // Break the edges of the cloud map up finer than its texels.
         vec2 at = vec2(acrossAt(atan(dir.x, -dir.z)), sqrt(asin(level) / 1.57079633));
-        vec2 fray = vec2(noise2(at * vec2(3400., 900.)) + noise2(at * vec2(7100., 1900.)) * .5, noise2(at * vec2(3100., 1000.) + 40.) + noise2(at * vec2(6900., 2100.) + 9.) * .5) - .75;
+        vec2 fray = vec2(noise2(at * vec2(1700., 450.)) + noise2(at * vec2(3900., 1050.)) * .5, noise2(at * vec2(1600., 500.) + 40.) + noise2(at * vec2(3700., 1150.) + 9.) * .5) - .75;
         vec4 bank = texture2D(uClouds, at);
-        float ragged = bank.a * (1. - bank.a) * 4.;
+        float ragged = bank.a * (1. - bank.a) * 4. * smoothstep(.1, .45, bank.a);
         bank = texture2D(uClouds, at + fray * ragged * vec2(.0011, .0024));
         col = col * (1. - bank.a) + bank.rgb;
         gl_FragColor = vec4(col, 1.);

@@ -78,14 +78,14 @@ export function createLens(renderer, air) {
         // Droplets throw light forwards: the mist burns near the sun.
         float ahead = .0795775 * (mix(1., .36 / pow(max(1.64 - 1.6 * cosine, 1e-3), 1.5), .62) + .5);
         vec3 around = (skylight(vec3(0., 1., 0.)) * .6 + hazeColour(dir) * .55);
-        float last = from;
+        float last = from, open = cloudlight((uEye + dir * mix(from, to, .4)).xz);
         for (int i = 0; i < 16; i++) {
           float u = (float(i) + dither) / 16.;
           float t = from + (to - from) * u * mix(u, 1., .35);
           vec3 p = uEye + dir * t;
           float d = bank(p) * uMist.y * (t - last);
           float gone = 1. - exp(-d);
-          vec3 light = uLight * ahead * sunlit(p) * 1.25 + around * .8;
+          vec3 light = uLight * ahead * shadowed(p, open) * 1.25 + around * .8;
           for (int k = 0; k < ${"LAMPSN"}; k++) {
             vec3 lamp = uLampAt[k].xyz - p;
             light += uLampLight[k] * .11 / (dot(lamp, lamp) + 1.2);
@@ -144,7 +144,9 @@ export function createLens(renderer, air) {
       }
       sum /= weight;
       shade = mix(1., shade / weight, .8 * (1. - smoothstep(1.5, 5., dot(sharp.rgb, vec3(.3, .5, .2)))));
-      gl_FragColor = vec4(sharp.rgb * shade * sum.a + sum.rgb, 1.);
+      // What the frame's alpha lacks is birds, which fly above the mist.
+      float birds = clamp(1. - sharp.a, 0., 1.) * .94;
+      gl_FragColor = vec4(sharp.rgb * shade * mix(sum.a, 1., birds) + sum.rgb * (1. - birds), 1.);
     }`);
 
   // A lens blur. Each neighbour lands here if its own circle of confusion
@@ -160,8 +162,8 @@ export function createLens(renderer, air) {
       vec3 sum = texture2D(picture, st).rgb;
       float total = 1.;
       float spin = weave(gl_FragCoord.xy) * 6.2831853;
-      for (int i = 0; i < 44; i++) {
-        float k = sqrt((float(i) + .5) / 44.), a = spin * .12 + float(i) * 2.39996;
+      for (int i = 0; i < 34; i++) {
+        float k = sqrt((float(i) + .5) / 34.), a = spin * .12 + float(i) * 2.39996;
         vec2 at = st + vec2(cos(a) * .94, sin(a) * 1.06) * k * most / uSize;
         float other = farAt(at), blur = circle(other);
         if (other > z + .02 * z) blur = min(blur, mine * 1.3);

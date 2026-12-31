@@ -22,9 +22,9 @@ const FALCON = {
   trail: (s) => -0.1 + 0.02 * s - 0.05 * Math.max(0, s - 0.4),
 };
 
-function build({ rings, beak, tail, shoulder, lead, trail }, fine) {
+function build({ rings, beak, tail, shoulder, lead, trail }) {
   const form = mould({ limb: 3, at: 2 });
-  const sides = fine ? 10 : 6;
+  const sides = 8;
   const point = ([x, h, w, y], k) => {
     const a = k / sides * tau;
     return v3(x, y + Math.cos(a) * h, Math.sin(a) * w);
@@ -50,7 +50,7 @@ function build({ rings, beak, tail, shoulder, lead, trail }, fine) {
     form.quad(p(0, -1), p(0, 1), p(0.94, 1), p(0.94, -1), { limb: [0, 0, 2], at: [[0, 0], [0, 1], [1, 1], [1, 0]] }, Array(4).fill(v3(0, 1, 0)));
     form.triangle(p(0.94, -1), p(0.94, 1), p(1.02, 0), { limb: [0, 0, 2], at: [1, 0.5] }, Array(3).fill(v3(0, 1, 0)));
   }
-  const [sx, sy, sz] = shoulder, out = fine ? 14 : 8, deep = 3;
+  const [sx, sy, sz] = shoulder, out = 9, deep = 3;
   for (const side of [-1, 1]) {
     const p = (i, j) => {
       const s = i / out, c = j / deep, front = lead(s), back = trail(s);
@@ -66,8 +66,8 @@ function build({ rings, beak, tail, shoulder, lead, trail }, fine) {
   }
   return form.geometry();
 }
-export const starlingShape = () => build(STARLING, true);
-export const falconShape = () => build(FALCON, true);
+export const starlingShape = () => build(STARLING);
+export const falconShape = () => build(FALCON);
 
 /** A starling a few pixels across: a dart and two hinged blades. */
 export function speckShape() {

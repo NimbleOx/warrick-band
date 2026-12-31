@@ -70,7 +70,7 @@ const SHOTS = {
     const eye = add(add(WINDOW_AT, s, -back), [1.6 * (0.5 - e.u) * 2.4, 0, 0]);
     eye[1] = Math.max(3.7, eye[1]);
     // Lean towards wherever the birds are, so that they share the frame.
-    const over = Math.max(-0.5, Math.min(1, (f.core[0] - WINDOW_AT[0]) / 110));
+    const over = Math.max(-1.1, Math.min(1, (f.core[0] - WINDOW_AT[0]) / 110));
     return { eye, look: add(WINDOW_AT, [4 + 24 * over, 12, 0]), fov: Math.min(42, 2 * Math.atan(36 / back) * 57.3), focus: back, bite: 6, blur: 0.012 };
   },
   // From inside the walls, up past the arcade to the birds.
@@ -91,6 +91,20 @@ const SHOTS = {
       look: [mix(-30, f.core[0], 0.4), mix(20, f.core[1], 0.42), mix(-130, f.core[2], 0.3)], fov: 42, focus: 220, bite: 2, blur: 0.008,
     };
   },
+  // Flying alongside, the whole flock drawn against the sunset.
+  beside: (e, f) => {
+    const [sx, , sz] = sunDirection(0), swing = mix(-0.42, 0.3, smooth(e.u)) * (e.nth % 2 ? 1 : -1), back = mix(112, 92, e.u);
+    const x = sx * Math.cos(swing) - sz * Math.sin(swing), z = sz * Math.cos(swing) + sx * Math.sin(swing);
+    return {
+      eye: [f.core[0] - x * back, Math.max(16, f.core[1] - 8 + 12 * e.u), f.core[2] - z * back],
+      look: [f.core[0], f.core[1] - 7, f.core[2]], fov: 50, focus: back, bite: 2, blur: 0.009, roll: 0.05 * Math.sin(e.held * 0.35),
+    };
+  },
+  // From the cottage's side of the water, across to the abbey.
+  bank: (e, f) => ({
+    eye: [mix(39, 33, e.u), 1.3 + 0.5 * e.u, mix(-101, -96, e.u)],
+    look: [mix(-66, f.core[0], 0.42), mix(24, f.core[1], 0.42), mix(-112, f.core[2], 0.42)], fov: 60, focus: 110, bite: 2.2, blur: 0.012,
+  }),
   // Riding in the cloud, just behind its core and under its near side.
   inside: (e, f) => {
     const sway = Math.sin(e.held * 0.5), back = mix(44, 26, smooth(e.u));

@@ -25,7 +25,7 @@ export const fbm = (x, z) => (noise(x, z) + 0.5 * noise(2.03 * x + 11, 2.03 * z 
 // the setting sun behind it.
 export const ABBEY = { x: -84, z: -92, turn: 0.5, floor: 2.3 };
 export const COTTAGE = { x: 58, z: -132, turn: -0.35, floor: 1.5 };
-export const JETTY = { from: [15.5, 74], to: [3.6, 63.5] };
+export const JETTY = { from: [20, 78], to: [3.6, 63.5] };
 // Firm ground, and how high it stands: x, z, radius, height.
 export const ISLES = [
   [ABBEY.x - 6, ABBEY.z - 8, 40, ABBEY.floor], [COTTAGE.x + 6, COTTAGE.z - 4, 30, COTTAGE.floor],

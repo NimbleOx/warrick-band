@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { AIR } from "./air.js";
-import { dice, tau } from "./gl.js";
+import { CUTOUT, dice, tau } from "./gl.js";
 import { ABBEY, COTTAGE, JETTY, channel, fbm, heightAt, noise, shore } from "./ground.js";
 import { STANDS } from "./shots.js";
 import { createForm, createMatter, createShadow } from "./matter.js";
@@ -46,8 +46,9 @@ function banks(air) {
         float tuft = noise2(vWorld.xz * 6.) + .5 * noise2(vWorld.xz * 13.);
         n = normalize(n + vec3(noise2(vWorld.xz * 4.) - .5, 0., noise2(vWorld.xz * 4. + 31.) - .5) * .9 * dry);
         albedo *= .62 + .5 * tuft;
-        vec3 col = lit(albedo, n, vWorld, .25 * dry);
-        col += albedo * uLight * .35 * dry * pow(clamp(dot(-view, uSun), 0., 1.), 3.) * sunlit(vWorld);
+        float sunny = sunlit(vWorld);
+        vec3 col = lit(albedo, n, vWorld, .25 * dry, sunny);
+        col += albedo * uLight * .35 * dry * pow(clamp(dot(-view, uSun), 0., 1.), 3.) * sunny;
         // Mud holds a film of water that mirrors the sky.
         float wet = (1. - dry) * smoothstep(.42, .7, grain + .1) * (1. - uMirror) * smoothstep(.5, .1, vBack * .3);
         vec3 r = reflect(-view, normalize(mix(n, vec3(0., 1., 0.), .85)));
@@ -146,7 +147,7 @@ function water(air, mirror, rings) {
 // half a width, `y` the height along the stem and `z` how far it leans out,
 // all as fractions of its height. The plume is a wide strip that the shader
 // combs into feathers.
-function reedShape() {
+function reedShape(fine) {
   const points = [], parts = [], faces = [];
   const add = (x, y, z, part, across, along) => {
     points.push(x, y, z);
@@ -162,10 +163,12 @@ function reedShape() {
       last = pair;
     }
   };
-  strip(5, (t) => [0.0026 * (1 - 0.55 * t), t * 0.9, 0], 0);
-  [[0.2, 1, 0.3], [0.36, -1, 0.36], [0.5, 1, 0.34], [0.63, -1, 0.28], [0.75, 1, 0.2]].forEach(([from, side, long]) =>
-    strip(5, (t) => [0.0052 * Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.08)) ** 0.7 + 0.0002, from + long * (0.95 * t - 0.86 * t * t), side * (0.01 + long * 0.78 * t)], 1));
-  strip(7, (t) => [0.03 * Math.sin(Math.PI * (0.06 + 0.93 * t)) ** 0.75 + 0.0006, 0.83 + 0.21 * t - 0.115 * t * t, 0.16 * t * t], 2);
+  // From across the water a reed is a stem, three blades and a plume.
+  const blades = [[0.2, 1, 0.3], [0.36, -1, 0.36], [0.5, 1, 0.34], [0.63, -1, 0.28], [0.75, 1, 0.2]];
+  strip(fine ? 5 : 1, (t) => [0.0026 * (1 - 0.55 * t), t * 0.9, 0], 0);
+  (fine ? blades : blades.slice(1, 4)).forEach(([from, side, long]) =>
+    strip(fine ? 5 : 2, (t) => [0.0052 * Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.08)) ** 0.7 + 0.0002, from + long * (0.95 * t - 0.86 * t * t), side * (0.01 + long * 0.78 * t)], 1));
+  strip(fine ? 7 : 3, (t) => [0.03 * Math.sin(Math.PI * (0.06 + 0.93 * t)) ** 0.75 + 0.0006, 0.83 + 0.21 * t - 0.115 * t * t, 0.16 * t * t], 2);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
   geometry.setAttribute("part", new THREE.Float32BufferAttribute(parts, 3));
@@ -213,7 +216,8 @@ const REED_LIGHT = /* glsl */`
 
 function reeds(air, count) {
   const rng = dice(5117);
-  const roots = new Float32Array(count * 4), traits = new Float32Array(count * 4);
+  // Two kinds: whole ones near where the camera stands, plainer ones elsewhere.
+  const kinds = [{ roots: [], traits: [] }, { roots: [], traits: [] }];
   let placed = 0;
   for (let tries = 0; placed < count && tries < count * 14; tries++) {
     // Thickest along the channel, where the camera goes.
@@ -230,14 +234,12 @@ function reeds(air, count) {
     const water = shore(x, z);
     if (rng() > growth(water, x, z) || clear(x, z)) continue;
     const away = Math.hypot(x + 3, z - 60);
-    roots.set([x, Math.max(-0.35, heightAt(x, z, water)), z, (1.75 + 0.9 * rng()) * tallAt(x, z) * (water > 0 ? 0.82 : 1)], placed * 4);
+    const kind = kinds[STANDS.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 15) ? 0 : 1];
+    kind.roots.push(x, Math.max(-0.35, heightAt(x, z, water)), z, (1.75 + 0.9 * rng()) * tallAt(x, z) * (water > 0 ? 0.82 : 1));
     // Farther stalks stand for several: wider, so that the bed keeps its weight.
-    traits.set([rng() * tau, rng(), 1 + Math.min(3, away / 70), rng()], placed * 4);
+    kind.traits.push(rng() * tau, rng(), 1 + Math.min(3, away / 70), rng());
     placed++;
   }
-  const geometry = reedShape();
-  geometry.setAttribute("root", new THREE.InstancedBufferAttribute(roots, 4));
-  geometry.setAttribute("trait", new THREE.InstancedBufferAttribute(traits, 4));
   const material = new THREE.ShaderMaterial({
     uniforms: air, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
@@ -289,9 +291,12 @@ function reeds(air, count) {
         gl_FragColor = vec4(inMist(reedColour(vWorld, vUp, vTone, plume, thin) * dark, vWorld), 1.);
       }`,
   });
-  const mesh = new THREE.InstancedMesh(geometry, material, placed);
-  mesh.frustumCulled = false;
-  return mesh;
+  return kinds.map(({ roots, traits }, i) => {
+    const geometry = reedShape(i === 0);
+    geometry.setAttribute("root", new THREE.InstancedBufferAttribute(new Float32Array(roots), 4));
+    geometry.setAttribute("trait", new THREE.InstancedBufferAttribute(new Float32Array(traits), 4));
+    return new THREE.InstancedMesh(geometry, material, roots.length / 4);
+  });
 }
 
 // Beyond the nearest banks the beds are made of cards of this: a stand of
@@ -359,13 +364,13 @@ function stands(air, count) {
   geometry.setAttribute("root", new THREE.InstancedBufferAttribute(roots, 4));
   geometry.setAttribute("trait", new THREE.InstancedBufferAttribute(traits, 4));
   const material = new THREE.ShaderMaterial({
-    uniforms: { ...air, uStand: { value: standTexture() } }, side: THREE.DoubleSide, alphaToCoverage: true,
+    uniforms: { ...air, uStand: { value: standTexture() } }, side: THREE.DoubleSide, ...CUTOUT,
     vertexShader: /* glsl */`
       uniform vec4 uMist;
       attribute vec4 root, trait;
       varying vec3 vWorld;
       varying vec2 vUv;
-      varying float vTone, vNear, vFar;
+      varying float vTone, vNear, vFar, vSteep, vSide;
       void main() {
         vec3 foot = root.xyz;
         vec2 toEye = normalize(cameraPosition.xz - foot.xz + vec2(1e-3));
@@ -382,6 +387,8 @@ function stands(air, count) {
         vec3 world = foot + across * position.x * trait.x * (1. + .5 * steep) + rise * position.y * root.w * (1. + .5 * steep)
           + vec3(-.93, 0., .3) * (.06 + .2 * gust) * position.y * position.y;
         vWorld = world;
+        vSteep = steep;
+        vSide = position.x * 2.;
         vUv = vec2(trait.y + uv.x * trait.z * trait.x / 9., uv.y);
         vTone = trait.w;
         float far = distance(cameraPosition, foot);
@@ -395,7 +402,7 @@ function stands(air, count) {
       uniform sampler2D uStand;
       varying vec3 vWorld;
       varying vec2 vUv;
-      varying float vTone, vNear, vFar;
+      varying float vTone, vNear, vFar, vSteep, vSide;
       void main() {
         if (uMirror > .5 && vWorld.y < 0.) discard;
         vec4 t = texture2D(uStand, vUv);
@@ -403,6 +410,9 @@ function stands(air, count) {
         // stalks close to.
         float cover = t.a * 1.5 + vFar * (1.1 - 1.7 * vUv.y) + .8 * smoothstep(.3, 0., vUv.y);
         cover += .5 * smoothstep(.22, 0., vUv.y);
+        // From above, a card has no foot and no ends: only tops, thinning out.
+        float above = smoothstep(.12, .4, vSteep), torn = noise2(vWorld.xz * 2.3) * .5;
+        cover -= above * (1.5 * smoothstep(.42 + torn * .4, .02, vUv.y) + 1.6 * smoothstep(.5 + torn, 1., abs(vSide)));
         cover = smoothstep(.34, .72, cover) * vNear;
         if (cover < .05) discard;
         float tone = clamp(mix(t.r / max(t.a, .1), .7, vFar * .6) * .7 + .5 * vTone - .1, 0., 1.);
@@ -424,21 +434,24 @@ export function createMarsh(renderer, scene, air, mirror) {
   buildHomestead(wood);
   const solid = [stone, wood].map((form) => new THREE.Mesh(form.geometry(), matter));
   const trees = plantTrees(matter);
-  const near = reeds(air, 78000), far = stands(air, 46000);
+  const plants = [...reeds(air, 78000), stands(air, 46000)], counts = plants.map((mesh) => mesh.count);
   const pool = water(air, mirror, rings);
-  const still = [...banks(air), ...createDistance(air), ...solid, ...trees, near, far, createFlames(air)];
+  const still = [...banks(air), ...createDistance(air), ...solid, ...trees, ...plants, createFlames(air)];
   for (const mesh of still) mesh.frustumCulled = false;
   scene.add(...still, pool);
   const shadow = createShadow(renderer, air);
   for (const mesh of [...solid, ...trees]) shadow.cast(mesh);
-  const count = near.count;
+  // Plants are placed in no order, so any prefix of them is a thinner marsh.
+  const thin = (share) => plants.forEach((mesh, i) => { mesh.count = Math.round(counts[i] * share); });
+  let share = 1;
   return {
     shadow, rings, hearth,
+    set plants(value) { share = value; },
     // The water can't appear in its own reflection, and a mirrored reed
     // doesn't need its every neighbour.
     mirrored(on) {
       pool.visible = !on;
-      near.count = on ? Math.round(count * 0.6) : count;
+      thin(on ? share * 0.6 : share);
     },
     dispose: () => shadow.dispose(),
   };

@@ -14,7 +14,7 @@ import { SQUASH } from "./wheel.js";
 const ACROSS = 512;
 export const MOST = ACROSS * 256;
 export const HISTORY = 128;
-const NEAR = 30000; // birds that have a model to turn into
+const NEAR = 0.27; // the share of birds that have a model to turn into
 const CLOSE = 46; // metres from the lens at which they do
 const KINDS = { thunder: 1, crack: 2, tick: 3 };
 
@@ -176,7 +176,7 @@ const FLIGHT = /* glsl */`
     // Last of all they pour down a narrowing spout into the reeds, the
     // lowest birds first.
     float order = clamp(.5 + .32 * (q.z / 26.) + .5 * (b.z - .5), 0., 1.);
-    float pour = clamp(uFate.y * 2.5 - order * 1.5, 0., 1.);
+    float pour = clamp(uFate.y * 1.55 - order * .55, 0., 1.);
     if (pour > 0.) {
       float e = pour * pour * (3. - 2. * pour);
       vec3 site = uRoost + vec3(a.y * 11., 1. + 1.5 * b.w, a.z * 7.);
@@ -185,7 +185,7 @@ const FLIGHT = /* glsl */`
       vec3 control = 2. * neck - .5 * (pos + site);
       vec3 path = (1. - e) * (1. - e) * pos + 2. * (1. - e) * e * control + e * e * site;
       vec3 tangent = 2. * (1. - e) * (control - pos) + 2. * e * (site - control);
-      float screw = e * 9. + turn;
+      float screw = e * 6. + turn;
       float wide = 5. * sin(e * 3.14159) * (.4 + b.w);
       path += vec3(cos(screw), 0., sin(screw)) * wide;
       fwd = normalize(mix(fwd, normalize(tangent + vec3(-sin(screw), 0., cos(screw)) * wide * 2.), smoothstep(0., .15, pour)));
@@ -217,6 +217,7 @@ const FLIGHT = /* glsl */`
 const PERCH = /* glsl */`
   uniform sampler2D uPlace, uFlight, uShine;
   uniform float uTime, uPixel, uSize, uBeat;
+  uniform int uNear;
   attribute vec3 limb;
   float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
   ${WINGBEAT}
@@ -281,14 +282,14 @@ const PLUMAGE = /* glsl */`
       else {
         float pale = smoothstep(.02, -.02, vBody.y - .02 * smoothstep(.1, .2, vBody.x));
         float bars = smoothstep(.4, .6, fract(vBody.x * 34. + .5 * dots));
-        albedo = mix(vec3(.07, .08, .095), mix(vec3(.44, .38, .3), vec3(.12, .1, .09), bars * .75 * smoothstep(.14, .06, vBody.x)), pale);
+        albedo = mix(vec3(.05, .056, .066), mix(vec3(.26, .235, .2), vec3(.14, .125, .11), bars * .6 * smoothstep(.14, .06, vBody.x)), pale);
         // The dark hood and moustache.
         albedo = mix(albedo, vec3(.03, .033, .04), smoothstep(.165, .185, vBody.x) * smoothstep(-.022, .006, vBody.y));
-        if (vLimb.z > 1.5) albedo = mix(vec3(.07, .07, .078), vec3(.15, .14, .13), smoothstep(.3, .7, fract(vAt.x * 6.)));
+        if (vLimb.z > 1.5) albedo = mix(vec3(.05, .052, .06), vec3(.085, .083, .083), smoothstep(.3, .7, fract(vAt.x * 6.)));
       }
       if (vLimb.z > 1.5) through = .5;
     }
-    col = lit(albedo, n, vWorld, 0.);
+    col = lit(albedo, n, vWorld, 0., 1.);
     // Backlit wings glow the colour of strong tea.
     float behind = max(dot(-n, uSun), 0.);
     col += uLight * vec3(.2, .1, .042) * through * behind * (.3 + .8 * grain) * .3183 * .75;
@@ -355,11 +356,15 @@ export function createBirds(scene, air, renderer) {
   const uniforms = {
     ...air, uWing: { value: wing }, uBarred: { value: 0 },
     uPlace: { value: state.textures[0] }, uFlight: { value: state.textures[1] }, uShine: { value: state.textures[2] },
-    uTime: { value: 0 }, uSize: { value: 0.6 }, uBeat: { value: 1 },
+    uTime: { value: 0 }, uNear: { value: 0 }, uSize: { value: 0.6 }, uBeat: { value: 1 },
   };
   // The many: dark darts, a few pixels each.
   const specks = new THREE.InstancedMesh(speckShape(), new THREE.ShaderMaterial({
-    uniforms, side: THREE.DoubleSide, transparent: true, depthWrite: false, premultipliedAlpha: true,
+    uniforms, side: THREE.DoubleSide, transparent: true, depthWrite: false,
+    // Too small to be in the depth, so they leave their cover in the frame's
+    // alpha instead: the lens draws the mist behind them, not over them.
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */`
       ${PERCH}
       varying vec3 vNormal, vWorld, vShine;
@@ -369,7 +374,7 @@ export function createBirds(scene, air, renderer) {
         float dist = length(bird.place.xyz - cameraPosition);
         // Close to, a bird is either drawn properly by the other mesh or
         // keeps out of the way.
-        float hide = gl_InstanceID < ${NEAR} ? step(dist, ${CLOSE.toFixed(1)}) : smoothstep(${(CLOSE + 10).toFixed(1)}, ${(CLOSE - 12).toFixed(1)}, dist);
+        float hide = gl_InstanceID < uNear ? step(dist, ${CLOSE.toFixed(1)}) : smoothstep(${(CLOSE + 10).toFixed(1)}, ${(CLOSE - 12).toFixed(1)}, dist);
         if (bird.place.w <= .001 || hide >= 1.) { gl_Position = vec4(2., 2., 2., 1.); return; }
         vec3 p = position, n = normal;
         pose(bird, p, n);
@@ -424,7 +429,7 @@ export function createBirds(scene, air, renderer) {
         gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.);
       }`,
     fragmentShader: `${AIR}${PLUMAGE}`,
-  }), NEAR);
+  }), Math.ceil(MOST * NEAR));
   for (const mesh of [specks, models]) {
     mesh.frustumCulled = false;
     mesh.count = 0;
@@ -519,7 +524,9 @@ export function createBirds(scene, air, renderer) {
     uniforms.uBeat.value = 0.35 + 0.65 * motion;
     specks.count = flocks.length ? Math.min(MOST, count) : 0;
     // Models only when the camera is anywhere near the birds.
-    models.count = close ? Math.min(NEAR, specks.count) : 0;
+    models.count = uniforms.uNear.value = close ? Math.round(specks.count * NEAR) : 0;
+    // Fewer birds are each a little larger, so the flock keeps its weight.
+    uniforms.uSize.value = 0.6 * (110000 / Math.max(1, count)) ** 0.24;
     const height = Math.ceil(specks.count / ACROSS);
     if (!height) return;
     const before = renderer.getRenderTarget();

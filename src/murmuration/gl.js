@@ -24,6 +24,13 @@ export function noiseTexture(size = 256) {
   return texture;
 }
 
+// For cut-out materials: their alpha is only for coverage, and must not reach
+// the frame, where it says how much of a pixel is birds (see lens.js).
+export const CUTOUT = {
+  alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor,
+  blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+};
+
 const VERTEX = /* glsl */`
   varying vec2 st;
   void main() {

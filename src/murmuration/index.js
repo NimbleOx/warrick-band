@@ -1,12 +1,13 @@
 import * as THREE from "three";
 import { createAir } from "./air.js";
-import { MOST, createBirds } from "./birds.js";
+import { createBirds } from "./birds.js";
 import { direct } from "./evening.js";
 import { arrivals, castFlocks, readParts } from "./flocks.js";
 import { clamp, damp, noiseTexture, smoothstep } from "./gl.js";
 import { createLens } from "./lens.js";
 import { SUNSHINE, exposureAt, sunDirection, sunlight } from "./light.js";
 import { RINGS, createMarsh } from "./marsh.js";
+import { LEVELS, createPace } from "./pace.js";
 import { HEARTH_AT, LANTERN_AT } from "./props.js";
 import { createScore } from "./score.js";
 import { falconAt, shoot } from "./shots.js";
@@ -42,10 +43,10 @@ export function createScene(canvas, feeds) {
   let song, score, evening, windows = [], cast = [];
   let disposed = false;
   let time = 0, idle = 0, idleTurn = 0, energy = 0, low = 0, stir = 0.2, struck = 0, ring = 0;
-  // Start with a full sky and step down on a slow GPU: birds, then pixels.
-  let flockSize = 110000, scale = 1, frames = 0, seconds = 0;
+  const pace = createPace();
+  let level = LEVELS[0];
   const look = new THREE.Vector2();
-  let grab;
+  let grab, pinned;
   canvas.style.cursor = "grab";
   canvas.style.touchAction = "pan-y";
   const onDown = (e) => {
@@ -64,7 +65,6 @@ export function createScene(canvas, feeds) {
   const onRestore = () => {
     sky.reset();
     marsh.shadow.reset();
-    frames = seconds = 0;
   };
   const listeners = { pointerdown: onDown, pointermove: onMove, lostpointercapture: onUp, dblclick: onReset, webglcontextrestored: onRestore };
   for (const [name, listener] of Object.entries(listeners)) canvas.addEventListener(name, listener);
@@ -91,21 +91,6 @@ export function createScene(canvas, feeds) {
     } catch (error) {
       console.warn("Murmuration couldn't read the tracks:", error);
     }
-  }
-
-  // On a slow GPU, thin the flock after a sustained dip below 28 frames a
-  // second, then give up pixels. One stall changes nothing, and a tab in the
-  // background, drawn about once a second, is not a slow GPU.
-  function pace(dt, playing) {
-    if (dt > 0.09) return void (frames = seconds = 0);
-    if (!playing || (flockSize <= 16000 && scale <= 0.62)) return;
-    seconds += dt;
-    if (++frames < 45) return;
-    if (seconds > frames / 28) {
-      if (flockSize > 16000) flockSize = Math.round(flockSize * 0.68);
-      else scale *= 0.8;
-    }
-    frames = seconds = 0;
   }
 
   const sunAbove = new THREE.Color(), target = new THREE.Vector3(), forward = new THREE.Vector3();
@@ -171,7 +156,8 @@ export function createScene(canvas, feeds) {
     const e = evening(at.step, calm);
     const notes = score ? score.sample(at.step) : REST;
     time += dt * (calm ? 0.4 : 1);
-    pace(dt, at.playing);
+    level = pinned ?? pace(dt, at.playing);
+    marsh.plants = level.plants;
 
     // The live mix lights the evening and stirs the birds. With nothing
     // playing the flock idles on its own clock.
@@ -191,7 +177,7 @@ export function createScene(canvas, feeds) {
 
     const night = light(e);
 
-    const pixels = Math.min(f.dpr, 2, Math.sqrt(1900000 / (f.w * f.h))) * (at.playing ? scale : 1);
+    const pixels = Math.min(f.dpr, 2, Math.sqrt(1900000 / (f.w * f.h))) * level.pixels;
     const w = Math.round(f.w * pixels), h = Math.round(f.h * pixels);
     lens.resize(w, h);
     const view = import.meta.env.DEV && window.__view;
@@ -218,7 +204,7 @@ export function createScene(canvas, feeds) {
     birds.fly(renderer, {
       score, step: at.step, flock, evening: e, windows, clock, speed, stir, motion, time, strike: calm ? -99 : e.strike,
       spread: (1.22 - 0.5 * gather) * (1 + 0.05 * Math.sin(0.13 * clock)),
-      count: flockSize, dark: clamp(0.75 * low, 0, 1), roost: ROOST, close: shot.near,
+      count: level.birds, dark: clamp(0.75 * low, 0, 1), roost: ROOST, close: shot.near,
     });
     hunting(e, flock);
 
@@ -265,18 +251,18 @@ export function createScene(canvas, feeds) {
     // the scene thinks is going on. window.__view = { eye, look, fov } moves
     // the camera.
     window.__murmuration = {
-      canvas, renderer, camera, setSong,
+      canvas, renderer, camera, scene, setSong, frame,
       shot(width = 960, height = 720, count = 2, extra = {}) {
         for (let i = 0; i < count; i++) frame({ w: width, h: height, dpr: 1, dt: 1 / 60, calm: false, spectrum: null, hzPerBin: 1, ...extra });
         return canvas.toDataURL("image/jpeg", 0.92);
       },
       state: () => ({
-        flockSize, scale, parts: score?.parts ?? 0, plan: evening?.plan, windows,
+        level, parts: score?.parts ?? 0, plan: evening?.plan, windows,
         flocks: cast.map(({ label, family, lead, share }, k) => ({ label, family, lead, share: +share.toFixed(3), first: score?.firsts[k] })),
         info: renderer.info.render, memory: renderer.info.memory,
       }),
       at: (bar) => evening(bar * 16),
-      set size(value) { flockSize = Math.min(MOST, value); },
+      set level(index) { pinned = LEVELS[index]; },
       // Where the first `count` birds are, to check that nothing jumps between frames.
       places(count = 4096) {
         const out = new Float32Array(count * 4);
