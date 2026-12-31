@@ -1,810 +1,475 @@
-// The painting is planned before a note sounds. Each part gets a subject: a
-// set of places where its brush may land, sorted by height on the page. A
-// note takes the free place nearest its pitch and is drawn there for as long
-// as it sounds, so the picture at any position is a function of the notes
-// before it. A seek shows the right painting without replaying anything.
+// The painter. From the study of the country it plans every brushstroke of
+// the finished picture, then hands each one to a note of the song. The work
+// goes the way a painting does: ink drawing, thin washes of colour, solid
+// colour, form, detail and last the light. By the end of the song every
+// stroke has been laid, whoever was playing.
 //
-// Everything here is in page units (the sheet is 16 by 12, origin at its
-// centre) plus a depth behind the sheet. No WebGL.
-import { grounds } from "./brushes.js";
+// Page units throughout (see land.js). No WebGL.
+import { FIELD, HORIZON, LAYERS, dice, lerp, mix } from "./land.js";
+import { BRUSH, PASS, boat, cranes, grasses, greatTree, line, mark, smallTree, village } from "./subjects.js";
 
-export const BRUSH = { line: 0, wash: 1, dry: 2, blot: 3, spatter: 4, leaf: 5, fan: 6, bird: 7, ripple: 8, mist: 9 };
-export const TINT = { ink: 0, indigo: 1, malachite: 2, ochre: 3, pine: 4, spring: 5, vermilion: 6, peach: 7, water: 8 };
-export const SUN = { x: -1.5, y: 2.55 };
-export const SPAN = 32; // page units covered by the ridge profiles
-export const SAMPLES = 512;
-
+export { BRUSH, PASS };
+export const STRIDE = 20; // floats per stroke, five texels
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
-const lerp = (a, b, t) => a + (b - a) * t;
 
-export function dice(seed) {
-  seed >>>= 0;
-  return () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
+/** Reads the study: colour, coverage and the run of the surface at a point of the page. */
+export function reader({ w, h, layers }) {
+  const index = (x, y) => {
+    const i = clamp(Math.floor((x / FIELD.x * 0.5 + 0.5) * w), 0, w - 1), j = clamp(Math.floor((y / FIELD.y * 0.5 + 0.5) * h), 0, h - 1);
+    return (j * w + i) * 4;
   };
+  const get = {};
+  for (const id of LAYERS) {
+    const { colour, run } = layers[id];
+    get[id] = {
+      cover: (x, y) => colour[index(x, y) + 3] / 255,
+      colour(x, y) {
+        const k = index(x, y);
+        return [colour[k] / 255, colour[k + 1] / 255, colour[k + 2] / 255];
+      },
+      light(x, y) {
+        const k = index(x, y);
+        return (colour[k] * 0.3 + colour[k + 1] * 0.59 + colour[k + 2] * 0.11) / 255;
+      },
+      run(x, y) {
+        const k = index(x, y), a = run[k] / 127.5 - 1, b = run[k + 1] / 127.5 - 1, l = Math.hypot(a, b) || 1;
+        return [a / l, b / l];
+      },
+      busy: (x, y) => run[index(x, y) + 2] / 255,
+      depth: (x, y) => run[index(x, y) + 3] / 255,
+    };
+  }
+  return get;
 }
 
-export function seedOf(text) {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return h >>> 0;
+// Follow the surface from a point, half the length each way, stopping at an
+// edge or where the colour stops belonging to this stroke.
+function trace(field, x, y, length, stray) {
+  const [cr, cg, cb] = field.colour(x, y);
+  const ends = [];
+  const step = length / 6;
+  for (const way of [-1, 1]) {
+    let px = x, py = y, [dx, dy] = field.run(x, y);
+    dx *= way; dy *= way;
+    const path = [];
+    for (let i = 0; i < 3; i++) {
+      const nx = px + dx * step, ny = py + dy * step;
+      if (field.cover(nx, ny) < 0.5) break;
+      const [r, g, b] = field.colour(nx, ny);
+      if (Math.abs(r - cr) + Math.abs(g - cg) + Math.abs(b - cb) > stray) break;
+      px = nx; py = ny;
+      path.push([px, py]);
+      let [ex, ey] = field.run(px, py);
+      if (ex * dx + ey * dy < 0) { ex = -ex; ey = -ey; }
+      const l = Math.hypot(dx + ex, dy + ey) || 1;
+      dx = (dx + ex) / l; dy = (dy + ey) / l;
+    }
+    ends.push(path);
+  }
+  const points = [...ends[0].reverse(), [x, y], ...ends[1]];
+  if (points.length < 2) return null;
+  const n = points.length - 1;
+  return [0, 1 / 3, 2 / 3, 1].map((t) => {
+    const f = t * n, i = Math.min(n - 1, Math.floor(f)), k = f - i;
+    return [lerp(points[i][0], points[i + 1][0], k), lerp(points[i][1], points[i + 1][1], k)];
+  });
 }
 
-function noise1(x, seed) {
-  const i = Math.floor(x), f = x - i;
-  const at = (n) => {
-    let h = Math.imul(n ^ seed, 374761393);
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+// How each sheet is worked, pass by pass:
+// [spacing, half width, length, opacity, how much the study must be doing there]
+const WORK = {
+  sky: { wash: [0.95, 0.72, 4.2, 0.4, 0], body: [0.42, 0.25, 1.9, 0.8, 0], form: [0.27, 0.12, 0.95, 0.72, 0.16], detail: [0.17, 0.055, 0.55, 0.7, 0.36] },
+  far: { wash: [0.7, 0.5, 2.2, 0.42, 0], body: [0.3, 0.17, 0.9, 0.82, 0], form: [0.19, 0.08, 0.5, 0.75, 0.2], detail: [0.13, 0.034, 0.3, 0.7, 0.34] },
+  peaks: { wash: [0.62, 0.44, 1.9, 0.45, 0], body: [0.23, 0.125, 0.75, 0.88, 0], form: [0.125, 0.056, 0.4, 0.88, 0.16], detail: [0.078, 0.025, 0.23, 0.88, 0.3] },
+  lake: { wash: [0.75, 0.42, 3.4, 0.45, 0], body: [0.25, 0.1, 1.5, 0.85, 0], form: [0.15, 0.045, 0.85, 0.8, 0.2], detail: [0.115, 0.02, 0.5, 0.75, 0.36] },
+  shore: { wash: [0.5, 0.36, 1.5, 0.45, 0], body: [0.2, 0.11, 0.55, 0.9, 0], form: [0.11, 0.055, 0.26, 0.9, 0.1], detail: [0.075, 0.028, 0.14, 0.9, 0.24] },
+  near: { wash: [0.65, 0.5, 1.9, 0.5, 0], body: [0.27, 0.16, 0.8, 0.92, 0], form: [0.155, 0.075, 0.42, 0.9, 0.12], detail: [0.1, 0.032, 0.24, 0.9, 0.3] },
+};
+const AREA = { sky: "sky", far: "far", peaks: "peaks", lake: "lake", shore: "wood", near: "bank" };
+
+function surface(id, field, land, rng, keep, out) {
+  const { palette } = land;
+  for (const [name, [gap, w, length, alpha, need]] of Object.entries(WORK[id])) {
+    const pass = PASS[name], fine = pass >= PASS.form;
+    for (let gy = -FIELD.y; gy < FIELD.y; gy += gap) {
+      for (let gx = -FIELD.x; gx < FIELD.x; gx += gap) {
+        const x = gx + rng() * gap, y = gy + rng() * gap;
+        if (field.cover(x, y) < 0.5) continue;
+        if (fine && keep.some((k) => ((x - k.x) / k.rx) ** 2 + ((y - k.y) / k.ry) ** 2 < 1)) continue;
+        const busy = field.busy(x, y);
+        if (busy < need * (0.55 + rng() * 0.9)) continue;
+        const points = trace(field, x, y, length * (0.7 + rng() * 0.6), pass === PASS.wash ? 9 : pass === PASS.body ? 0.55 : 0.3);
+        if (!points) continue;
+        let wide = w * (0.75 + rng() * 0.5);
+        // Washes keep back from an edge, or they'd stain what lies behind it.
+        if (pass === PASS.wash && id !== "sky") {
+          const r = wide * 0.75, out_ = [[r, 0], [-r, 0], [0, r], [0, -r]].filter(([a, b]) => Math.abs(x + a) < FIELD.x && Math.abs(y + b) < FIELD.y && field.cover(x + a, y + b) < 0.5).length;
+          if (out_ > 1) continue;
+          if (out_) wide *= 0.5;
+        }
+        let colour = field.colour(x, y);
+        // Fresh pigment: each stroke a touch purer than the study and never
+        // quite the same as its neighbour.
+        const grey = (colour[0] + colour[1] + colour[2]) / 3, pure = pass === PASS.wash ? 1.22 : 1.12;
+        const value = (rng() - 0.5) * (pass === PASS.wash ? 0.05 : 0.085), warm = (rng() - 0.5) * 0.05;
+        colour = colour.map((c, i) => clamp(grey + (c - grey) * pure + value + [warm, 0, -warm][i], 0, 1));
+        if (pass === PASS.wash) colour = mix(colour, palette.sun, 0.1);
+        out.push(mark(AREA[id], id, pass, points, wide, colour,
+          { brush: pass === PASS.wash ? BRUSH.wash : BRUSH.flat, alpha, dry: pass === PASS.body ? 0.22 : 0.45, vary: 0.11 }));
+      }
+    }
+  }
+}
+
+// The drawing. Ink follows every edge in the study, thin and grey far off
+// and black and full close to, and the joints inside the rock.
+function drawing(id, field, land, rng, out) {
+  const { palette } = land;
+  const spec = { far: [0.013, 0.42, 0.55], peaks: [0.02, 0.74, 0.85], shore: [0.017, 0.7, 0.8], near: [0.03, 0.9, 0.95] }[id];
+  const [w, tone, alpha] = spec, e = 0.03;
+  const ink = mix(palette.mist, palette.ink, tone);
+  const mass = (x, y) => (Math.abs(x) > FIELD.x || Math.abs(y) > FIELD.y ? 0 : field.cover(x, y) * (1.5 - field.depth(x, y)));
+  const edge = (x, y) => {
+    const gx = mass(x + e, y) - mass(x - e, y), gy = mass(x, y + e) - mass(x, y - e);
+    return [gx, gy, Math.hypot(gx, gy)];
   };
-  return lerp(at(i), at(i + 1), f * f * (3 - 2 * f));
-}
-
-// Seven ridges from the far ranges to the banks at our feet: [x, height,
-// left width, right width] for each summit. The song's name moves them a
-// little, so every song has its own country.
-const RIDGES = [
-  { id: "far0", z: -15, base: 0.05, tone: 0.34, tint: TINT.indigo, rough: 0.5, hills: 0.5,
-    peaks: [[3.1, 4.25, 1.15, 1.7], [5.9, 2.5, 1.2, 1.9], [-6.8, 1.9, 2.6, 2.2], [10.8, 3.0, 1.8, 2], [-12.6, 2.9, 2, 2.4]] },
-  { id: "far1", z: -12, base: -0.55, tone: 0.5, tint: TINT.indigo, rough: 0.42, hills: 0.3,
-    peaks: [[-4.3, 2.9, 1.5, 1.2], [-1.9, 1.5, 0.9, 1.3], [8.4, 1.7, 2.1, 2.2], [-10.4, 2.4, 2, 1.8], [13.5, 2.3, 2, 2]] },
-  { id: "mid0", z: -8, base: -1.75, tone: 0.95, tint: TINT.malachite, rough: 0.34, hills: 0,
-    peaks: [[-7.7, 2.75, 1.3, 1.0], [-5.6, 1.5, 0.8, 1.25], [-11.2, 3.3, 2, 1.6]] },
-  { id: "mid1", z: -6.5, base: -1.95, tone: 0.9, tint: TINT.malachite, rough: 0.26, hills: 0,
-    peaks: [[4.9, 0.95, 1.9, 1.3], [8.1, 2.0, 1.5, 1.6], [11.6, 2.4, 1.8, 2]] },
-  { id: "bankL", z: -2, base: -6.7, tone: 1.35, tint: TINT.ochre, rough: 0.3, hills: 0,
-    peaks: [[-8.3, 3.9, 2.4, 1.6], [-5.5, 3.0, 1.2, 1.35], [-11.8, 4.6, 3, 2]] },
-  { id: "bankR", z: -1.2, base: -6.8, tone: 1.2, tint: TINT.ochre, rough: 0.26, hills: 0,
-    peaks: [[7.8, 2.2, 1.5, 1.8], [11, 3.0, 2, 2.5]] },
-  // Rocks standing in the lake, so the heaviest drops land where every shot can see them.
-  { id: "isle", z: -3.7, base: -4.2, tone: 1.25, tint: TINT.ochre, rough: 0.22, hills: 0,
-    peaks: [[-2.1, 0.9, 0.42, 0.8], [-1.05, 0.5, 0.3, 0.5], [3.3, 0.6, 0.5, 0.65]] },
-];
-export const ROWS = RIDGES.length;
-
-export function land(seed = 1) {
-  const rng = dice(seed);
-  const rows = {};
-  RIDGES.forEach((spec, index) => {
-    const peaks = spec.peaks.map(([x, h, l, r]) =>
-      [x + (rng() - 0.5) * 0.7, h * (0.9 + rng() * 0.2), l * (0.85 + rng() * 0.3), r * (0.85 + rng() * 0.3)]);
-    const salt = Math.floor(rng() * 1e6);
-    const body = (x) => {
-      let y = spec.hills * (0.35 + 0.65 * noise1(x * 0.21 + 40, salt));
-      for (const [px, h, l, r] of peaks) y += h * Math.exp(-(Math.abs((x - px) / (x < px ? l : r)) ** 1.55));
-      return y;
-    };
-    const height = (x) => {
-      const y = body(x);
-      // Crags: three octaves of folded noise, quiet where the land is low.
-      let crag = 0;
-      for (let o = 0, f = 0.9, a = 0.55; o < 3; o++, f *= 2.3, a *= 0.5) {
-        crag += a * (1 - Math.abs(2 * noise1(x * f + 9 * o, salt + o) - 1));
-      }
-      return spec.base + y + spec.rough * (crag - 0.45) * clamp(y / 1.4, 0, 1);
-    };
-    rows[spec.id] = { ...spec, index, peaks, height };
-  });
-  return { rows, list: Object.values(rows) };
-}
-
-/** Ridge heights for the shader's stencil, one row per ridge. */
-export function profile(world) {
-  const table = new Float32Array(world.list.length * SAMPLES);
-  world.list.forEach((row, r) => {
-    for (let i = 0; i < SAMPLES; i++) table[r * SAMPLES + i] = row.height(((i + 0.5) / SAMPLES - 0.5) * SPAN);
-  });
-  return table;
-}
-
-/**
- * Where each note sits between the bottom and top of its subject. Ranking
- * the pitches spreads a narrow part over the whole subject; notes on one
- * pitch share its slice of the range, so higher still means higher.
- */
-export function heights(notes) {
-  const count = new Map();
-  for (const { midi } of notes) count.set(midi ?? 60, (count.get(midi ?? 60) ?? 0) + 1);
-  const below = new Map();
-  let sum = 0;
-  for (const midi of [...count.keys()].sort((a, b) => a - b)) {
-    below.set(midi, sum);
-    sum += count.get(midi);
+  const cell = 0.1, used = new Set(), key = (x, y) => Math.round(x / cell) * 4096 + Math.round(y / cell);
+  const seeds = [];
+  for (let y = -FIELD.y; y < FIELD.y; y += 0.055) for (let x = -FIELD.x; x < FIELD.x; x += 0.055) {
+    const s = edge(x, y)[2];
+    if (s > 0.16) seeds.push([s + rng() * 0.3, x, y]);
   }
-  const seen = new Map();
-  return notes.map(({ midi }) => {
-    const m = midi ?? 60, j = seen.get(m) ?? 0;
-    seen.set(m, j + 1);
-    return (below.get(m) + ((j * 0.618034 + 0.31) % 1) * count.get(m)) / sum;
-  });
-}
-
-// A stroke runs from `a` to `b`, bowed sideways by `bend` of its length.
-function stroke(ax, ay, bx, by, bend, rest) {
-  const mx = (ax + bx) / 2 - (by - ay) * bend, my = (ay + by) / 2 + (bx - ax) * bend;
-  return { x0: ax, y0: ay, x1: mx, y1: my, x2: bx, y2: by, z: -1, w: 0.03, brush: BRUSH.line,
-    mask: -1, tint: TINT.ink, sway: 0, shape: 0, gain: 0.5, water: 0, ...rest };
-}
-
-function shuffle(list, rng) {
-  for (let i = list.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [list[i], list[j]] = [list[j], list[i]];
-  }
-  return list;
-}
-
-// Evenly thin a list that has more places than the part has notes for.
-function thin(list, want) {
-  if (list.length <= want) return list;
-  return Array.from({ length: want }, (_, i) => list[Math.floor((i + 0.5) * list.length / want)]);
-}
-
-// The lake lies on a plane that tips up towards the far shore, as the
-// ground does in a scroll painting.
-const lakeDepth = (y) => lerp(-6.2, -2.3, clamp((-1.95 - y) / 2.6, 0, 1));
-function lakeSpan(world, y) {
-  const { bankL, bankR, mid0, mid1 } = world.rows;
-  let left = -9.5, right = 9.5;
-  const stands = (row, x) => row.height(x) - row.base > 0.3 && row.height(x) > y - 0.15;
-  for (let x = -9.5; x < 0; x += 0.25) if (stands(bankL, x) || stands(mid0, x)) left = x + 0.4;
-  for (let x = 9.5; x > 0; x -= 0.25) if (stands(bankR, x) || stands(mid1, x)) right = x - 0.4;
-  return [left, right];
-}
-
-const SUBJECTS = {
-  // Broad strokes laid side by side, stencilled by the ridge they belong to.
-  washes(part, rng, world, ids) {
-    const slots = [];
-    for (const id of ids) {
-      const row = world.rows[id];
-      for (let x = -12.5; x <= 12.5; x += 1.5 + rng() * 0.6) {
-        const top = row.height(x), rise = top - row.base;
-        if (rise < 0.4) continue;
-        const tiers = Math.min(4, Math.ceil(rise / 1.05));
-        for (let j = 0; j < tiers; j++) {
-          const g = 1 - j / tiers;
-          const y = j ? row.base + g * rise - 0.15 : top - 0.32;
-          const length = 3.1 + rng() * 1.3, dir = rng() < 0.5 ? 1 : -1;
-          const slope = (row.height(x + 0.8) - row.height(x - 0.8)) / 1.6 * 0.6 * g;
-          slots.push({
-            h: y, stretch: true, max: 5, ink: row.tone * (0.5 + 0.5 * g) / 1.55,
-            mark: stroke(x - dir * length / 2, y - dir * slope * length / 2, x + dir * length / 2, y + dir * slope * length / 2,
-              (rng() - 0.5) * 0.1, { z: row.z, w: 0.66 + rng() * 0.22, brush: BRUSH.wash, mask: row.index, tint: row.tint, gain: 0.75 }),
-          });
-        }
+  seeds.sort((a, b) => b[0] - a[0]);
+  for (const [, x, y] of seeds) {
+    if (used.has(key(x, y))) continue;
+    const sides = [];
+    for (const way of [-1, 1]) {
+      let px = x, py = y, lx = 0, ly = 0;
+      const path = [];
+      for (let i = 0; i < 26; i++) {
+        const [gx, gy, s] = edge(px, py);
+        if (s < 0.09) break;
+        let dx = (-gy / s) * way, dy = (gx / s) * way;
+        if (i && dx * lx + dy * ly < 0.1) break;
+        px += dx * 0.05; py += dy * 0.05; lx = dx; ly = dy;
+        const k = key(px, py);
+        if (i > 2 && used.has(k)) break;
+        path.push([px, py]);
       }
+      sides.push(path);
     }
-    return { slots, passes: [0.5, 0.3, 0.2] };
-  },
-
-  // Heavy drops that build a bank, crest first.
-  drops(part, rng, world, ids) {
-    const slots = [];
-    for (const id of ids) {
-      const row = world.rows[id];
-      const far = row.z < -5 ? 1.7 : 1;
-      for (let x = -12; x <= 12; x += (0.62 + rng() * 0.2) * far) {
-        const top = row.height(x), rise = top - row.base;
-        if (rise < 0.35) continue;
-        const tiers = Math.min(5, Math.ceil(rise / (0.7 * far)));
-        for (let j = 0; j < tiers; j++) {
-          const g = 1 - j / tiers;
-          const y = row.base + g * rise - 0.18 - rng() * 0.2;
-          const r = (0.3 + rng() * 0.2) * far, length = r * (0.5 + rng());
-          slots.push({
-            h: (1 - g) + rng() * 0.7 + part.variant * 0.01, ink: row.tone * (0.6 + 0.4 * g) / 1.25,
-            mark: stroke(x - length / 2, y, x + length / 2, y + (rng() - 0.5) * 0.1, 0,
-              { z: row.z + 0.02, w: r, brush: BRUSH.blot, mask: row.index, tint: row.tint, gain: 1.1, shape: 1 }),
-          });
-        }
-      }
-    }
-    slots.sort((a, b) => a.h - b.h);
-    return { slots, ordered: true, passes: [0.6, 0.4] };
-  },
-
-  // Flat stones leading out from the bank into the shallows.
-  stones(part, rng, world) {
-    const slots = [];
-    const count = clamp(Math.round(part.notes.length / 2), 5, 13);
-    for (let i = 0; i < count; i++) {
-      const t = i / count;
-      const x = -3.3 + t * 4.4 + (rng() - 0.5) * 0.3 + part.variant * 0.31;
-      const y = -4.9 - 0.42 * Math.sin(t * 2.2 + part.variant * 0.8) - rng() * 0.2;
-      const r = (0.07 + rng() * 0.06) * (1 - t * 0.4), length = r * (2.2 + rng() * 2.6);
-      slots.push({
-        h: i, ink: 1.25,
-        mark: stroke(x - length / 2, y, x + length / 2, y, 0,
-          { z: -1.9, w: r, brush: BRUSH.blot, tint: TINT.ochre, gain: 0.9, shape: 0.4 }),
-      });
-    }
-    return { slots, ordered: true, passes: [0.6, 0.4] };
-  },
-
-  // A loaded brush flicked across the crests leaves moss behind.
-  spatter(part, rng, world) {
-    const homes = [["mid0", "mid1"], ["far1", "far0"], ["bankL", "bankR"]][part.variant % 3];
-    const slots = [];
-    for (const id of homes) {
-      const row = world.rows[id];
-      for (let x = -10; x <= 10; x += 0.5 + rng() * 0.35) {
-        const top = row.height(x);
-        if (top - row.base < 0.45) continue;
-        const lean = clamp((row.height(x + 0.4) - row.height(x - 0.4)) * 1.2, -1, 1);
-        const angle = Math.PI / 2 - lean * 0.6 + (rng() - 0.5) * 1.3;
-        const far = row.z < -10 ? 0.55 : row.z < -5 ? 0.8 : 1;
-        const length = (0.8 + rng() * 0.8) * far;
-        const y = top - rng() * 0.35;
-        slots.push({
-          h: rng(), ink: 1.5 * far * far,
-          mark: stroke(x, y - 0.1, x + Math.cos(angle) * length, y - 0.1 + Math.sin(angle) * length * 0.7, (rng() - 0.5) * 0.2,
-            { z: row.z + 0.05, w: (0.2 + rng() * 0.14) * far, brush: BRUSH.spatter, gain: 1.4, tint: rng() < 0.3 ? TINT.vermilion : TINT.pine }),
-        });
-      }
-    }
-    shuffle(slots, rng);
-    return { slots: thin(slots, clamp(Math.round(part.notes.length / 2), 12, 110)), ordered: true, passes: [0.36, 0.2] };
-  },
-
-  // Lichen: small dots in threes along the faces of the rocks.
-  dots(part, rng, world) {
-    const homes = [["mid0", "bankL"], ["mid1", "bankR"], ["far1", "mid0"], ["bankL", "mid1"]][part.variant % 4];
-    const slots = [];
-    const want = clamp(Math.round(part.notes.length / 2), 24, 300);
-    for (let n = 0; slots.length < want && n < want * 6; n++) {
-      const row = world.rows[homes[n % homes.length]];
-      const x = -10 + rng() * 20, top = row.height(x), rise = top - row.base;
-      if (rise < 0.5) continue;
-      const cx = x, cy = top - 0.05 - rng() * rng() * rise * 0.7;
-      const far = row.z < -10 ? 0.6 : row.z < -5 ? 0.8 : 1;
-      const size = (0.022 + rng() * 0.022) * far * (1 + 0.3 * (part.variant % 3));
-      for (let k = 0; k < 3; k++) {
-        const dx = (rng() - 0.5) * 0.26 * far, dy = (rng() - 0.5) * 0.14 * far;
-        slots.push({
-          h: slots.length, ink: 1.9 * far * far,
-          mark: stroke(cx + dx - size * 0.6, cy + dy, cx + dx + size * 0.6, cy + dy - size * 0.3, 0,
-            { z: row.z + 0.06, w: size, brush: BRUSH.blot, tint: TINT.pine, gain: 1, shape: 0.25 }),
-        });
-      }
-    }
-    return { slots, ordered: true, passes: [0.6, 0.4] };
-  },
-
-  // Short dashes where a drop touched the lake, each inside its own ring.
-  ripples(part, rng, world) {
-    const slots = [];
-    const want = clamp(Math.round(part.notes.length / 5), 30, 240);
-    const speck = part.variant % 2 === 1;
-    for (let n = 0; slots.length < want && n < want * 5; n++) {
-      const u = rng() ** 1.8, y = -2.02 - u * 2.5;
-      const [left, right] = lakeSpan(world, y);
-      if (right - left < 1) continue;
-      // Thick under the far shore, thinning to open paper towards us.
-      const x = lerp(left, right, 0.5 + (rng() - 0.5) * (1 - 0.45 * u));
-      const near = 0.45 + u;
-      const length = speck ? 0.02 + rng() * 0.04 : (0.14 + rng() * 0.34) * near;
-      slots.push({
-        h: slots.length, ink: 0.85 - 0.3 * u,
-        mark: stroke(x - length / 2, y, x + length / 2, y, 0,
-          { z: lakeDepth(y), w: (speck ? 0.015 : 0.011) * (0.7 + near * 0.5), brush: BRUSH.ripple, tint: TINT.water, gain: 1.6,
-            shape: speck ? 0.5 : 1, water: 1 }),
-      });
-    }
-    return { slots, ordered: true, passes: [0.6, 0.4] };
-  },
-
-  // Wide rings from the cymbals, which leave only a faint line behind.
-  rings(part, rng, world) {
-    const slots = [];
-    const want = clamp(part.notes.length, 4, 22);
-    for (let n = 0; slots.length < want && n < 200; n++) {
-      const y = -2.5 - rng() * 2.1;
-      const [left, right] = lakeSpan(world, y);
-      if (right - left < 3) continue;
-      const x = lerp(left + 1, right - 1, rng()), length = 0.5 + rng() * 0.6;
-      slots.push({
-        h: slots.length, ink: 0.6,
-        mark: stroke(x - length / 2, y, x + length / 2, y, 0,
-          { z: lakeDepth(y), w: 0.016 + rng() * 0.008, brush: BRUSH.ripple, tint: TINT.water, gain: 2.2, shape: 7, water: 1 }),
-      });
-    }
-    return { slots, ordered: true, passes: [0.5, 0.3] };
-  },
-
-  // Pines on the near bank: a note is a fan of needles, and the trunk and
-  // boughs grow just far enough to carry it.
-  pines(part, rng, world) {
-    const sites = [
-      { xs: [-6.3, -7.6, -4.9, -8.6], row: "bankL", z: -1.75, scale: 1 },
-      { xs: [8.3, 7.2, 9.4], row: "mid1", z: -6.3, scale: 0.36 },
-      { xs: [-9.6, -3.9, -10.6], row: "bankL", z: -1.45, scale: 0.72 },
-      { xs: [-7.6, -6.3, -8.7], row: "mid0", z: -7.8, scale: 0.34 },
-    ];
-    const site = sites[part.variant % sites.length];
-    const trees = clamp(Math.round(part.notes.length / 60), 1, site.xs.length);
-    const each = clamp(Math.round(part.notes.length / (trees * 1.7)), 12, 40);
-    const slots = [], structure = [];
-    for (let k = 0; k < trees; k++) {
-      const s = site.scale * (1 - 0.1 * k) * (0.92 + rng() * 0.16);
-      const bx = site.xs[k] + (rng() - 0.5) * 0.4, by = world.rows[site.row].height(bx) - 0.12 * s;
-      const tall = (6.4 - 0.5 * k) * s, lean = (0.07 + rng() * 0.1) * (k % 2 ? -0.6 : 1), phase = rng() * 6;
-      const z = site.z + 0.12 * k;
-      const at = (t) => [bx + lean * tall * t + 0.3 * s * Math.sin(t * 4 + phase), by + tall * t];
-      const trunk = [];
-      for (let j = 0; j < 6; j++) {
-        const [ax, ay] = at(j / 6), [cx, cy] = at((j + 1) / 6);
-        trunk.push(structure.length);
-        structure.push({ sec: 0.34, stroke: stroke(ax, ay, cx, cy, 0.04 * (j % 2 ? 1 : -1),
-          { z, w: s * lerp(0.26, 0.07, j / 5), brush: BRUSH.dry, tint: TINT.ochre, ink: 2.4, shape: 0.25 }) });
-      }
-      const boughs = clamp(Math.round(each / 4.5), 3, 8);
-      let side = rng() < 0.5 ? 1 : -1;
-      for (let b = 0; b <= boughs; b++) {
-        const crown = b === boughs;
-        const t = crown ? 1 : 0.36 + 0.6 * (b / boughs) ** 0.9;
-        const [sx, sy] = at(t);
-        const reach = crown ? 0.5 * s : (2.5 - 1.6 * (t - 0.36) / 0.64) * s * (0.8 + rng() * 0.4);
-        const ex = sx + side * reach, ey = sy + (crown ? 0.3 * s : (0.16 - 0.3 * rng()) * reach);
-        const needs = trunk.slice(0, Math.min(6, Math.ceil(t * 6)));
-        if (!crown) {
-          needs.push(structure.length);
-          structure.push({ sec: 0.3, stroke: stroke(sx, sy, ex, ey, -0.16 * side,
-            { z, w: s * 0.045, tint: TINT.ochre, ink: 2 }) });
-        }
-        const tufts = crown ? 3 : Math.max(2, Math.round(each / boughs * (0.6 + reach / (2.2 * s) * 0.6)));
-        for (let i = 0; i < tufts; i++) {
-          const f = crown ? i / 2 - 0.5 : (i + 0.7) / tufts;
-          const tx = crown ? sx + f * 0.7 * s : lerp(sx, ex, f) + (rng() - 0.5) * 0.15 * s;
-          const ty = (crown ? sy + 0.1 * s : lerp(sy, ey, f) + 0.1 * s * Math.sin(f * 3)) + (rng() - 0.5) * 0.1 * s;
-          const r = (0.44 + rng() * 0.2) * s, tilt = (rng() - 0.5) * 0.5 + side * 0.15 * (crown ? 0 : 1);
-          slots.push({
-            h: ty, stretch: true, needs, ink: 2.05,
-            mark: stroke(tx, ty, tx + Math.sin(tilt) * r, ty + Math.cos(tilt) * r, 0,
-              { z: z + 0.02, w: r * 0.98, brush: BRUSH.fan, tint: TINT.pine, sway: 0.035 * s, gain: 0.6 }),
-          });
-        }
-        side = -side;
-      }
-    }
-    return { slots, structure, passes: [0.62, 0.38] };
-  },
-
-  // A willow leaning over the water from the right bank; a note is one
-  // hanging strand.
-  willow(part, rng, world) {
-    const sites = [{ x: 7.5, row: "bankR", z: -0.95, scale: 0.92, dir: -1 }, { x: -3.4, row: "bankL", z: -1.3, scale: 0.55, dir: 1 },
-      { x: 9.4, row: "bankR", z: -1.1, scale: 0.8, dir: -1 }];
-    const site = sites[part.variant % sites.length], s = site.scale, d = site.dir;
-    const bx = site.x, by = world.rows[site.row].height(bx) - 0.1;
-    const at = (t) => [bx + d * 1.5 * s * t ** 1.5, by + 4.5 * s * t];
-    const slots = [], structure = [], trunk = [];
-    for (let j = 0; j < 4; j++) {
-      const [ax, ay] = at(j / 4), [cx, cy] = at((j + 1) / 4);
-      trunk.push(structure.length);
-      structure.push({ sec: 0.4, stroke: stroke(ax, ay, cx, cy, 0.05 * d,
-        { z: site.z, w: s * lerp(0.17, 0.07, j / 3), brush: BRUSH.dry, tint: TINT.ochre, ink: 2.2, shape: 0.2 }) });
-    }
-    const limbs = 5, want = clamp(Math.round(part.notes.length / 2), 14, 70);
-    for (let l = 0; l < limbs; l++) {
-      const t = 0.55 + 0.45 * (l / (limbs - 1));
-      const [sx, sy] = at(t);
-      const out = (l % 2 ? -0.5 : 1) * d * (1.4 + rng() * 1.4) * s;
-      const ex = sx + out, ey = sy + (-0.15 + rng() * 0.6) * s;
-      const id = structure.length;
-      structure.push({ sec: 0.35, stroke: stroke(sx, sy, ex, ey, 0.3 * Math.sign(out),
-        { z: site.z, w: 0.034 * s, tint: TINT.ochre, ink: 1.9 }) });
-      const strands = Math.ceil(want / limbs);
-      for (let i = 0; i < strands; i++) {
-        const f = (i + 0.5) / strands;
-        // Follow the arch of the limb, then hang.
-        const px = lerp(sx, ex, f), py = lerp(sy, ey, f) + 0.6 * Math.hypot(ex - sx, ey - sy) * f * (1 - f);
-        const floor = Math.max(-4.9, world.rows[site.row].height(px) + 0.2);
-        const length = Math.min((0.7 + rng() * rng() * 3.6) * s, py - floor);
-        if (length < 0.4) continue;
-        const wind = d * (0.04 + rng() * 0.24);
-        slots.push({
-          h: py - length * 0.5, stretch: true, needs: [...trunk, id], ink: 1.35,
-          mark: { ...stroke(px + (rng() - 0.5) * 0.1, py + (rng() - 0.5) * 0.12, px + wind * length, py - length, 0,
-            { z: site.z + 0.03, w: 0.012 + rng() * 0.007, tint: TINT.spring, sway: 0.1, shape: 0.12 }),
-          x1: px + wind * length * 0.1 + (rng() - 0.3) * 0.3 * Math.sign(out), y1: py - length * (0.25 + rng() * 0.3) },
-        });
-      }
-    }
-    return { slots, structure, passes: [0.62, 0.38] };
-  },
-
-  // Bamboo in the foreground. The culms climb joint by joint to carry each
-  // leaf; a note is one leaf, pressed down and lifted off to a point.
-  bamboo(part, rng, world) {
-    const groves = [{ x: 2.7, z: -0.7, scale: 0.8 }, { x: -7.7, z: -0.85, scale: 0.75 }, { x: 5.4, z: -1.05, scale: 0.62 }];
-    const grove = groves[part.variant % groves.length], s = grove.scale;
-    const culms = clamp(Math.round(part.notes.length / 45), 2, 4);
-    const want = clamp(Math.round(part.notes.length / 2.5), 12, 64);
-    const slots = [], structure = [];
-    for (let k = 0; k < culms; k++) {
-      const bx = grove.x + k * 0.52 * s + (rng() - 0.5) * 0.2, lean = (rng() - 0.35) * 0.11;
-      const top = -2.35 - k * 0.55 + rng() * 0.4 - (0.8 - s) * 2, by = -6.5;
-      const joints = Math.max(3, Math.round((top - by) / (1.15 * s)));
-      const at = (j) => [bx + lean * (j / joints) * (top - by) + 0.06 * Math.sin(j * 1.3 + k), lerp(by, top, j / joints)];
-      const chain = [];
-      const thick = (0.085 - 0.012 * k) * s;
-      for (let j = 0; j < joints; j++) {
-        const [ax, ay] = at(j), [cx, cy] = at(j + 1);
-        chain.push(structure.length);
-        structure.push({ sec: 0.26, stroke: stroke(ax, ay + 0.035, cx, cy - 0.035, 0.012,
-          { z: grove.z - 0.04 * k, w: thick * lerp(1, 0.55, j / joints), tint: TINT.malachite, ink: 1.05 + 0.2 * k, shape: 1 }) });
-        if (j < 1) continue;
-        const [nx, ny] = at(j + 1);
-        const sprays = Math.max(1, Math.round(want / culms / (joints - 1) / 3.5));
-        for (let p = 0; p < sprays; p++) {
-          const side = (j + p + k) % 2 ? 1 : -1;
-          const reach = (0.35 + rng() * 0.6) * s;
-          const tx = nx + side * reach, ty = ny + (rng() - 0.2) * 0.3;
-          const twig = structure.length;
-          structure.push({ sec: 0.18, stroke: stroke(nx, ny, tx, ty, 0.15 * side,
-            { z: grove.z, w: 0.016, tint: TINT.malachite, ink: 1.6 }) });
-          const leaves = 3 + Math.floor(rng() * 2);
-          for (let i = 0; i < leaves; i++) {
-            const angle = -Math.PI / 2 + side * 0.3 + (i - (leaves - 1) / 2) * 0.55 + (rng() - 0.5) * 0.2;
-            const length = (0.62 + rng() * 0.42) * s;
-            slots.push({
-              h: ty - length * 0.3, stretch: true, needs: [...chain, twig], ink: 2.2,
-              mark: stroke(tx, ty, tx + Math.cos(angle) * length, ty + Math.sin(angle) * length, (rng() - 0.5) * 0.14,
-                { z: grove.z + 0.03, w: (0.085 + rng() * 0.03) * s, brush: BRUSH.leaf, tint: TINT.pine, sway: 0.05, gain: 0.45 }),
-            });
-          }
-        }
-      }
-    }
-    return { slots, structure, passes: [0.64, 0.36] };
-  },
-
-  // The upper notes are birds strung across the sky and the lower ones
-  // reeds at the water's edge.
-  flock(part, rng, world) {
-    const want = clamp(Math.round(part.notes.length / 4), 9, 34);
-    const birds = Math.round(want * 0.55);
-    const slots = [];
-    const groups = [[[-3.4, 4.4, 1], [0.9, 3.5, 0.66]], [[1.4, 4.9, 0.7], [-5.9, 3.2, 0.55]], [[-0.6, 5.1, 0.6], [4.4, 3.6, 0.5]]][part.variant % 3];
-    for (let i = 0; i < birds; i++) {
-      const [gx, gy, gs] = groups[i % 3 === 2 ? 1 : 0];
-      const rank = i % 3 === 2 ? Math.floor(i / 3) : i - Math.floor((i + 1) / 3), arm = rank % 2 ? 1 : -0.8, back = Math.ceil(rank / 2);
-      const x = gx + arm * back * 0.42 * gs + (rng() - 0.5) * 0.14 + back * 0.12 * gs;
-      const y = gy - back * 0.2 * gs + (rng() - 0.5) * 0.14;
-      const span = (0.26 + rng() * 0.12) * gs, tilt = (rng() - 0.5) * 0.3;
-      slots.push({
-        h: y, ink: 2.0,
-        mark: stroke(x - span / 2, y - tilt * span / 2, x + span / 2, y + tilt * span / 2, 0,
-          { z: -10.2, w: span * 0.36, brush: BRUSH.bird, gain: 0.8 }),
-      });
-    }
-    const clumps = [-2.3, -0.9, 0.6, -1.6].map((x) => x + part.variant * 0.8);
-    for (let i = birds; i < want; i++) {
-      const cx = clumps[i % clumps.length] + (rng() - 0.5) * 0.7, by = -4.85 - rng() * 0.35;
-      const tall = 0.8 + rng() * 1.1, lean = (rng() - 0.4) * 0.45;
-      const tx = cx + lean * tall, ty = by + tall;
-      slots.push({
-        h: by + tall * 0.5 - 6, stretch: true, ink: 1.65,
-        mark: stroke(cx, by, tx, ty, 0.14 * Math.sign(lean || 1), { z: -1.55, w: 0.022, tint: TINT.spring, sway: 0.08, shape: 0.1 }),
-        tail: [stroke(tx - 0.01, ty + 0.03, tx + 0.03 * Math.sign(lean || 1), ty - 0.07, 0,
-          { z: -1.54, w: 0.022, brush: BRUSH.blot, tint: TINT.ochre, ink: 1.6, sway: 0.08, shape: 0.2, sec: 0.12 })],
-      });
-    }
-    return { slots, passes: [0.62, 0.38] };
-  },
-
-  // Texture strokes on the faces of the cliffs, dragged downhill with a
-  // brush that is running dry.
-  rocks(part, rng, world) {
-    const slots = [];
-    const homes = [["mid0", "mid1", "bankL", "far1"], ["bankL", "bankR", "mid0", "far0"]][part.variant % 2];
-    for (const id of homes) {
-      const row = world.rows[id];
-      const size = row.z < -10 ? 0.75 : row.z < -5 ? 1 : 1.5;
-      for (let x = -10.5; x <= 10.5; x += 0.3 + rng() * 0.2) {
-        const top = row.height(x), rise = top - row.base;
-        if (rise < 0.7) continue;
-        const fall = row.height(x + 0.3) - row.height(x - 0.3);
-        const g = 0.35 + rng() * 0.62, y = row.base + g * rise;
-        const length = (0.45 + rng() * 0.6) * size;
-        const dx = -Math.sign(fall || 1) * length * (0.25 + rng() * 0.45);
-        slots.push({
-          h: y, stretch: true, ink: row.z < -10 ? 0.5 : row.z < -5 ? 1.0 : 1.45,
-          mark: stroke(x, y, x + dx, y - length, (rng() - 0.5) * 0.16,
-            { z: row.z + 0.04, w: (0.075 + rng() * 0.06) * size, brush: BRUSH.dry, mask: row.index, tint: TINT.ochre, shape: 0.75 }),
-        });
-      }
-    }
-    shuffle(slots, rng);
-    return { slots: thin(slots, clamp(Math.round(part.notes.length * 0.8), 20, 230)), passes: [0.62, 0.38] };
-  },
-
-  // Bands of clear water that lift the ink behind them, shaded above so a
-  // cloud shows even on bare paper.
-  mist(part, rng) {
-    const slots = [], structure = [];
-    const want = clamp(Math.round(part.notes.length / 2), 5, 16);
-    for (let i = 0; i < want; i++) {
-      const near = (i + part.variant) % 2 === 1;
-      const y = near ? -3.4 + rng() * 1.6 : -0.7 + rng() * 2.4;
-      const x = -7 + ((i * 0.618 + rng() * 0.2 + part.variant * 0.37) % 1) * 14;
-      const length = 5 + rng() * 4.5, w = near ? 0.36 + rng() * 0.2 : 0.5 + rng() * 0.36;
-      const z = near ? -3.3 : -9.6, dir = rng() < 0.5 ? 1 : -1;
-      const id = structure.length;
-      structure.push({ sec: 2.4, stroke: stroke(x - dir * length * 0.4, y + w * 1.3, x + dir * length * 0.4, y + w * 1.4, 0.02,
-        { z: z - 0.15, w: w * 1.5, brush: BRUSH.wash, tint: TINT.peach, ink: 0.034, gain: 2.2, shape: 1 }) });
-      slots.push({
-        h: y, stretch: true, max: 6, needs: [id], ink: 0.5,
-        mark: stroke(x - dir * length / 2, y, x + dir * length / 2, y + (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.05,
-          { z, w, brush: BRUSH.mist, gain: 0.5 }),
-      });
-    }
-    return { slots, structure, passes: [0.6, 0.4] };
-  },
-
-  // Fine level lines for the lake, closest together under the far shore.
-  lake(part, rng, world) {
-    const slots = [];
-    const want = clamp(Math.round(part.notes.length * 0.3), 18, 120);
-    for (let n = 0; slots.length < want && n < want * 5; n++) {
-      const u = rng() ** 1.7, y = -2.0 - u * 2.6 - (part.variant % 2) * 0.05;
-      const [left, right] = lakeSpan(world, y);
-      if (right - left < 2) continue;
-      const near = 0.5 + u;
-      const length = Math.min((0.4 + rng() * rng() * 2.4) * near, right - left);
-      const x = lerp(left, right - length, rng());
-      const dir = rng() < 0.5 ? 1 : -1, cx = x + length / 2;
-      slots.push({
-        h: y, stretch: true, ink: 0.6 + 0.5 * rng(),
-        mark: stroke(cx - dir * length / 2, y, cx + dir * length / 2, y + (rng() - 0.5) * 0.04, (rng() - 0.5) * 0.03,
-          { z: lakeDepth(y), w: (0.007 + rng() * 0.006) * (0.75 + near * 0.5), tint: TINT.water, shape: 0.25, water: 1 }),
-      });
-    }
-    return { slots, passes: [0.7, 0.3] };
-  },
-
-  // The bones of the land: lines along every crest, and the folds that
-  // run down from them.
-  contours(part, rng, world) {
-    const crest = [], folds = [];
-    for (const row of world.list) {
-      const far = row.z < -10, near = row.z > -3;
-      const w = far ? 0.024 : near ? 0.05 : 0.036, ink = far ? 0.8 : near ? 2.2 : 1.5;
-      for (let x = -11; x < 11;) {
-        const length = (1.1 + rng() * 0.9) * (near ? 1.2 : 1);
-        const a = row.height(x), b = row.height(x + length), m = row.height(x + length / 2);
-        if (Math.max(a, b, m) - row.base > 0.3) {
-          const dir = rng() < 0.6 ? 1 : -1;
-          const s = stroke(x, a, x + length, b, 0, { z: row.z + 0.08, w, ink, shape: 0.35 });
-          // Pass through the crest halfway along.
-          s.x1 = x + length / 2;
-          s.y1 = 2 * m - (a + b) / 2;
-          if (dir < 0) [s.x0, s.y0, s.x2, s.y2] = [s.x2, s.y2, s.x0, s.y0];
-          crest.push({ h: m, stretch: false, ink, mark: s });
-        }
-        x += length * (0.86 + rng() * 0.3);
-      }
-      for (let x = -10.5; x < 10.5; x += 0.7 + rng() * 0.9) {
-        const top = row.height(x), rise = top - row.base;
-        if (rise < 0.9) continue;
-        const fall = row.height(x + 0.4) - row.height(x - 0.4);
-        const depth = rise * (0.25 + rng() * 0.4), drift = -Math.sign(fall || 1) * depth * (0.2 + rng() * 0.5);
-        folds.push({
-          h: top - depth * 0.5, stretch: true, ink: ink * 0.7,
-          mark: stroke(x, top - 0.03, x + drift, top - depth, 0.16 * Math.sign(drift || 1),
-            { z: row.z + 0.07, w: w * 0.75, mask: row.index, ink: ink * 0.7 }),
-        });
-      }
-    }
-    const want = clamp(Math.round(part.notes.length * 0.7), 30, 250);
-    const keep = thin(crest, Math.round(want * 0.6));
-    return { slots: keep.concat(thin(shuffle(folds, rng), want - keep.length)), passes: [0.64, 0.36] };
-  },
-};
-
-// A pavilion on the right-hand point, eleven lines in the order a painter
-// would set them down.
-function pavilion(world) {
-  const x = 3.95, y = world.rows.mid1.height(3.95) - 0.03, z = -6.42;
-  const line = (ax, ay, bx, by, bend, w, rest) => stroke(x + ax, y + ay, x + bx, y + by, bend,
-    { z, w, ink: 2.2, shape: 1, sec: 0.3, ...rest });
-  const post = { tint: TINT.vermilion, shape: 1 };
-  return [
-    line(-0.62, 0.12, 0.62, 0.12, 0, 0.028), line(-0.5, 0.0, 0.5, 0.0, 0, 0.02),
-    line(-0.4, 0.12, -0.4, 0.62, 0, 0.022, post), line(0.4, 0.12, 0.4, 0.62, 0, 0.022, post),
-    line(-0.13, 0.12, -0.13, 0.62, 0, 0.018, post), line(0.13, 0.12, 0.13, 0.62, 0, 0.018, post),
-    line(0, 0.98, -0.78, 0.6, -0.16, 0.05, { shape: 0.3 }), line(0, 0.98, 0.78, 0.6, 0.16, 0.05, { shape: 0.3 }),
-    line(-0.6, 0.63, 0.6, 0.63, 0, 0.022),
-    line(0, 1.26, -0.36, 1.02, -0.14, 0.036, { shape: 0.3 }), line(0, 1.26, 0.36, 1.02, 0.14, 0.036, { shape: 0.3 }),
-    line(0, 1.26, 0.0, 1.44, 0, 0.022),
-  ];
-}
-
-// A boat with one figure and a long pole, out on the open water.
-function boat() {
-  const x = 0.35, y = -3.05, z = lakeDepth(y) + 0.05;
-  const line = (ax, ay, bx, by, bend, w, rest) => stroke(x + ax, y + ay, x + bx, y + by, bend,
-    { z, w, ink: 2.2, water: 1, sec: 0.35, ...rest });
-  return [
-    line(-0.74, 0.1, 0.78, 0.13, -0.11, 0.046, { shape: 0.3 }),
-    line(-0.3, 0.1, 0.22, 0.1, 0.34, 0.03, { shape: 1 }),
-    line(0.46, 0.1, 0.48, 0.4, 0.04, 0.034, { shape: 0.3 }),
-    line(0.46, 0.45, 0.5, 0.47, 0, 0.045, { brush: BRUSH.blot, shape: 0.1 }),
-    line(0.52, 0.56, 1.05, -0.1, 0.02, 0.011, { shape: 0.6 }),
-    line(-0.6, -0.08, 0.6, -0.08, 0, 0.014, { ink: 0.9, tint: TINT.water }),
-  ];
-}
-
-// Colour arrives with the last big entrance: a sun behind the far ranges,
-// light spreading through the mist and lying on the water.
-function dawn(rng, step, bar) {
-  const marks = [];
-  const add = (after, sec, s) => marks.push({ ...s, born: step + after * bar, dur: sec, keep: 1, colour: 1, part: -1 });
-  add(0, bar * 2, stroke(SUN.x - 0.02, SUN.y, SUN.x + 0.02, SUN.y, 0,
-    { z: -18, w: 0.62, brush: BRUSH.blot, tint: TINT.vermilion, ink: 0.8, gain: 0.5, shape: 0 }));
-  for (let i = 0; i < 6; i++) {
-    const y = SUN.y - 1.7 + i * 0.62 + (rng() - 0.5) * 0.3, length = 9 + rng() * 6, dir = i % 2 ? 1 : -1;
-    const x = SUN.x + (rng() - 0.5) * 4;
-    add(0.5 + i * 0.6, bar * 2, stroke(x - dir * length / 2, y, x + dir * length / 2, y + (rng() - 0.5) * 0.5, (rng() - 0.5) * 0.06,
-      { z: -17.5, w: 1.3 + rng() * 0.7, shape: 1, brush: BRUSH.wash, tint: i < 2 ? TINT.vermilion : TINT.peach, ink: i < 2 ? 0.05 : 0.085, gain: 0.5 }));
-  }
-  for (let i = 0; i < 9; i++) {
-    const y = -2.15 - i * 0.2 - rng() * 0.08, length = (0.6 + rng() * 1.3) * (1 + i * 0.12);
-    const x = SUN.x * 0.8 + (rng() - 0.5) * (0.8 + i * 0.25);
-    add(1.5 + i * 0.3, bar * 0.5, stroke(x - length / 2, y, x + length / 2, y, 0,
-      { z: lakeDepth(y) - 0.03, w: 0.016 + rng() * 0.012, tint: i % 3 ? TINT.peach : TINT.vermilion, ink: 0.5, shape: 0.5, water: 1 }));
-  }
-  return marks;
-}
-
-const SUBJECT_OF = {
-  sub: "washes", bass: "washes", kick: "drops", tom: "stones", snare: "spatter", perc: "dots", hats: "ripples",
-  cymbal: "rings", strings: "pines", plucked: "willow", winds: "bamboo", mallets: "flock", brass: "rocks",
-  pads: "mist", keys: "lake", lead: "contours",
-};
-
-function probe(used, target, reach) {
-  for (let pass = 0; pass < used.length; pass++) {
-    for (let d = 0; d <= reach; d++) {
-      for (const i of d ? [target + d, target - d] : [target]) {
-        if (i >= 0 && i < used[pass].length && !used[pass][i]) {
-          used[pass][i] = 1;
-          return [i, pass];
-        }
-      }
+    const path = [...sides[0].reverse(), [x, y], ...sides[1]];
+    for (const [a, b] of path) used.add(key(a, b));
+    if (path.length < 5) continue;
+    for (let i = 0; i + 4 < path.length; i += 15) {
+      const j = Math.min(path.length - 1, i + 17), at = (t) => path[Math.round(lerp(i, j, t))];
+      const points = [at(0), at(1 / 3), at(2 / 3), at(1)];
+      if (rng() < 0.5) points.reverse();
+      const more = { brush: BRUSH.line, alpha, dry: 0.4 };
+      const width = w * (0.7 + rng() * 0.7);
+      out.push(mark("drawing", id, PASS.ink, points, width, ink, more));
+      // The bone line is restated over the finished colour, lighter.
+      if (rng() < (id === "far" ? 0.35 : 0.72)) out.push(mark("drawing", id, PASS.detail, points, width * 0.62, ink, { ...more, alpha: alpha * 0.72 }));
     }
   }
-  return [target, -1];
-}
-
-function lay(part, index, subject, { sps, total, out }) {
-  const { slots, structure = [], props = [], passes, ordered = false } = subject;
-  const notes = part.notes.filter((n) => n.start >= 0 && n.start < total).sort((a, b) => a.start - b.start);
-  if (!slots.length || !notes.length) return;
-  if (!ordered) slots.sort((a, b) => a.h - b.h);
-  const S = slots.length, P = passes.length, n = notes.length;
-  const tuned = !ordered && notes.some((note) => note.midi != null);
-  const where = tuned ? heights(notes) : null;
-  const seconds = notes.map((note) => (note.length ?? 0) * sps).sort((a, b) => a - b);
-  const usual = seconds[n >> 1] + 0.05;
-  const used = passes.map(() => new Uint8Array(S));
-  const rng = dice(index * 7919 + 13);
-  notes.forEach((note, i) => {
-    let slot, pass;
-    if (tuned) [slot, pass] = probe(used, Math.min(S - 1, Math.floor(where[i] * S)), Math.ceil(S * 0.08) + 1);
-    else {
-      const k = n > S * P ? Math.floor(i * S * P / n) : i;
-      slot = k % S;
-      pass = Math.floor(k / S);
-      if (pass >= P || used[pass][slot]) pass = -1;
-      else used[pass][slot] = 1;
-    }
-    const place = slots[slot], mark = { ...place.mark };
-    const sec = (note.length ?? 0) * sps, loud = clamp(note.velocity ?? 1, 0.2, 1);
-    if (place.stretch) {
-      const k = clamp(Math.sqrt((sec + 0.05) / usual), 0.62, 1.4);
-      mark.x1 = mark.x0 + (mark.x1 - mark.x0) * k;
-      mark.y1 = mark.y0 + (mark.y1 - mark.y0) * k;
-      mark.x2 = mark.x0 + (mark.x2 - mark.x0) * k;
-      mark.y2 = mark.y0 + (mark.y2 - mark.y0) * k;
-      if (mark.brush === BRUSH.fan) mark.w *= k;
-    }
-    if (pass > 0) {
-      // A second coat never lands exactly on the first.
-      const dx = (rng() - 0.5) * mark.w * 1.2, dy = (rng() - 0.5) * mark.w * 0.8;
-      for (const key of ["x0", "x1", "x2"]) mark[key] += dx;
-      for (const key of ["y0", "y1", "y2"]) mark[key] += dy;
-    }
-    const dur = clamp(sec, 0.09, place.max ?? 2.6) / sps;
-    let cursor = note.start;
-    for (const id of place.needs ?? []) {
-      const s = structure[id];
-      if (s.born != null) continue;
-      s.born = cursor;
-      cursor += 0.5 * s.sec / sps;
-    }
-    out.push({ ...mark, born: note.start, dur, keep: pass < 0 ? 0 : passes[pass], ink: place.ink * (0.74 + 0.26 * loud),
-      seed: rng(), part: index });
-    if (pass === 0) {
-      for (const t of place.tail ?? []) out.push({ ...t, born: note.start + dur, dur: t.sec / sps, keep: 1, seed: rng(), part: index });
-    }
-  });
-  for (const s of structure) {
-    if (s.born != null) out.push({ ...s.stroke, born: s.born, dur: s.sec / sps, keep: 1, seed: rng(), part: index });
+  if (id === "near") return;
+  // Texture strokes down the joints, where the study is darkest.
+  const gap = id === "peaks" ? 0.15 : 0.24;
+  for (let y = -FIELD.y; y < FIELD.y; y += gap) for (let x = -FIELD.x; x < FIELD.x; x += gap) {
+    const px = x + rng() * gap, py = y + rng() * gap;
+    if (field.cover(px, py) < 0.5 || field.light(px, py) > (id === "peaks" ? 0.5 : 0.42) || rng() < 0.25) continue;
+    const points = trace(field, px, py, 0.5 + rng() * 0.4, 1.2);
+    if (points) out.push(mark("drawing", id, PASS.ink, points, w * (0.8 + rng() * 1.3), ink, { brush: BRUSH.flat, alpha: alpha * 0.6, dry: 0.92 }));
   }
-  // Props go up one line at a time over the first third of the part.
-  const lines = props.flat();
-  const spread = Math.min(n, Math.max(lines.length, Math.floor(n * 0.34)));
-  lines.forEach((s, j) => {
-    const note = notes[Math.min(n - 1, Math.floor(j * spread / lines.length))];
-    out.push({ ...s, born: note.start, dur: s.sec / sps, keep: 1, seed: rng(), part: index });
-  });
 }
 
-/**
- * Every stroke of the song. `flood` is the step at which colour arrives.
- * A stroke is a curve from (x0, y0) through the pull of (x1, y1) to
- * (x2, y2) at depth z, born at a step and drawn over `dur` steps. `keep`
- * is the share of its ink that stays once it has dried: none for a note
- * that only wets a place already painted.
- */
-export function compose(parts, { bars, sps, seed = 1, flood = null }) {
-  const world = land(seed);
-  const total = bars * 16;
-  const ground = grounds(parts);
-  const out = [];
-  const first = (order, not) => {
-    for (const family of order) {
-      const part = parts.find((p) => p.family === family && p !== not);
-      if (part) return part;
+// The last of the light: the sun's edge on the crests, its road across the
+// water, and gold laid into the clouds.
+function lighting(get, land, rng, keep, out) {
+  const { palette, sun, night } = land;
+  const ring = (r, w, n, colour, alpha, pass) => {
+    for (let i = 0; i < n; i++) {
+      const a = rng() * 6.283, d = r * Math.sqrt(rng()), arc = 0.5 + rng() * 0.7;
+      const p = [0, 1, 2, 3].map((k) => [sun.x + Math.cos(a + (arc * k) / 3) * d, sun.y + Math.sin(a + (arc * k) / 3) * d]);
+      out.push(mark("sun", "sky", pass, p, w * (0.7 + rng() * 0.6), colour, { alpha, dry: 0.15, vary: 0.05 }));
     }
+  };
+  ring(sun.r * 0.9, 0.12, 34, mix(palette.sun, palette.glow, night ? 0.05 : 0.16), 0.9, PASS.form);
+  ring(sun.r * 0.82, 0.075, 40, palette.sun, 0.95, PASS.light);
+  for (let i = 0; i < 90; i++) {
+    const a = rng() * 6.283, r = sun.r * (1.12 + rng() * rng() * 3.2), arc = 0.12 + rng() * 0.35;
+    const p = [0, 1, 2, 3].map((k) => [sun.x + Math.cos(a + (arc * k) / 3) * r, sun.y + Math.sin(a + (arc * k) / 3) * r]);
+    out.push(mark("sun", "sky", PASS.light, p, 0.03 + rng() * 0.03, mix(palette.sun, palette.glow, rng() * 0.7), { alpha: 0.5, dry: 0.85 }));
+  }
+  const catches = (id, area, gap, w, length, over, colour, alpha) => {
+    const field = get[id];
+    for (let y = -FIELD.y; y < FIELD.y; y += gap) for (let x = -FIELD.x; x < FIELD.x; x += gap) {
+      const px = x + rng() * gap, py = y + rng() * gap;
+      if (field.cover(px, py) < 0.5 || keep[id]?.some((k) => ((px - k.x) / k.rx) ** 2 + ((py - k.y) / k.ry) ** 2 < 1.1)) continue;
+      const l = field.light(px, py), around = (field.light(px - 0.16, py) + field.light(px + 0.16, py) + field.light(px, py - 0.16) + field.light(px, py + 0.16)) / 4;
+      if (l - around < over * (0.6 + rng() * 0.8)) continue;
+      const points = trace(field, px, py, length * (0.6 + rng() * 0.8), 0.35);
+      if (points) out.push(mark(area, id, PASS.light, points, w * (0.5 + rng() * rng() * 1.3), mix(field.colour(px, py), colour, 0.4 + rng() * 0.3), { alpha, dry: 0.5 }));
+    }
+  };
+  catches("sky", "gold", 0.13, 0.034, 0.8, 0.035, night ? palette.cloudLit : palette.gold, night ? 0.4 : 0.5);
+  catches("peaks", "peaks", 0.09, 0.019, 0.36, 0.06, palette.sun, 0.74);
+  catches("far", "far", 0.14, 0.02, 0.3, 0.03, palette.gold, 0.5);
+  catches("shore", "wood", 0.07, 0.022, 0.12, 0.06, mix(palette.greenLit, palette.sun, 0.55), 0.85);
+  catches("near", "bank", 0.1, 0.022, 0.2, 0.06, mix(palette.greenLit, palette.sun, 0.4), 0.8);
+  for (let i = 0; i < 420; i++) {
+    const down = 0.12 + rng() ** 1.5 * 4.7, y = HORIZON - down, spread = 0.22 + down * 0.2;
+    const x = sun.x + (rng() + rng() + rng() - 1.5) * spread * 1.6, half = (0.07 + rng() * 0.22) * (0.5 + down * 0.22);
+    if (get.lake.cover(x, y) < 0.5 || get.near.cover(x, y) > 0.5) continue;
+    out.push(mark("glints", "lake", PASS.light, line(x - half, y, x + half, y + (rng() - 0.5) * 0.02), 0.01 + rng() * 0.008 * (1 + down * 0.4), mix(palette.sun, palette.glow, rng() * 0.45), { brush: BRUSH.line, alpha: 0.88 }));
+  }
+  for (let i = 0; i < 260; i++) {
+    const x = (rng() * 2 - 1) * FIELD.x, y = HORIZON - 0.3 - rng() ** 1.4 * 4.5, half = 0.06 + rng() * 0.2;
+    if (get.near.cover(x, y) > 0.5 || get.shore.cover(x, y) > 0.5) continue;
+    out.push(mark("glints", "lake", PASS.light, line(x - half, y, x + half, y), 0.008 + rng() * 0.006, mix(get.lake.colour(x, y), palette.cloudLit, 0.65), { brush: BRUSH.line, alpha: 0.7 }));
+  }
+  for (let i = 0; i < 240; i++) {
+    // Flecks of gold leaf, thickest near the light.
+    const a = rng() * 6.283, r = 0.9 + rng() ** 0.7 * 7, x = sun.x + Math.cos(a) * r, y = sun.y + Math.sin(a) * r * 0.6;
+    if (Math.abs(x) > FIELD.x || y > FIELD.y || y < 0) continue;
+    const s = 0.008 + rng() ** 3 * 0.03;
+    out.push(mark("gold", "sky", PASS.light, line(x - s, y, x + s, y + (rng() - 0.5) * s), s, palette.gold, { brush: BRUSH.fleck, alpha: 0.85 }));
+  }
+}
+
+/** Every stroke of the finished picture, in no particular order. */
+export function design(study, land) {
+  const get = reader(study), out = [], { side } = land;
+  const rng = dice(land.seed ^ 0x51ed);
+  const topOf = (id, x, from = FIELD.y, to = -FIELD.y) => {
+    for (let y = from; y > to; y -= 0.03) if (get[id].cover(x, y) > 0.5) return y;
     return null;
   };
-  const builder = first(["keys", "plucked", "lead", "winds", "mallets", "strings", "brass"]);
-  const ferryman = first(["lead", "winds", "keys", "plucked", "mallets", "strings"], builder) ?? builder;
-  parts.forEach((part, index) => {
-    const rng = dice(seed + 7919 * (part.track + 1) + 104729 * part.variant + part.family.length);
-    let kind = SUBJECT_OF[part.family];
-    let rows = ground[part.family];
-    // A kick with no banks to build, or a bass with nothing left to wash,
-    // still marks the paper.
-    if (kind === "drops" && !rows.length) kind = "stones";
-    if (kind === "washes" && !rows.length) rows = part.family === "sub" ? ["far0", "far1"] : ["mid0", "mid1"];
-    const subject = SUBJECTS[kind](part, rng, world, rows);
-    subject.props = [];
-    if (part === builder) subject.props.push(pavilion(world));
-    if (part === ferryman) subject.props.push(boat());
-    lay(part, index, subject, { sps, total, out });
-  });
-  if (flood != null) out.push(...dawn(dice(seed + 5), flood, 16).map((s, i) => ({ ...s, seed: (i * 0.137) % 1 })));
-  return { strokes: out.filter((s) => s.born < total), land: world };
+  const shore = (x) => {
+    const crest = topOf("shore", x, 2, HORIZON - 2.4);
+    if (crest == null) return null;
+    let water = crest;
+    while (water > -FIELD.y && get.shore.cover(x, water - 0.03) > 0.5) water -= 0.03;
+    return crest - water > 0.12 ? { crest, water } : null;
+  };
+  const homes = village(land, rng, shore), sampan = boat(land, rng);
+  const keep = { shore: [...homes.keep, ...sampan.keep] };
+  for (const id of LAYERS) surface(id, get[id], land, rng, keep[id] ?? [], out);
+  for (const id of ["far", "peaks", "shore", "near"]) drawing(id, get[id], land, rng, out);
+
+  // Pines take hold wherever the crags are green, above all on the crests.
+  const sites = [];
+  for (let i = 0; i < 4200 && sites.length < 150; i++) {
+    const x = (rng() * 2 - 1) * FIELD.x, y = -1.2 + rng() * 6.4;
+    if (get.peaks.cover(x, y) < 0.5) continue;
+    const [r, g, b] = get.peaks.colour(x, y), crest = get.peaks.cover(x, y + 0.12) < 0.5;
+    if (!(crest || (g > b * 1.02 && g > r * 0.98 && rng() < 0.3))) continue;
+    if (sites.some((s) => Math.hypot(s[0] - x, s[1] - y) < 0.17)) continue;
+    sites.push([x, y, crest]);
+  }
+  for (const [x, y, crest] of sites) out.push(...smallTree(land, rng, x, y - 0.03, (crest ? 0.2 : 0.17) + rng() * 0.17, "peaks", clamp(0.42 - (y + 1) * 0.1, 0.06, 0.5)));
+  const wood = [];
+  for (let i = 0; i < 5200 && wood.length < 210; i++) {
+    const x = (rng() * 2 - 1) * FIELD.x, y = HORIZON - 1 + rng() * 1.9;
+    if (get.shore.cover(x, y) < 0.5) continue;
+    if (homes.keep.some((k) => Math.abs(k.x - x) < k.rx * 1.05 && y < k.y + k.ry && y > k.y - k.ry * 1.7)) continue;
+    if (wood.some((s) => Math.hypot(s[0] - x, (s[1] - y) * 1.6) < 0.17)) continue;
+    wood.push([x, y]);
+  }
+  wood.sort((a, b) => b[1] - a[1]);
+  for (const [x, y] of wood) out.push(...smallTree(land, rng, x, y, 0.27 + rng() * 0.25 + (HORIZON - y) * 0.12, "shore", clamp(0.16 + (y - HORIZON) * 0.2, 0, 0.35)));
+  out.push(...homes.strokes, ...sampan.strokes, ...cranes(land, rng));
+
+  const footX = -side * 6.35, foot = topOf("near", footX, 0) ?? -2.9;
+  out.push(...greatTree(land, rng, [footX, foot - 0.12]).strokes);
+  out.push(...grasses(land, rng, (x) => topOf("near", x, 0)));
+  lighting(get, land, rng, keep, out);
+  return out.filter((s) => s.p.every(Number.isFinite));
 }
 
-const STRIDE = 20;
+// Who paints what. The first family listed that is playing at the time
+// takes the work; after that, anyone.
+const HANDS = {
+  sky: ["pads", "winds", "keys"], far: ["sub", "bass", "pads"], peaks: ["bass", "brass", "sub"], lake: ["keys", "pads", "sub"],
+  wood: ["snare", "plucked", "brass"], bank: ["kick", "tom", "bass"], drawing: ["lead", "keys", "strings", "plucked"],
+  tree: ["strings", "plucked", "lead"], leaves: ["strings", "plucked", "winds", "lead"], grove: ["perc", "tom", "plucked"],
+  village: ["brass", "lead", "keys"], lamps: ["mallets", "brass", "lead"], boat: ["winds", "lead", "keys"], birds: ["mallets", "winds", "lead"],
+  grass: ["plucked", "tom", "perc"], flowers: ["mallets", "winds", "plucked"], sun: ["cymbal", "brass", "pads"], gold: ["cymbal", "hats", "pads"],
+  glints: ["hats", "cymbal", "keys"],
+};
+// Home ground for each family, so everyone who plays has something to do.
+export const HOME = {
+  sub: ["far", "peaks"], bass: ["peaks", "far"], strings: ["leaves", "tree"], plucked: ["grass", "leaves", "tree"], mallets: ["birds", "flowers", "lamps"],
+  winds: ["sky", "boat", "leaves"], brass: ["village", "peaks"], pads: ["sky", "lake"], keys: ["lake", "sky"], lead: ["drawing", "village"],
+  kick: ["bank", "peaks"], tom: ["bank", "grove", "grass"], snare: ["wood", "grove"], perc: ["grove", "wood"], hats: ["glints", "lake", "wood"], cymbal: ["sun", "gold", "sky"],
+};
+
+/** When each pass of the work is done, in bars. */
+export function timetable({ bars, peak, outro }) {
+  const end = Math.max(outro, peak + 2);
+  const span = (a, b) => [a, Math.max(a + 0.5, b)];
+  return [span(0, end * 0.15), span(end * 0.035, end * 0.3), span(end * 0.13, end * 0.55), span(end * 0.32, end * 0.78),
+    span(Math.min(end * 0.5, peak * 0.86), end * 0.95), span(peak, end + (bars - end) * 0.55)];
+}
+
+// Split strokes among notes: high strokes to high notes, and across the
+// page as time goes by. Each note ends up with one compact patch of work.
+// The edges of a patch are kept loose so no seam shows between two hands.
+function share(strokes, notes, axis, give) {
+  if (!strokes.length || !notes.length) return;
+  if (notes.length === 1) return give(notes[0], strokes);
+  if (strokes.length === 1) return give(notes[0], strokes);
+  const tuned = axis === 0 && notes[0].midi !== null && notes.some((n) => n.midi !== notes[0].midi);
+  if (tuned) {
+    notes.sort((a, b) => (a.midi ?? 0) - (b.midi ?? 0) || a.start - b.start);
+    strokes.sort((a, b) => a.p[1] + a.p[7] + a.loose - b.p[1] - b.p[7] - b.loose);
+  } else {
+    notes.sort((a, b) => a.start - b.start);
+    strokes.sort((a, b) => a.p[0] + a.p[6] + a.loose - b.p[0] - b.p[6] - b.loose);
+  }
+  const half = notes.length >> 1;
+  let left = 0, all = 0;
+  notes.forEach((n, i) => { all += n.weight; if (i < half) left += n.weight; });
+  const cut = clamp(Math.round((strokes.length * left) / all), 1, strokes.length - 1);
+  const [n0, n1, s0, s1] = [notes.slice(0, half), notes.slice(half), strokes.slice(0, cut), strokes.slice(cut)];
+  share(s0, n0, 1 - axis, give);
+  share(s1, n1, 1 - axis, give);
+}
+
 /**
- * Instance buffers, far to near: three sheets of ink with a band of mist
- * between each. Twenty floats a stroke.
+ * Give every stroke a moment. Returns new strokes with `born` and `dur` in
+ * steps, `part` (whose note it is) and `seed`. Notes with no work left to do
+ * still touch the page: they glaze over a stroke that is already there.
  */
-export function pack(strokes) {
-  const sheet = (s) => (s.brush === BRUSH.mist ? (s.z < -6 ? 1 : 3) : s.z < -9.55 ? 0 : s.z < -3.25 ? 2 : 4);
-  const groups = [[], [], [], [], []];
-  for (const s of strokes) groups[sheet(s)].push(s);
-  return groups.map((list) => {
-    list.sort((a, b) => a.z - b.z);
-    const data = new Float32Array(list.length * STRIDE);
+export function assign(strokes, parts, { bars, sps, peak, outro, seed = 1 }) {
+  const windows = timetable({ bars, peak, outro }), total = bars * 16, last = total - 1 / sps;
+  const rng = dice(seed + 77);
+  const notes = parts.map((part, index) => part.notes
+    .filter((n) => n.start >= 0 && n.start < total)
+    .map((n) => ({ start: n.start, length: n.length ?? 0, midi: n.midi ?? null, part: index,
+      weight: (0.35 + Math.min(1, n.velocity ?? 1)) * (0.6 + Math.min(3, (n.length ?? 0) * sps)) }))
+    .sort((a, b) => a.start - b.start));
+  const busy = new Set(), out = [], laid = parts.map(() => []);
+  const within = (index, [a, b]) => notes[index].filter((n) => n.start >= a * 16 && n.start < b * 16);
+
+  const groups = new Map();
+  for (const s of strokes) {
+    const key = `${s.area}/${s.pass}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(s);
+  }
+  const give = (note, list) => {
+    busy.add(note);
+    list.sort((a, b) => a.p[0] + a.p[1] * 0.6 - b.p[0] - b.p[1] * 0.6);
+    // A held note works steadily through its patch, a short one dashes it off.
+    const time = clamp(note.length * sps, Math.min(0.9, 0.12 + list.length * 0.03), 3.2) / sps;
     list.forEach((s, i) => {
-      data.set([s.x0, s.y0, s.x1, s.y1, s.x2, s.y2, s.z, s.w, s.born, s.dur, s.ink, s.keep,
-        s.brush, s.seed, s.mask, s.tint + (s.colour ? 16 : 0), s.sway, s.shape, s.gain, s.water], i * STRIDE);
+      const reach = Math.hypot(s.p[6] - s.p[0], s.p[7] - s.p[1]);
+      const dur = clamp(0.1 + reach * 0.2, 0.1, 0.8) / sps;
+      const born = Math.min(note.start + (list.length > 1 ? (i / list.length) * time : 0), Math.max(note.start, last - dur));
+      const stroke = { ...s, born, dur, part: note.part, seed: rng() };
+      out.push(stroke);
+      if (s.pass <= PASS.form) laid[note.part].push(stroke);
     });
-    return { data, count: list.length };
+  };
+
+  const order = (area) => {
+    const first = HANDS[area];
+    const rank = (p) => {
+      const i = first.indexOf(p.family);
+      if (i >= 0) return i;
+      return HOME[p.family].includes(area) ? 5 + HOME[p.family].indexOf(area) : 20;
+    };
+    return parts.map((p, i) => [rank(p), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  };
+  for (const [key, list] of groups) {
+    const [area, pass] = key.split("/"), ranked = order(area);
+    let window = windows[pass];
+    // The back of the picture goes first.
+    const back = LAYERS.indexOf(list[0].layer) / (LAYERS.length - 1), width = window[1] - window[0];
+    if (+pass > 0 && +pass < 5) window = [window[0] + width * 0.3 * back, window[1] - width * 0.22 * (1 - back)];
+    // Worked through in stretches of a few bars, so there is always a brush
+    // on the paper whoever happens to be playing.
+    const stretches = Math.max(1, Math.min(8, Math.round((window[1] - window[0]) / 3), Math.ceil(list.length / 6)));
+    const sweep = (rng() < 0.5 ? -1 : 1), lift = (rng() - 0.5) * 1.2;
+    // The drawing spreads out from the middle of the page, colour sweeps across it.
+    for (const s of list) s.order = (+pass ? s.p[0] * sweep + s.p[1] * lift : Math.hypot(s.p[0] * 0.7, s.p[1])) + (rng() - 0.5) * 2.4;
+    list.sort((a, b) => a.order - b.order);
+    const span = (window[1] - window[0]) / stretches;
+    for (let k = 0; k < stretches; k++) {
+      const work = list.slice(Math.round((k * list.length) / stretches), Math.round(((k + 1) * list.length) / stretches));
+      deal(work, ranked, [window[0] + k * span, window[0] + (k + 1) * span]);
+    }
+  }
+  function deal(list, ranked, window) {
+    if (!list.length) return;
+    let hands = [];
+    for (let widen = 0; widen < 6 && !hands.length; widen++) {
+      const w = [Math.max(0, window[0] - widen * (widen > 2 ? 4 : 1)), Math.min(bars, window[1] + widen * (widen > 2 ? 3 : 1))];
+      const best = ranked.map(([r, i]) => [r, i, within(i, w)]).filter(([, , n]) => n.length);
+      if (!best.length) continue;
+      // Everyone in the leading family who is playing, split across the page.
+      const lead = best[0][0];
+      hands = best.filter(([r]) => r === lead).slice(0, lead === 20 ? 2 : 99);
+    }
+    if (!hands.length) hands = [[0, 0, notes.flat().slice(-1)]];
+    if (!hands[0][2].length) return;
+    const weight = hands.map(([, , n]) => 1 + Math.sqrt(n.length)), all = weight.reduce((a, b) => a + b);
+    for (const s of list) s.loose = (rng() - 0.5) * 1.5;
+    const across = list.slice().sort((a, b) => a.p[0] + a.loose - b.p[0] - b.loose);
+    let from = 0;
+    hands.forEach(([, , n], i) => {
+      const to = i === hands.length - 1 ? across.length : Math.min(across.length, from + Math.ceil((across.length * weight[i]) / all));
+      const mine = across.slice(from, to);
+      from = to;
+      const use = n.length > mine.length ? Array.from({ length: mine.length }, (_, k) => n[Math.floor(((k + 0.5) * n.length) / mine.length)]) : n;
+      share(mine, use.map((x) => x), 0, give);
+    });
+  }
+
+  // Anyone still idle retouches their own ground.
+  const all = out.filter((s) => s.pass >= PASS.body && s.pass <= PASS.detail).sort((a, b) => a.born - b.born);
+  parts.forEach((part, index) => {
+    const home = HOME[part.family][0], own = laid[index].sort((a, b) => a.born - b.born);
+    const ground = own.length > 12 ? own : all.filter((s) => s.area === home || HOME[part.family].includes(s.area));
+    const from = ground.length ? ground : all;
+    if (!from.length) return;
+    for (const note of notes[index]) {
+      if (busy.has(note)) continue;
+      let hi = from.length;
+      while (hi > 1 && from[hi - 1].born > note.start) hi = hi > 64 ? hi >> 1 : hi - 1;
+      const s = from[Math.floor(rng() * hi)];
+      const early = s.born > note.start - 1;
+      const dx = (rng() - 0.5) * s.w, dy = (rng() - 0.5) * s.w, tint = (rng() - 0.5) * 0.1;
+      out.push({ ...s, p: s.p.map((v, i) => v + (i % 2 ? dy : dx)), w: s.w * (0.35 + rng() * 0.25), alpha: s.alpha * (early ? 0.22 : 0.5),
+        colour: s.colour.map((c) => clamp(c + tint, 0, 1)), born: note.start, dur: 0.16 / sps, part: index, seed: rng(), touch: 1 });
+    }
   });
+  return out.sort((a, b) => a.born - b.born);
 }
 
-/** Ink that has dried onto the page by a position: the test's view of a seek. */
-export function settled(strokes, step) {
-  let ink = 0;
-  for (const s of strokes) if (s.born + s.dur <= step) ink += s.ink * s.keep;
-  return ink;
+/** One float array per sheet of depth, in the order the strokes are laid. */
+export function pack(strokes) {
+  const lists = Object.fromEntries(LAYERS.map((id) => [id, []]));
+  for (const s of strokes) lists[s.layer].push(s);
+  return Object.fromEntries(LAYERS.map((id) => {
+    const list = lists[id], data = new Float32Array(list.length * STRIDE), born = new Float32Array(list.length);
+    let longest = 0;
+    list.forEach((s, i) => {
+      born[i] = s.born;
+      longest = Math.max(longest, s.dur);
+      data.set([...s.p, s.born, s.dur, s.w, s.brush, ...s.colour, s.alpha, s.seed, s.dry, s.vary, s.touch ?? 0], i * STRIDE);
+    });
+    return [id, { data, born, longest, count: list.length }];
+  }));
+}
+
+/** Index of the first stroke born after `step`. */
+export function upTo(born, step) {
+  let lo = 0, hi = born.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (born[mid] <= step) lo = mid + 1; else hi = mid;
+  }
+  return lo;
 }

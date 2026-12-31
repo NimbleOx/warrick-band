@@ -1,127 +1,128 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { cast } from "./brushes.js";
-import { BRUSH, ROWS, SAMPLES, compose, heights, land, pack, profile, settled } from "./painting.js";
+import { FIELD, HORIZON, LAYERS, survey } from "./land.js";
+import { PASS, STRIDE, assign, design, pack, timetable, upTo } from "./painting.js";
 
-const sps = 15 / 120;
-const notes = (count, low, high, length = 2, every = 4) => Array.from({ length: count }, (_, i) => ({
-  start: i * every, length, velocity: 0.8, midi: low == null ? null : low + ((i * 7) % (high - low + 1)),
+// A stand-in for the ray-marched study: flat hills under a curve, a lake
+// below the horizon, banks in the corners.
+const W = 128, H = 96;
+function study() {
+  const inside = {
+    sky: () => true, far: (x, y) => y > HORIZON && y < 1.6 + Math.sin(x), peaks: (x, y) => y > HORIZON && y < 1 + 3 * Math.cos(x * 0.5),
+    lake: (x, y) => y < HORIZON, shore: (x, y) => Math.abs(x) > 1.8 && y > -2.4 && y < -1 + 0.1 * Math.abs(x), near: (x, y) => y < -3.4 + 0.12 * Math.abs(x) ** 1.4 && Math.abs(x) > 1.5,
+  };
+  const layers = {};
+  LAYERS.forEach((id, k) => {
+    const colour = new Uint8Array(W * H * 4), run = new Uint8Array(W * H * 4);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const x = ((i + 0.5) / W * 2 - 1) * FIELD.x, y = ((j + 0.5) / H * 2 - 1) * FIELD.y, o = (j * W + i) * 4;
+      colour.set([90 + k * 20, 120, 160 - k * 15, inside[id](x, y) ? 255 : 0], o);
+      const steep = id === "peaks" || id === "far";
+      run.set([steep ? 128 : 255, steep ? 0 : 128, (i * 37 + j * 61) % 256, k * 40], o);
+    }
+    layers[id] = { colour, run };
+  });
+  return { w: W, h: H, layers };
+}
+
+const land = survey({ title: "Test", tags: ["epic"] });
+const sps = 15 / 120, bars = 40, form = { bars, sps, peak: 26, outro: 36, seed: 3 };
+const notes = (count, low, high, length = 2, every = 4, from = 0) => Array.from({ length: count }, (_, i) => ({
+  start: from + i * every, length, velocity: 0.8, midi: low == null ? null : low + ((i * 7) % (high - low + 1)),
 }));
 const band = () => [
-  { name: "kick", kind: "hits", notes: notes(120, null, null, 0) },
-  { name: "hat", kind: "hits", notes: notes(900, null, null, 0, 0.5) },
-  { name: "sub", kind: "notes", notes: notes(100, 28, 40, 4) },
-  { name: "strings", sample: "strings", kind: "notes", notes: notes(200, 55, 79, 2, 2) },
-  { name: "pad", kind: "notes", notes: notes(20, 60, 72, 16, 24) },
-  { name: "keys", sample: "piano", kind: "notes", notes: notes(160, 48, 84, 2, 3) },
-  { name: "lead", kind: "notes", notes: notes(90, 67, 91, 3, 5) },
+  { name: "kick", kind: "hits", notes: notes(160, null, null, 0) },
+  { name: "hat", kind: "hits", notes: notes(1200, null, null, 0, 0.5) },
+  { name: "sub", kind: "notes", notes: notes(150, 28, 40, 4) },
+  { name: "strings", sample: "strings", kind: "notes", notes: notes(300, 55, 79, 2, 2) },
+  { name: "keys", sample: "piano", kind: "notes", notes: notes(200, 48, 84, 2, 3) },
+  { name: "trumpet", sample: "trumpet", kind: "notes", notes: notes(12, 60, 72, 4, 4, 28 * 16) },
 ];
-const paint = (tracks = band(), options = {}) => {
+const plan = design(study(), land);
+const paint = (tracks = band()) => {
   const parts = cast(tracks);
-  return { parts, ...compose(parts, { bars: 32, sps, seed: 7, flood: 20 * 16, ...options }) };
+  return { parts, strokes: assign(plan.map((s) => ({ ...s })), parts, form) };
 };
+const own = (strokes) => strokes.filter((s) => !s.touch);
 
-test("heights rank the pitches, so a narrow part still covers its whole subject", () => {
-  const t = heights([{ midi: 60 }, { midi: 62 }, { midi: 60 }, { midi: 61 }, { midi: 62 }, { midi: 60 }]);
-  assert.ok(t.every((x) => x >= 0 && x < 1));
-  assert.ok(Math.max(t[0], t[2], t[5]) < t[3] && t[3] < Math.min(t[1], t[4]));
-  assert.equal(new Set(t).size, 6);
+test("the plan covers every sheet and works from drawing to light", () => {
+  for (const id of LAYERS) assert.ok(plan.some((s) => s.layer === id), id);
+  for (const pass of Object.values(PASS)) assert.ok(plan.filter((s) => s.pass === pass).length > 100, `pass ${pass}`);
+  for (const area of ["tree", "leaves", "village", "boat", "birds", "sun", "glints", "drawing", "grove"]) assert.ok(plan.some((s) => s.area === area), area);
+  assert.ok(plan.every((s) => s.p.length === 8 && s.p.every(Number.isFinite) && s.w > 0 && s.alpha > 0 && s.colour.length === 3));
 });
 
-test("every note is a stroke born on its own start, in its own part", () => {
+test("the whole picture is painted by the end, whoever is playing", () => {
+  const casts = [band(), [{ name: "kick", kind: "hits", notes: notes(80, null, null, 0, 8) }], [{ name: "piano", sample: "piano", kind: "notes", notes: notes(300, 36, 84, 2, 2) }],
+    [{ name: "sub", kind: "notes", notes: notes(4, 30, 34, 32, 40, 200) }]];
+  for (const tracks of casts) {
+    const { strokes } = paint(tracks);
+    assert.equal(own(strokes).length, plan.length);
+    assert.ok(strokes.every((s) => s.born >= 0 && s.born + s.dur <= bars * 16));
+  }
+});
+
+test("every note of every track puts a brush to the paper on its beat", () => {
   const { parts, strokes } = paint();
   parts.forEach((part, index) => {
-    const played = part.notes.filter((n) => n.start < 32 * 16);
-    const starts = new Map();
-    for (const s of strokes) if (s.part === index) starts.set(s.born, (starts.get(s.born) ?? 0) + 1);
-    for (const note of played) assert.ok(starts.get(note.start) >= 1, `${part.name} at ${note.start}`);
+    const starts = new Set(strokes.filter((s) => s.part === index).map((s) => s.born));
+    for (const note of part.notes) if (note.start < bars * 16) assert.ok(starts.has(note.start), `${part.name} at ${note.start}`);
+    assert.ok(own(strokes).some((s) => s.part === index), `${part.name} paints something of its own`);
   });
-  assert.ok(strokes.every((s) => s.born < 32 * 16 && Object.values(s).every((v) => typeof v !== "number" || Number.isFinite(v))));
 });
 
-test("pitch sets the height of a stroke and duration its length", () => {
-  const { parts, strokes } = paint();
-  const index = parts.findIndex((p) => p.family === "keys");
-  const lines = strokes.filter((s) => s.part === index && s.water && s.keep > 0);
-  const byStart = new Map(parts[index].notes.map((n) => [n.start, n.midi]));
-  const high = lines.filter((s) => byStart.get(s.born) >= 72), low = lines.filter((s) => byStart.get(s.born) < 60);
-  const mean = (list) => list.reduce((sum, s) => sum + s.y0, 0) / list.length;
-  assert.ok(high.length > 5 && low.length > 5);
-  assert.ok(mean(high) > mean(low) + 0.5);
-
-  // Held notes and short ones in the same part: the held ones are longer leaves.
-  const span = (s) => Math.hypot(s.x2 - s.x0, s.y2 - s.y0);
-  const flute = { name: "flute", sample: "flute", kind: "notes",
-    notes: notes(40, 60, 72, 3 / sps).concat(notes(40, 60, 72, 0.3 / sps).map((n) => ({ ...n, start: n.start + 1 }))) };
-  const leaves = paint([flute]).strokes.filter((s) => s.brush === BRUSH.leaf);
-  const average = (list) => list.reduce((sum, s) => sum + span(s), 0) / list.length;
-  assert.ok(average(leaves.filter((s) => s.born % 4 === 0)) > average(leaves.filter((s) => s.born % 4 === 1)) * 1.15);
-});
-
-test("the painting only accumulates, and a seek lands on the same picture", () => {
+test("ink comes first, colour early, and the light waits for the last big entrance", () => {
   const { strokes } = paint();
-  let before = 0;
-  for (let bar = 0; bar <= 32; bar += 2) {
-    const ink = settled(strokes, bar * 16);
-    assert.ok(ink >= before);
-    before = ink;
-  }
-  assert.equal(settled(strokes, 0), 0);
-  assert.ok(settled(strokes, 32 * 16) > settled(strokes, 8 * 16) * 2);
-  assert.deepEqual(paint().strokes, strokes);
-});
-
-test("a busy part wets the page without burying it", () => {
-  const { parts, strokes } = paint();
-  const hats = strokes.filter((s) => s.part === parts.findIndex((p) => p.family === "hats"));
-  assert.equal(hats.length, 900);
-  const kept = hats.filter((s) => s.keep > 0).length;
-  assert.ok(kept > 100 && kept <= 480, `${kept} ripples stay`);
-});
-
-test("structure grows only as far as the notes need it", () => {
-  const tracks = [{ name: "strings", sample: "strings", kind: "notes", notes: notes(3, 55, 57) }, { name: "sub", kind: "notes", notes: notes(8, 30, 34) }];
-  const few = paint(tracks).strokes.filter((s) => s.brush === BRUSH.dry).length;
-  tracks[0].notes = notes(200, 55, 79, 2, 2);
-  const many = paint(tracks).strokes.filter((s) => s.brush === BRUSH.dry).length;
-  assert.ok(few >= 1 && few < many);
-});
-
-test("colour arrives at the flood and not before", () => {
-  const { strokes } = paint();
-  const dawn = strokes.filter((s) => s.colour);
-  assert.ok(dawn.length > 10);
-  assert.ok(dawn.every((s) => s.born >= 20 * 16));
-  assert.equal(paint(band(), { flood: null }).strokes.filter((s) => s.colour).length, 0);
-});
-
-test("ink is packed far to near with the mist between the sheets", () => {
-  const { strokes } = paint();
-  const sheets = pack(strokes);
-  assert.equal(sheets.length, 5);
-  assert.equal(sheets.reduce((sum, s) => sum + s.count, 0), strokes.length);
-  const mist = strokes.filter((s) => s.brush === BRUSH.mist).length;
-  assert.equal(sheets[1].count + sheets[3].count, mist);
-  for (const { data, count } of sheets) {
-    assert.equal(data.length, count * 20);
-    for (let i = 1; i < count; i++) assert.ok(data[i * 20 + 6] >= data[(i - 1) * 20 + 6]);
+  const mean = (pass) => { const list = own(strokes).filter((s) => s.pass === pass); return list.reduce((sum, s) => sum + s.born, 0) / list.length / 16; };
+  const order = Object.values(PASS).map(mean);
+  for (let i = 1; i < order.length; i++) assert.ok(order[i] > order[i - 1], `pass ${i}`);
+  assert.ok(own(strokes).filter((s) => s.pass === PASS.wash).some((s) => s.born < 4 * 16));
+  assert.ok(own(strokes).filter((s) => s.pass === PASS.light).every((s) => s.born >= form.peak * 16 - 16));
+  // Something is always being painted.
+  for (let bar = 0; bar < form.outro - 1; bar += 2) {
+    assert.ok(own(strokes).some((s) => s.born >= bar * 16 && s.born < (bar + 2) * 16), `bars ${bar} to ${bar + 2}`);
   }
 });
 
-test("the land differs by song and its stencil matches the ridges", () => {
-  const a = land(1), b = land(2);
-  assert.equal(a.list.length, ROWS);
-  assert.notEqual(a.rows.far0.height(3), b.rows.far0.height(3));
-  assert.equal(land(1).rows.far0.height(3), a.rows.far0.height(3));
-  const table = profile(a);
-  assert.equal(table.length, ROWS * SAMPLES);
-  assert.ok(Math.abs(table[SAMPLES / 2] - a.rows.far0.height(0.03125)) < 1e-4);
-  // The far range stands above the lake; the banks sit below it.
-  assert.ok(a.rows.far0.height(3.1) > 3 && a.rows.bankL.height(-8) < -2);
+test("higher notes work higher on the page", () => {
+  const { parts, strokes } = paint();
+  const index = parts.findIndex((p) => p.family === "strings"), pitch = new Map(parts[index].notes.map((n) => [n.start, n.midi]));
+  const at = (test) => {
+    const list = own(strokes).filter((s) => s.part === index && s.area === "leaves" && pitch.has(s.born) && test(pitch.get(s.born)));
+    return list.reduce((sum, s) => sum + s.p[1], 0) / list.length;
+  };
+  assert.ok(at((m) => m >= 71) > at((m) => m <= 62) + 0.3);
 });
 
-test("a song with only drums still builds its land from the kick", () => {
-  const { parts, strokes } = paint([{ name: "kick", kind: "hits", notes: notes(200, null, null, 0, 2) }, { name: "snare", kind: "hits", notes: notes(100, null, null, 0, 4) }]);
-  const kick = strokes.filter((s) => s.part === parts.findIndex((p) => p.family === "kick") && s.keep > 0);
-  assert.deepEqual([...new Set(kick.map((s) => s.mask))].sort(), [0, 1, 2, 3, 4, 5, 6]);
+test("the same song paints the same picture", () => {
+  assert.deepEqual(paint().strokes, paint().strokes);
+  assert.deepEqual(design(study(), land), plan);
+});
+
+test("the timetable keeps its order however short the song", () => {
+  for (const [b, peak, outro] of [[176, 104, 160], [32, 20, 30], [12, 7, 11]]) {
+    const windows = timetable({ bars: b, peak, outro });
+    for (let i = 0; i < windows.length; i++) {
+      assert.ok(windows[i][1] > windows[i][0]);
+      if (i) assert.ok(windows[i][0] >= windows[i - 1][0]);
+    }
+    assert.ok(windows.at(-1)[1] <= b);
+  }
+});
+
+test("packed sheets run in time and can be entered anywhere", () => {
+  const { strokes } = paint(), pages = pack(strokes);
+  assert.equal(LAYERS.reduce((sum, id) => sum + pages[id].count, 0), strokes.length);
+  for (const id of LAYERS) {
+    const { data, born, longest, count } = pages[id];
+    assert.equal(data.length, count * STRIDE);
+    assert.ok(longest > 0);
+    for (let i = 1; i < count; i++) assert.ok(born[i] >= born[i - 1]);
+    assert.equal(upTo(born, -1), 0);
+    assert.equal(upTo(born, 1e9), count);
+    const k = upTo(born, 200);
+    assert.ok(k === count || born[k] > 200);
+    assert.ok(k === 0 || born[k - 1] <= 200);
+  }
 });

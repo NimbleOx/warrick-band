@@ -1,26 +1,14 @@
-// Every recorded track is a brush with a subject of its own. The recorded
+// Every recorded track is a brush with a part of the picture to paint. The recorded
 // instrument decides first (a "lead" may be a vibraphone), then the name the
 // song gave it.
 const median = (values) => values.slice().sort((a, b) => a - b)[values.length >> 1];
 const pitched = (notes) => notes.filter((n) => n.midi != null);
 
 export const FAMILIES = {
-  sub: { brush: "broad pale wash", subject: "the far peaks" },
-  bass: { brush: "darker wash", subject: "the near ridges" },
-  strings: { brush: "needle fan", subject: "the pines" },
-  plucked: { brush: "hair line", subject: "the willow" },
-  mallets: { brush: "dab", subject: "birds and reeds" },
-  winds: { brush: "one-stroke leaf", subject: "the bamboo" },
-  brass: { brush: "dry bristle", subject: "the rock faces" },
-  pads: { brush: "clear water", subject: "the mist" },
-  keys: { brush: "fine line", subject: "the lake, pavilion and boat" },
-  lead: { brush: "bone line", subject: "the outlines of the land" },
-  kick: { brush: "heavy drop", subject: "the banks" },
-  tom: { brush: "round blot", subject: "the stepping stones" },
-  snare: { brush: "flicked spatter", subject: "moss on the crests" },
-  perc: { brush: "dotting", subject: "lichen on the rocks" },
-  hats: { brush: "fine dash", subject: "ripples on the lake" },
-  cymbal: { brush: "ring", subject: "rings spreading on the lake" },
+  sub: "the far mountains", bass: "the great peaks", strings: "the leaves and boughs of the great tree", plucked: "grasses and leaves",
+  mallets: "cranes, flowers and lamplight", winds: "the clouds and the boat", brass: "the village and the lit rock", pads: "the sky",
+  keys: "the lake", lead: "the ink drawing", kick: "our own bank", tom: "the near rocks", snare: "the woods across the water",
+  perc: "the small trees on the crags", hats: "light on the water", cymbal: "the sun and the gold",
 };
 
 export function familyOf({ kind, sample, name = "", notes = [] }) {
@@ -54,7 +42,7 @@ export function familyOf({ kind, sample, name = "", notes = [] }) {
 
 /**
  * One part per track, in the recorder's order. `variant` counts the parts
- * that share a family, so two string sections plant different pines.
+ * that share a family.
  * A song with nothing low enough to lay the ground lends it the bottom of
  * its lowest instrument; a lone instrument is split into three registers.
  */
@@ -91,25 +79,7 @@ export function cast(tracks) {
   const seen = {};
   for (const part of parts) {
     part.variant = seen[part.family] = (seen[part.family] ?? -1) + 1;
-    Object.assign(part, FAMILIES[part.family]);
+    part.subject = FAMILIES[part.family];
   }
   return parts;
-}
-
-/**
- * Who lays which ground. Sub basses take the far ranges and mid basses the
- * near ridges; either covers for the other. Kicks build the banks, or the
- * whole land in a song without a bass.
- */
-export function grounds(parts) {
-  const has = (family) => parts.some((p) => p.family === family);
-  const far = ["far0", "far1"], near = ["mid0", "mid1"], banks = ["bankL", "bankR", "isle"];
-  const land = { sub: [], bass: [], kick: [] };
-  if (has("sub")) land.sub.push(...far);
-  if (has("bass")) land.bass.push(...near);
-  if (!has("sub")) (has("bass") ? land.bass : land.kick).unshift(...far);
-  if (!has("bass")) (has("sub") ? land.sub : land.kick).push(...near);
-  if (has("kick")) land.kick.push(...banks);
-  else (has("bass") ? land.bass : land.sub).push(...banks);
-  return land;
 }

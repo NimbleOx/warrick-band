@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cast, familyOf, grounds } from "./brushes.js";
+import { FAMILIES, cast, familyOf } from "./brushes.js";
 
 const note = (start, midi, length = 2, velocity = 0.8) => ({ start, midi, length, velocity });
 const track = (name, sample, midis, kind = "notes") => ({ name, sample, kind, notes: midis.map((m, i) => note(i * 4, m)) });
@@ -35,7 +35,7 @@ test("parts keep the recorder's order and count their family", () => {
     { name: "silent", kind: "notes", notes: [] }, track("violin", "violin", [72, 76]), track("sub", null, [30, 31]),
   ]);
   assert.deepEqual(parts.map((p) => [p.track, p.family, p.variant]), [[0, "kick", 0], [1, "strings", 0], [3, "strings", 1], [4, "sub", 0]]);
-  assert.ok(parts.every((p) => p.brush && p.subject));
+  assert.ok(parts.every((p) => p.subject === FAMILIES[p.family]));
 });
 
 test("a lone piano is three brushes, split by register, with every note still played", () => {
@@ -50,15 +50,4 @@ test("a song with nothing low borrows the bottom of its lowest instrument for th
   const parts = cast([track("chords", "piano", [50, 52, 55, 57, 60, 62]), track("lead", "vibraphone", [72, 74, 76])]);
   assert.deepEqual(parts.map((p) => [p.track, p.family]), [[0, "bass"], [0, "keys"], [1, "mallets"]]);
   assert.equal(parts[0].notes.length + parts[1].notes.length, 6);
-});
-
-test("the land is always spoken for", () => {
-  const land = (families) => grounds(families.map((family) => ({ family })));
-  const all = (g) => [...g.sub, ...g.bass, ...g.kick].sort();
-  const whole = ["bankL", "bankR", "far0", "far1", "isle", "mid0", "mid1"];
-  assert.deepEqual(land(["sub", "bass", "kick"]), { sub: ["far0", "far1"], bass: ["mid0", "mid1"], kick: ["bankL", "bankR", "isle"] });
-  for (const families of [["sub"], ["bass"], ["kick"], ["sub", "kick"], ["bass", "kick"], ["sub", "bass"]]) {
-    assert.deepEqual(all(land(families)), whole, families.join("+"));
-  }
-  assert.deepEqual(land(["kick"]).kick.slice(0, 2), ["far0", "far1"]);
 });
