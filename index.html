@@ -24,15 +24,17 @@
           <div id="song-tags" class="tags"></div>
         </header>
 
-        <div class="visual tall">
-          <canvas id="visualizer" aria-hidden="true"></canvas>
-          <canvas id="stage" aria-hidden="true" hidden></canvas>
-          <!-- Showing from the start, so it covers the wait for the player's code too -->
-          <div id="visual-wait" class="wait" role="status">
-            <span class="wait-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-            <p>Loading the player…</p>
-          </div>
+        <div class="picture">
           <div id="visualizer-picker" class="visualizer-picker" role="group" aria-label="Visualizer"></div>
+          <div class="visual tall">
+            <canvas id="visualizer" aria-hidden="true"></canvas>
+            <canvas id="stage" aria-hidden="true" hidden></canvas>
+            <!-- Showing from the start, so it covers the wait for the player's code too -->
+            <div id="visual-wait" class="wait" role="status">
+              <span class="wait-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+              <p>Loading the player…</p>
+            </div>
+          </div>
         </div>
 
         <div id="sections"></div>

@@ -29,16 +29,11 @@ export const VISUALIZERS = [
   { id: "event-horizon", name: "Event Horizon", tall: true, scene: () => import("./event-horizon/index.js") },
   { id: "leviathan", name: "Leviathan", tall: true, scene: () => import("./leviathan/index.js") },
   { id: "lanterns", name: "Ten Thousand Lanterns", tall: true, scene: () => import("./lanterns/index.js") },
-  { id: "supercell", name: "Supercell", tall: true, scene: () => import("./supercell/index.js") },
-  { id: "night-mail", name: "Night Mail", tall: true, scene: () => import("./night-mail/index.js") },
-  { id: "calving", name: "Calving", tall: true, scene: () => import("./calving/index.js") },
-  { id: "orrery", name: "Orrery", tall: true, scene: () => import("./orrery/index.js") },
   { id: "caravan", name: "Caravan", tall: true, scene: () => import("./caravan/index.js") },
   { id: "resonance", name: "Resonance", tall: true, scene: () => import("./resonance/index.js") },
   { id: "ignition", name: "Ignition", tall: true, scene: () => import("./ignition/index.js") },
   { id: "sumi", name: "Sumi", tall: true, scene: () => import("./sumi/index.js") },
   { id: "murmuration", name: "Murmuration", tall: true, scene: () => import("./murmuration/index.js") },
-  { id: "crucible", name: "Crucible", tall: true, scene: () => import("./crucible/index.js") },
 ];
 
 const ACCENT = "#f2a65a";
