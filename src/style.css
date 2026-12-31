@@ -183,8 +183,15 @@ code {
   margin: 0 0 22px;
 }
 
-/* The picture and its loading screen share one cell; the picker sits over them
-   (or, on a phone, in a row of its own underneath) */
+/* The picker and the picture it changes. The picker is a row of its own, so it
+   covers none of the picture: above it, where it stays put when the picture
+   changes height (or, on a phone, underneath, so the picture comes first). */
+.picture {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The picture and its loading screen share one cell */
 .visual {
   position: relative;
   display: grid;
@@ -316,47 +323,20 @@ code {
   }
 }
 
-/* Tuck the picker into the top-right corner of the picture. */
+/* Where the buttons don't fit on one line, the lines come out about the same
+   length. */
 .visualizer-picker {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
-  max-width: calc(100% - 16px);
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 999px;
-  background: rgb(18 19 24 / 0.7);
-  backdrop-filter: blur(6px);
-  opacity: 0.6;
-  transition: opacity 0.2s;
-}
-
-:is(#stage:not([hidden]), canvas.scene) ~ .visualizer-picker,
-.visual:hover .visualizer-picker,
-.visualizer-picker:focus-within {
-  opacity: 1;
+  margin: 0 0 10px;
+  text-wrap: balance;
 }
 
 .visualizer-picker button {
-  padding: 3px 10px;
+  padding: 4px 8px;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--muted);
   font-size: 0.6875rem;
-}
-
-@media (min-width: 641px) {
-  :is(#stage:not([hidden]), canvas.scene) ~ .visualizer-picker {
-    background: rgb(9 13 20 / 0.82);
-  }
-
-  :is(#stage:not([hidden]), canvas.scene) ~ .visualizer-picker button:not(:hover, [aria-pressed="true"]) {
-    color: #b9bec9;
-  }
 }
 
 .visualizer-picker button:hover {
@@ -1419,17 +1399,13 @@ code {
     height: 120px;
   }
 
-  /* Too little room to sit on top of the picture: put the buttons under it */
+  .picture {
+    flex-direction: column-reverse;
+  }
+
   .visualizer-picker {
-    position: static;
-    display: block;
-    text-wrap: balance;
+    margin: 8px 0 0;
     text-align: center;
-    max-width: 100%;
-    margin: 8px auto 0;
-    opacity: 1;
-    background: transparent;
-    backdrop-filter: none;
   }
 
   .visualizer-picker button {
