@@ -20,7 +20,16 @@ export function moodOf(type = "") {
   return "cruise";
 }
 
-const TIGHT = { arrive: 0.22, cruise: 0.5, build: 0.6, peak: 0.74, loose: 0.06, roost: 0.34 };
+// Which shots suit which mood, in the order they are used (see shots.js).
+const REELS = {
+  arrive: ["reeds", "low"],
+  cruise: ["low", "abbey", "crane", "reeds"],
+  build: ["crane", "low", "abbey"],
+  peak: ["low", "crane", "abbey", "nave"],
+  loose: ["far", "reeds", "nave", "abbey"],
+};
+
+const TIGHT = { arrive: 0.3, cruise: 0.55, build: 0.6, peak: 0.76, loose: 0.08, roost: 0.4 };
 
 /**
  * The shape of the evening: where the introduction ends, the bar the falcon
@@ -50,37 +59,49 @@ export function plan(info, bars) {
   const outro = loop ? Infinity
     : Math.max(climax + 6, Math.min(closing ? Math.max(last.from, bars * 0.72) : bars * 0.88, bars - 6));
 
-  // Shots, as the bar each one is reached on. The camera climbs into the
-  // flock ahead of the strike and falls away with the survivors.
+  // ── The edit ──
+  // Every cut falls on a bar line, and a shot lasts about as long whatever
+  // the tempo. The falcon's sequence is laid down first, since it can't move:
+  // into the flock, then behind the falcon as it stoops, then the burst from
+  // the water. Everything else is cut around it.
+  const bar = 240 / (info.bpm ?? 120); // seconds
+  const hold = Math.max(4, Math.round(13 / bar / 4) * 4);
   const before = spans.findLast((s) => s.to === climax && s.mood === "build");
-  const climb = climax - Math.max(4, Math.min(8, before ? before.to - before.from : 6));
-  const cuts = [{ bar: 0, shot: "wide" }];
-  const add = (bar, shot) => {
-    if (bar <= cuts.at(-1).bar + 1.5) return;
-    if (cuts.at(-1).shot !== shot) cuts.push({ bar, shot });
-  };
-  for (const s of spans) {
-    if (s.to <= introEnd + 0.5) continue;
-    const start = Math.max(s.from, introEnd);
-    if (start >= climb - 2 && start < climax + 6) continue;
-    if (start >= outro - 2) break;
-    add(start, s.mood === "loose" ? "far" : s.mood === "build" ? "crane" : "low");
-  }
-  if (cuts.length === 1) cuts.push({ bar: introEnd, shot: "low" });
-  // Long stretches on one shot get a change of angle.
-  for (let i = 1; i < cuts.length; i++) {
-    const until = Math.min(cuts[i + 1]?.bar ?? climb, climb);
-    if (until - cuts[i].bar > 28 && cuts[i].bar < climb) {
-      cuts.splice(i + 1, 0, { bar: cuts[i].bar + Math.round((until - cuts[i].bar) / 8) * 4, shot: cuts[i].shot === "low" ? "crane" : "low" });
-    }
-  }
-  const timeline = cuts.filter((c) => c.bar < climb - 2 || c.bar >= climax + 6);
-  timeline.push({ bar: climb, shot: "inside" }, { bar: climax + 5, shot: "low" });
-  timeline.sort((a, b) => a.bar - b.bar);
-  if (loop) timeline.push({ bar: bars - 3, shot: "wide" });
-  else timeline.push({ bar: outro, shot: "dusk" });
+  const climb = climax - Math.max(3, Math.min(8, before ? before.to - before.from : 6));
+  const stoop = Math.max(climb + 1, climax - 3.3 / bar), burst = climax + 0.42 / bar;
+  const settled = Math.min(climax + Math.max(4, Math.round(9 / bar)), outro - 2);
 
-  return { loop, bars, spans, introEnd, climax, climb, outro, cuts: timeline };
+  const cuts = [{ bar: 0, shot: "opening" }];
+  const used = {};
+  const pick = (mood) => {
+    const reel = REELS[mood];
+    let shot;
+    // The next in this mood's reel, but never the shot already on screen.
+    do shot = reel[(used[mood] = (used[mood] ?? -1) + 1) % reel.length]; while (shot === cuts.at(-1).shot && reel.length > 1);
+    return shot;
+  };
+  const lay = (from, to, mood) => {
+    for (let at = from; at < to - 1.5; at += hold) {
+      // Rather one long shot than a scrap left over at the end.
+      cuts.push({ bar: at, shot: pick(mood) });
+      if (to - at < hold * 1.6) break;
+    }
+  };
+  if (introEnd >= hold * 1.5) lay(Math.round(introEnd * 0.55 / 2) * 2, introEnd, "arrive");
+  for (const s of spans) {
+    const from = Math.max(s.from, introEnd), to = Math.min(s.to, outro);
+    if (from < climb) lay(from, Math.min(to, climb), s.mood === "arrive" || s.mood === "roost" ? "cruise" : s.mood);
+  }
+  while (cuts.length > 1 && cuts.at(-1).bar > climb - 1.5) cuts.pop();
+  cuts.push({ bar: climb, shot: "inside" }, { bar: stoop, shot: "chase" }, { bar: burst, shot: "burst" });
+  for (const s of spans) {
+    const from = Math.max(s.from, settled), to = Math.min(s.to, loop ? bars - hold / 2 : outro);
+    lay(from, to, s.mood === "arrive" || s.mood === "roost" ? "cruise" : s.mood);
+  }
+  if (loop) cuts.push({ bar: bars - Math.min(3, hold / 2), shot: "opening" });
+  else cuts.push({ bar: outro, shot: "dusk" }, { bar: outro + (bars - outro) * 0.64, shot: "night" });
+
+  return { loop, bars, spans, introEnd, climax, climb, stoop, burst, settled, outro, cuts };
 }
 
 /** The 0–1 tightness of the flock at a bar: builds draw it in, breakdowns let it go. */
@@ -111,6 +132,7 @@ function gatherer({ spans, climax, outro, bars, loop }) {
 export function direct(info, bars) {
   const shape = plan(info, bars);
   const { loop, introEnd, climax, climb, outro, cuts } = shape;
+  const seconds = 240 / (info.bpm ?? 120);
   const gather = gatherer(shape);
   const length = bars * 16;
 
@@ -118,34 +140,31 @@ export function direct(info, bars) {
     const lap = loop ? Math.floor(step / length) : 0;
     const bar = (loop ? step - lap * length : Math.max(0, Math.min(step, length))) / 16;
     const p = bar / bars;
-    // The sun starts a hand above the horizon and is gone by the last bar.
-    // On a loop it hovers, and is back where it began at the seam.
-    const sun = loop ? 5 - 2 * Math.sin(Math.PI * p) ** 2
-      : mix(mix(6.6, 2.4, smooth(p, 0, climax / bars + 0.08)), -2.6, smooth(bar, Math.min(outro, bars - 12) - 6, bars - 0.5));
-    const dusk = smooth(-sun, -3.2, 2);
-    const roost = loop ? 0 : unit((bar - outro) / Math.max(4, bars - 1.5 - outro));
+    // The sun starts a hand above the horizon, is burning on it when the
+    // falcon comes, and is long gone by the last bar. On a loop it hovers,
+    // and is back where it began at the seam.
+    const late = smooth(bar, climax, outro), last = loop ? 0 : unit((bar - outro) / (bars - outro));
+    const sun = loop ? 4.6 - 2.4 * Math.sin(Math.PI * p) ** 2
+      : calm ? mix(5.2, 1.2, p)
+        : mix(mix(7, 2.1, smooth(bar, -climax * 0.25, climax)), 0.7, late) - 5.6 * last ** 1.15;
+    const dusk = smooth(-sun, -1.6, 3.6);
+    const roost = loop ? 0 : unit((bar - outro) / Math.max(3, (bars - outro) * 0.6));
+    // Cloud gathers all through the song and stands highest at the strike.
+    const swell = loop ? 0.75 + 0.25 * Math.sin(Math.PI * p) ** 2 : smooth(bar, 0, climax) * (1 - 0.5 * smooth(bar, climax + 2, bars));
+    const weather = [0.34 + 0.3 * swell, 0.62 + 0.5 * swell, 0.45 + 0.4 * smooth(p, 0.1, 0.9)];
 
-    // Blend through the shots in order: each is reached on its bar, the move
-    // starting a little before it. The climb into the flock takes longer.
-    const weights = {};
-    for (let i = 0; i < cuts.length; i++) {
-      const { bar: on, shot } = cuts[i];
-      const span = on - (cuts[i - 1]?.bar ?? 0);
-      const lead = shot === "inside" ? Math.min(4, span / 2) : shot === "dusk" ? Math.min(3, span / 2) : Math.min(1.75, span / 2);
-      const w = i ? smooth(bar, on - lead, on + lead * 0.55) : 1;
-      for (const key in weights) weights[key] *= 1 - w;
-      weights[shot] = (weights[shot] ?? 0) + w;
-    }
-    if (calm) {
-      for (const key in weights) weights[key] = 0;
-      weights.wide = 1;
-    }
+    const i = calm ? 0 : Math.max(0, cuts.findLastIndex((c) => c.bar <= bar + 1e-6));
+    const from = cuts[i].bar, to = calm ? bars : cuts[i + 1]?.bar ?? bars;
     return {
-      bar, p, lap, sun, dusk, roost, weights,
+      bar, p, lap, loop, calm, sun, dusk, roost, weather,
+      // The shot, how far through it we are, and for how many seconds.
+      shot: calm ? "opening" : cuts[i].shot, nth: i, u: unit((bar - from) / (to - from)), held: (bar - from) * seconds, runs: (to - from) * seconds,
+      // How long the wind has been blowing.
+      wind: (step / 16) * seconds,
       gather: gather(bar),
       arrive: unit(bar / introEnd),
       // Bars since the falcon struck (negative on the way in).
-      dive: bar - climax,
+      dive: bar - climax, strike: (bar - climax) * seconds,
       // A slow phase for camera drift that closes exactly on a loop.
       drift: 2 * Math.PI * bar / (bars / Math.max(1, Math.round(bars / 40))),
     };
