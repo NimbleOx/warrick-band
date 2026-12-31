@@ -100,9 +100,11 @@ const SHOTS = {
   cloudBreak({ u, pad, deckDown }) {
     stand(pad, deckDown * 1000 - 430 + 60 * u, (DECK + 0.66) * 1000 + GROUND, -560);
     const vehicle = look(-90).clone();
-    face(pad, deckDown * 1000 + 40, DECK * 1000 + 420, 0).lerp(vehicle, clamp((u - 0.3) * 2.2, 0, 0.94));
+    // Watch the cloud until it breaks, then follow the vehicle up.
+    const above = -(pad.y + DECK * 1000);
+    face(pad, deckDown * 1000 + 40, DECK * 1000 + 420, 0).lerp(vehicle, clamp((above + 40) / 420, 0, 1));
     target.y = Math.max(target.y, pad.y + DECK * 1000 + 420);
-    return { fov: 42, grip: 0.2, blur: 0 };
+    return { fov: clamp(wide(520 + 260 * u, above < 0 ? 700 : position.distanceTo(vehicle)), 11, 44), grip: 0.2, blur: 0 };
   },
 
   // ── Alongside and on board ──
@@ -164,8 +166,8 @@ const SHOTS = {
   },
   // Behind the vehicle, looking down the flight path into the dawn.
   sunrise({ u, focus }) {
-    on(focus - 50 + 13 * u, 13 + 4 * u, -29 + 5 * u);
-    look(focus + 60, -17, 48);
+    on(focus - 44 + 12 * u, 11 + 4 * u, -27 + 5 * u);
+    look(focus + 60, -15, 46);
     return { fov: 40, grip: 0.3, blur: 0.15 };
   },
   engineClose({ u }) {
@@ -179,10 +181,10 @@ const SHOTS = {
     return { fov: 48, grip: 0.12, blur: 0.5 };
   },
   payloadClose({ u, take }) {
-    const turn = -0.35 - 0.55 * u - 0.5 * (take % 3);
-    on(63.4 - 7 + 5 * u, 19 * Math.sin(turn + 1.2) * 0.5, -17 * Math.cos(turn));
-    look(63.6, -0.6);
-    return { fov: 44, grip: 0.08, blur: 0.5 };
+    const turn = 0.45 + 0.4 * u + 0.35 * (take % 3);
+    on(63.4 + 9 - 7 * u, 17 * Math.cos(turn), -17 * Math.sin(turn));
+    look(63.8, -0.4);
+    return { fov: 48, grip: 0.08, blur: 0.4 };
   },
   payloadWide({ u }) {
     on(63.4 - 25 + 7 * u, 8 + 2 * u, -27 + 4 * u);
@@ -216,5 +218,7 @@ export function aim(camera, shot, flight, rig) {
     camera.rotateY(scale * 0.004 * (Math.sin(t * 1.1 + 2) + 0.5 * Math.sin(t * 2.3 + 1)));
     camera.rotateZ(0.008 * Math.sin(shot.u * 2.4 + shot.take));
   }
-  return { grip: pose.grip ?? 0.25, range, blur: pose.blur ?? 0.3 };
+  // In flight the camera often aims past the vehicle, but the lens stays on it.
+  const sharp = flight.alt > 0.3 ? Math.min(range, position.distanceTo(target.copy(A).multiplyScalar(rig.focus))) : range;
+  return { grip: pose.grip ?? 0.25, range, sharp, blur: pose.blur ?? 0.3 };
 }

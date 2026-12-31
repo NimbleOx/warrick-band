@@ -245,7 +245,7 @@ export function createSky(noise, lights, mirror) {
         float slant = min(1. / max(abs(dot(rd, n)), .08), 9.);
         vec3 voice = glow[0] + glow[1] + glow[2] + glow[3];
         vec3 tint = mix(vec3(.06, 1., .4), vec3(.8, .16, .6), smoothstep(.5, 1., ridge) * .7) + .5 * voice;
-        return tint * ridge * rays * zone * slant * lights * .02 * (1. + mood.y);
+        return tint * ridge * rays * zone * slant * lights * .014 * (1. + mood.y);
       }
 
       float coast(float z) { return .86 + .5 * sin(z * .7 + .4) + .22 * sin(z * 2.3 + 1.) + .07 * sin(z * 7.1); }
@@ -306,7 +306,7 @@ export function createSky(noise, lights, mirror) {
           vec3 mirror = reflect(rd, up);
           float fresnel = .02 + .98 * pow(clamp(1. - dot(-rd, up), 0., 1.), 5.);
           float rough = .012 + .02 * tile(P * 3., log2(pixel * 3. * 256.)).b;
-          float glint = exp(-(1. - max(dot(mirror, sun), 0.)) / rough) / rough * .05;
+          float glint = exp(-(1. - max(dot(mirror, sun), 0.)) / rough) / rough * .06 * smoothstep(1.3, .25, pixel);
           vec3 sunBeam = sunlight(n * PLANET, sun) * SUN;
           vec3 glance2 = vec3(.9, .42, .2) * sunlight(vec3(0., PLANET + 14., 0.) + sun * 300., sun) * .5
             * pow(max(dot(normalize(mirror * vec3(1., 0., 1.)), normalize(sun * vec3(1., 0., 1.))), 0.), 6.);
@@ -328,12 +328,12 @@ export function createSky(noise, lights, mirror) {
               vec2 at = .5 + .36 * (vec2(hash(vec3(id, 3.1)), hash(vec3(id, 8.7))) - .5);
               float d = length((f - at) * (1. + .5 * (value(q * 9., 0.) - .5)));
               float spread = (.05 + .13 * seed * seed);
-              glowing += step(k == 2 ? .72 : .56, seed) * (exp(-d * d / (spread * spread)) + .3 * exp(-d / spread * .8)) * (k == 0 ? 1.3 : .8);
+              glowing += step(k == 2 ? .72 : .56, seed) * (exp(-d * d / (spread * spread)) + .3 * exp(-d / spread * .8)) * smoothstep(.46, .2, d) * (k == 0 ? 1.3 : .8);
             }
             float block = value(P / .55, log2(pixel / .55)), street = value(P / 1.7 + 9., log2(pixel / 1.7));
             float sparkle = mix(pow(block, 3.) * 3.2 * (.4 + 1.2 * street), .8, smoothstep(.3, 2.2, pixel / 1.6));
             float road = 1. - abs(2. * fbm(P / 48. + 2.3, pixel / 48., 3) - 1.);
-            float highway = smoothstep(.975 - .02 * min(pixel, 2.), .998, road) * .05;
+            float highway = smoothstep(.975 - .02 * min(pixel, 2.), .998, road) * .06 * smoothstep(1.3, .25, pixel);
             lit += land * (glowing * sparkle + highway) * mix(vec3(1., .56, .2), vec3(1., .84, .6), smoothstep(.4, 1.4, glowing)) * .4 * (1. - day) * smoothstep(8., 60., far) * (.25 + .75 * smoothstep(.34, .6, fbm(P / 420. + 2.2, pixel / 420., 2)));
           }
 
@@ -437,7 +437,7 @@ export function createSky(noise, lights, mirror) {
             float relief = clamp(.5 - rise * 26. / (1. + away2 * .06), 0., 1.);
             float round = max(dot(normalize(rd.xz + 1e-5), normalize(sun.xz)), 0.);
             vec3 topLight = beam * (.05 + .28 * mu + .3 * pow(max(dot(rd, sun), 0.), 4.) * (1. - thick)) + vec3(.05, .07, .1) * smoothstep(0., 3., beam.b)
-              + moonTint * (.12 + 1.15 * relief * relief) + skyTint * .5 + dusk * vec3(.34, .13, .07) * relief * round * round * smoothstep(.0, 900., tc);
+              + moonTint * (.12 + 1.15 * relief * relief) + skyTint * .5 + dusk * vec3(.3, .12, .07) * relief * round * round * smoothstep(200., 2000., tc);
             vec3 underLight = skyTint * .6 + beam * .012 + dusk * vec3(.12, .035, .03) * pow(round, 3.) * smoothstep(5., 70., tc);
             vec3 cloud = mix(topLight * (.55 + .45 * thick), underLight * (1.2 - .7 * thick), below);
             // The engines light it from beneath, or from inside.
@@ -469,7 +469,7 @@ export function createSky(noise, lights, mirror) {
         col = col * through + air;
         col += aurora(ro, rd, r0, b);
         if (!ground) col += firstLight(rd, h, r0) * mix(vec3(1.), through, .25);
-        else col += firstLight(vec3(rd.x, 0., rd.z), 0., PLANET) * smoothstep(300., 1500., tGround) * .4 * exp(-h / 160.);
+        else col += firstLight(vec3(rd.x, 0., rd.z), 0., PLANET) * pow(smoothstep(500., 2300., tGround), 1.6) * .34;
         gl_FragColor = vec4(col, 1.);
       }`,
   });

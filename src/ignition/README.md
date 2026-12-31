@@ -1,6 +1,6 @@
 # Ignition
 
-Open [Gravity Well](http://localhost:5173/?view=ignition#gravity-well) on the local preview. A heavy rocket is counted down, launched and flown to orbit over the length of the song, with every stage of the flight placed on one of the song's sections. With reduced motion the camera holds one composition for the pad, one for the climb and one for orbit, with no shake.
+Open [Gravity Well](http://localhost:5173/?view=ignition#gravity-well) on the local preview. A heavy rocket is counted down, launched and flown to orbit over the length of the song, with every stage of the flight placed on one of the song's sections. With reduced motion the camera holds one composition for the pad, one for the climb and one for orbit, with no shake or drift.
 
 The picker entry in [visualizers.js](../visualizers.js) loads [index.js](index.js) on demand through the shared `scene` loader. The module exports `createScene(canvas, feeds)` and returns `setSong`, `frame` and `dispose`. The picker owns the canvas and animation loop. The scene owns its WebGL resources.
 
@@ -38,15 +38,28 @@ A song without sections flies the same sequence at fixed shares of its length. A
 | Lines | leads, strings, brass, winds | Telemetry trails in the wake. Pitch is the trail's offset and each note travels down it. Strings are twin filaments, brass a band, winds beads, synths a hard line. |
 | Pads and voices | pads, choirs, organs, drones | Glowing cells in the cloud deck, then airglow shells along the limb, the aurora and a class of stars each. |
 
-When a family has more tracks than places, the extra tracks share a place with another of the same kind. The capacities are in `CAPACITY`. The live spectrum drives the floodlights and searchlights, the brightness of the stars and aurora, and stands in for the bass until the recording arrives.
+When a family has more tracks than places, the extra tracks share a place with another of the same kind. The capacities are in `CAPACITY`. The live spectrum drives the floodlights and searchlights, the colour in the sky and on the horizon, the brightness of the stars and aurora, and stands in for the bass until the recording arrives.
 
 ## How it is drawn
 
-- [sky.js](sky.js) is one full-screen shader for everything beyond the pad: the apron and coast, the cloud deck, the air from twilight to black, the planet's limb, city lights, the sun, airglow, aurora and stars. It is drawn from the camera's height in kilometres with single scattering, so the same picture carries the flight from the ground to orbit.
-- [vehicle.js](vehicle.js) and [pad.js](pad.js) build the hardware from lathed profiles and boxes ([build.js](build.js)). [hull.js](hull.js) lights it all from the sun, the floodlights and the exhaust, and looks up every built-in light in one small texture that the score rewrites each frame.
-- [plume.js](plume.js) marches the exhaust through three volumes: the flame with its shock diamonds, the thin envelope it swells into at height, and the fire turned along the flame trench. [smoke.js](smoke.js) is the column left behind. Each puff belongs to a height on the flight path.
-- [effects.js](effects.js) and [trails.js](trails.js) are the strobes, beacons, thruster jets, collars, ice, vapour and telemetry trails.
-- [lens.js](lens.js) scatters highlights, adds a streak from the hottest sources, exposes and grades. The exposure opens for the pad at night and closes for the engines and for daylight.
+The picture is built the way a film renderer would build it, in [film.js](film.js):
+
+1. **Shadow.** [shadow.js](shadow.js) draws one depth map from whichever light is the key: the first floodlight on the pad, the moon on the climb, the sun once it is up.
+2. **Reflection.** Near the ground, the scene is drawn upside down for the standing water on the apron.
+3. **Frame.** The vehicle, the pad and the sky, multisampled, with a depth texture.
+4. **Contact shadow** from that depth, at half size.
+5. **Volumes.** [volumes.js](volumes.js) marches the cloud deck, the bank of smoke rolling out of the trench and the column along the flight path, at half size. The engines light them from inside. A second attachment holds how much lies in front of the vehicle.
+6. **Over the top.** Flames, lamps, jets, vapour and trails. They test the depth texture themselves (`overChunk`), so they fade into solid things and dim inside smoke.
+7. **Lens.** Blur by depth, glare at six scales, a horizontal streak, ghosts when the sun is in shot, then exposure and a film curve that lets fire go orange before it goes white.
+
+- [sky.js](sky.js) is one full-screen shader for everything beyond the pad: the apron, coast, sea, towns, weather, the air, the arch of first light, the limb, the sun, airglow, aurora and stars. It is drawn from the camera's height in kilometres, so the same picture carries the flight from the ground to orbit.
+- [vehicle.js](vehicle.js) and [pad.js](pad.js) model the hardware with [build.js](build.js) (lathes, boxes, struts, pipes, trusses, stencils). [hull.js](hull.js) is its material: panels, fasteners, foil, solar cells, quilting, turned metal, concrete, painted steel and frost, chosen per vertex (`FINISH`). Every built-in light is looked up in one small texture that the score rewrites each frame.
+- [plume.js](plume.js) marches the flame with its shock diamonds, the bell the exhaust swells into in thin air, and the fire in the trench.
+- [effects.js](effects.js) and [trails.js](trails.js) are the strobes, beacons, jets, collars, ice, vapour and telemetry trails.
+
+The dawn is always ahead and to one side, and [shots.js](shots.js) keeps nearly every camera on the side that shoots into it. That is what keeps the night climb from going black.
+
+A camera pass that samples the depth texture must not run between a resize and the next frame: `resize` gives it storage straight away for that reason.
 
 On slower GPUs the moving picture steps down in resolution after a sustained dip below 28 frames per second. Everything is built in code. There are no image or model files.
 

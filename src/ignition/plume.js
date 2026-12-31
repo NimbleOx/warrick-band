@@ -34,7 +34,7 @@ const fragmentShader = /* glsl */`
   uniform vec4 shape;           // spread in thin air, flame length, turbulence, diamonds
   uniform vec4 kicks;           // age and strength of the last two kicks
   uniform vec3 hot, cool, dawnTint;
-  uniform float pitchOf, power, dim;
+  uniform float pitchOf, power, dim, faint;
   uniform sampler3D puffs;
   ${overChunk}
 
@@ -75,7 +75,7 @@ const fragmentShader = /* glsl */`
       float drive = 0.;
       for (int i = 0; i < ${MAX}; i++) drive = max(drive, engines[i].w);
       vec3 tint = mix(cool * vec3(.55, .8, 1.1), dawnTint * 2.4 + vec3(.05, .09, .2), smoothstep(40., 900., s));
-      sum = tint * (shell * .34 + fill * fill * .05) * (.35 + 1.1 * roll.r * roll.r) * tail * drive * 16. / (16. + mouth) * smoothstep(.02, .4, spread) * .4;
+      sum = tint * (shell * .34 + fill * fill * .05) * (.35 + 1.1 * roll.r * roll.r) * tail * drive * 16. / (16. + mouth) * smoothstep(.02, .4, spread) * .4 * faint;
     #else
     float widen = .034 + .2 * spread;
     float near = smoothstep(1., 26., s);
@@ -140,14 +140,15 @@ const fragmentShader = /* glsl */`
     t1 = min(t1, sceneDepth() * scale);
     if (t1 <= t0) discard;
     #ifdef VEIL
-      const int STEPS = 30;
+      int steps = 20;
     #else
-      const int STEPS = 44;
+      // The clean, wide flame of thin air needs fewer samples than a torn one.
+      int steps = int(mix(42., 22., shape.x));
     #endif
     float jitter = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))) + bounds.w * 7.);
-    float dt = (t1 - t0) / float(STEPS);
+    float dt = (t1 - t0) / float(steps);
     vec3 sum = vec3(0.);
-    for (int i = 0; i < STEPS; i++) sum += field(ro + rd * (t0 + (float(i) + jitter) * dt));
+    for (int i = 0; i < steps; i++) sum += field(ro + rd * (t0 + (float(i) + jitter) * dt));
     sum *= dt * .12 * mix(smokeAhead(), 1., .18);
     float cover = clamp(dot(sum, vec3(1.)) * 2., 1e-4, 1.);
     gl_FragColor = vec4(sum / cover, cover);
@@ -167,6 +168,7 @@ export function createPlume(puffs, over) {
     dawnTint: { value: new THREE.Color(0, 0, 0) },
     pitchOf: { value: 0.5 },
     dim: { value: 1 },
+    faint: { value: 1 },
     power: { value: 0 },
   };
   function volume(define, geometry) {
@@ -174,6 +176,9 @@ export function createPlume(puffs, over) {
       uniforms: { ...shared, bounds: { value: new THREE.Vector4(1, 1, 1e5, 0) } },
       defines: define ? { [define]: "" } : {},
       vertexShader, fragmentShader,
+      // The ray is clipped to the volume in the shader, so its back faces serve
+      // from outside and from inside alike.
+      side: THREE.BackSide,
       transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
     });
     const mesh = new THREE.Mesh(geometry, material);
@@ -196,7 +201,7 @@ export function createPlume(puffs, over) {
    * `rig`: root (the vehicle), engines for this stage with their drive,
    * the height of the nozzle plane, and how far below it the ground is.
    */
-  function update({ root, engines, exit, floor, spread, length, turbulence, diamonds, pitch, power, dim, time, camera, pad, dawnTint, hot, cool, kicks }) {
+  function update({ root, engines, exit, floor, spread, length, turbulence, diamonds, pitch, power, dim, faint, time, camera, pad, dawnTint, hot, cool, kicks }) {
     group.visible = power > 0.002;
     if (!group.visible) return;
     shared.origin.value.set(0, exit, 0).applyQuaternion(root.quaternion);
@@ -212,22 +217,19 @@ export function createPlume(puffs, over) {
     shared.kicks.value.fromArray(kicks);
     shared.pitchOf.value = pitch;
     shared.dim.value = dim;
+    shared.faint.value = faint;
     shared.power.value = power;
     shared.dawnTint.value.copy(dawnTint);
     shared.hot.value.copy(hot);
     shared.cool.value.copy(cool);
 
-    local.copy(camera.position).sub(shared.origin.value).applyQuaternion(inverse);
     const place = (mesh, radius, reach) => {
       const within = Math.min(reach, floor);
       mesh.material.uniforms.bounds.value.set(radius, within, floor, time);
       mesh.position.copy(shared.origin.value);
       mesh.quaternion.copy(root.quaternion);
-      mesh.scale.set(radius, within, radius);
+      mesh.scale.set(radius * 1.02, within, radius * 1.02);
       mesh.translateY(0.4);
-      // From inside the volume its back faces are all there is to draw.
-      const inside = Math.hypot(local.x, local.z) < radius * 1.02 && local.y < 1 && local.y > -within - 1;
-      mesh.material.side = inside ? THREE.BackSide : THREE.FrontSide;
     };
     const reach = length * 4.2;
     place(jet, widest * 1.6 + reach * (0.034 + 0.2 * spread) * 1.6, reach);
@@ -245,9 +247,6 @@ export function createPlume(puffs, over) {
       splash.position.copy(pad).add(local.set(0, -12 + 14.5, 0));
       splash.quaternion.identity();
       splash.scale.set(68, 31, run * 2);
-      const eye = local.copy(camera.position).sub(splash.position);
-      const inside = Math.abs(eye.x) < 35 && Math.abs(eye.y) < 16 && Math.abs(eye.z) < run + 1;
-      splash.material.side = inside ? THREE.BackSide : THREE.FrontSide;
     }
   }
 

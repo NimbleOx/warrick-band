@@ -127,7 +127,8 @@ export function createScene(canvas, feeds) {
 
     // On slower GPUs step the moving picture down after a sustained dip
     // below 28 fps, never for a single stall. A still frame stays sharp.
-    if (at.playing && scale > 0.55) {
+    // (A throttled tab reports the picker's 0.1 s cap: that says nothing about the GPU.)
+    if (at.playing && scale > 0.55 && dt < 0.099) {
       seconds += dt;
       if (++frames === 45) {
         if (seconds > frames / 28) scale *= 0.78;
@@ -296,7 +297,8 @@ export function createScene(canvas, feeds) {
       root: vehicle.root, engines, exit, floor, spread: thin, length: reach, turbulence: 0.3 + 0.7 * churn,
       diamonds, pitch: mids[0]?.pitch ?? 0.5, power, time: clock, camera, pad: padPoint, dawnTint: hullU.dawnTint.value, hot, cool,
       // A sea-level flame fades as the air thins; the vacuum engines keep theirs.
-      dim: stage < 2 ? 1 - 0.78 * thin : 0.34 + 0.4 * daylight,
+      faint: stage < 2 ? 1 : 0.4,
+      dim: stage < 2 ? 1 - 0.78 * thin : 0.2 + 0.45 * daylight,
       kicks: calm ? [9, 0, 9, 0] : kicks,
     });
 
@@ -384,7 +386,7 @@ export function createScene(canvas, feeds) {
     const inShot = burning * (stage === 2 ? 0.15 : 1) * (1 - 0.7 * thin) / (1 + framing.range / 900);
     const F = film.uniforms;
     F.exposure.value = (2.5 + 1.1 * (1 - air) * (1 - arch) - 0.7 * padNear * (1 - burning)) / (1 + 1.15 * inShot * smoothstep(since.ignite, 0, 1.2))
-      * (1 - 0.8 * smoothstep(state.sun, -0.8, 1.6) * (1 - air * 0.5));
+      * (1 - 0.8 * smoothstep(state.sun, -2.4, 1.6) * (1 - air * 0.5));
     F.fade.value = state.fade;
     F.clock.value = calm ? 0 : clock;
     F.warmth.value = Math.min(1, burning * (1 - thin));
@@ -407,7 +409,7 @@ export function createScene(canvas, feeds) {
     }
     sky.visible = true;
     volumes.update({ state, view: skyU.view.value, camera, lens: skyU.lens.value, padPoint, glow: skyU.glow.value, padNear, lampPower });
-    film.render(world, glows, volumes.scene, camera, { distance: framing.range, strength: framing.blur });
+    film.render(world, glows, volumes.scene, camera, { distance: framing.sharp, strength: framing.blur });
   }
 
   if (import.meta.env.DEV) {

@@ -178,7 +178,7 @@ export function createFilm(renderer) {
     }
     void main() {
       vec2 p = coord - .5;
-      vec2 fringe = p * dot(p, p) * .0035;
+      vec2 fringe = p * dot(p, p) * .0018;
       vec3 light = vec3(texture2D(picture, coord + fringe).r, texture2D(picture, coord).g, texture2D(picture, coord - fringe).b);
       vec3 glare = .085 * texture2D(blur[0], coord).rgb + .075 * texture2D(blur[1], coord).rgb
         + .07 * texture2D(blur[2], coord).rgb + .06 * texture2D(blur[3], coord).rgb
