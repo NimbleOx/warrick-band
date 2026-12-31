@@ -2,11 +2,11 @@
 // edit follows the song's sections and a seek opens on the shot that was
 // running there. shots.js turns a shot and its progress into a camera pose.
 const CYCLES = {
-  countdown: [["padWide", 4], ["stackTilt", 4], ["baseClose", 4], ["towerTop", 4], ["apronLow", 4], ["frostClose", 4]],
-  ascent: [["groundTrack", 4], ["chase", 4], ["onboardDown", 4], ["chaseLow", 4]],
-  climb: [["chase", 4], ["onboardDown", 4], ["groundTrack", 4], ["onboardUp", 4]],
-  high: [["wideLimb", 4], ["onboardDown", 4], ["chase", 4]],
-  final: [["engineClose", 4], ["onboardUp", 4], ["wideLimb", 6], ["sunrise", 8]],
+  countdown: [["padWide", 4], ["stackTilt", 4], ["crane", 4], ["baseClose", 4], ["towerTop", 4], ["padFar", 4], ["frostClose", 4], ["apronLow", 4]],
+  ascent: [["groundTrack", 4], ["chase", 4], ["flyby", 4], ["chaseLow", 4], ["onboardDown", 4]],
+  climb: [["chase", 4], ["flyby", 4], ["onboardDown", 4], ["wideLimb", 4], ["chaseLow", 4]],
+  high: [["wideLimb", 4], ["chase", 4], ["onboardUp", 4], ["flyby", 4]],
+  final: [["engineClose", 4], ["wideLimb", 6], ["onboardUp", 4], ["sunrise", 8]],
   orbit: [["payloadClose", 6], ["payloadWide", 8]],
 };
 

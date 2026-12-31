@@ -118,6 +118,62 @@ export function createBuilder() {
     lathe([[radius, 0], [radius, length]], { ...paint, segments, matrix });
   }
 
+  /** Struts through a list of points: a pipe with elbows. */
+  function pipe(points, radius, paint = {}, segments = 8) {
+    for (let i = 1; i < points.length; i++) {
+      strut(points[i - 1], points[i], radius, paint, segments);
+      if (i < points.length - 1) ball(points[i], radius * 1.06, paint, 6);
+    }
+  }
+
+  function ball(centre, radius, paint = {}, steps = 8) {
+    const profile = Array.from({ length: steps + 1 }, (_, i) => [radius * Math.sin(i / steps * Math.PI), -radius * Math.cos(i / steps * Math.PI)]);
+    lathe(profile, { ...paint, smooth: true, segments: steps * 2, matrix: new THREE.Matrix4().makeTranslation(centre) });
+  }
+
+  /** A ring of round section about the y axis. */
+  function torus(radius, y, thick, paint = {}, segments = 40) {
+    const profile = Array.from({ length: 7 }, (_, i) => [radius + thick * Math.sin(i / 6 * Math.PI), y - thick * Math.cos(i / 6 * Math.PI)]);
+    lathe(profile, { ...paint, smooth: true, segments });
+  }
+
+  /**
+   * A stencil from the decal sheet laid on a cylinder. `rect` is [u0, v0, u1,
+   * v1]. Upright markings read up the hull when `up` is set.
+   */
+  function decal(rect, { radius, angle, y, width, height, up = false, matrix = null, color = [0.03, 0.035, 0.04], chan = -9 }) {
+    const across = Math.max(2, Math.ceil(width / radius * 16));
+    const first = position.length / 3;
+    const [u0, v0, u1, v1] = rect;
+    for (let j = 0; j <= 1; j++) for (let i = 0; i <= across; i++) {
+      const s = i / across - 0.5, turn = angle - s * width / radius;
+      const n = v3(Math.cos(turn), 0, Math.sin(turn));
+      const at = up ? [u0 + (u1 - u0) * j, v1 + (v0 - v1) * (i / across)] : [u0 + (u1 - u0) * (i / across), v0 + (v1 - v0) * j];
+      push(v3(radius * n.x, y + (j - 0.5) * height, radius * n.z), n, matrix, { color, rough: 0.5, frost: at[0], chan }, [turn * radius, y + (j - 0.5) * height], at[1]);
+    }
+    for (let i = 0; i < across; i++) {
+      const a = first + i, c = a + across + 1;
+      index.push(a, a + 1, c, a + 1, c + 1, c);
+    }
+  }
+
+  /** An open steel frame: four posts with rails and a cross on each face of every bay. */
+  function truss({ x, z, from, to, width, depth = width, bay = width, post = 0.22, brace = 0.11, paint = {}, turn = 0, taper = 0 }) {
+    const count = Math.max(1, Math.round((to - from) / bay));
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    const at = (corner, level) => {
+      const shrink = 1 - taper * level / count;
+      const cx = corners[corner % 4][0] * width / 2 * shrink, cz = corners[corner % 4][1] * depth / 2 * shrink;
+      return v3(x + cx * Math.cos(turn) + cz * Math.sin(turn), from + (to - from) * level / count, z - cx * Math.sin(turn) + cz * Math.cos(turn));
+    };
+    for (let c = 0; c < 4; c++) strut(at(c, 0), at(c, count), post, paint, 8);
+    for (let level = 0; level < count; level++) for (let c = 0; c < 4; c++) {
+      strut(at(c, level + 1), at(c + 1, level + 1), brace * 1.2, paint, 5);
+      const flip = (level + c) % 2;
+      strut(at(c + flip, level), at(c + 1 - flip, level + 1), brace, paint, 5);
+    }
+  }
+
   function geometry() {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
@@ -129,7 +185,7 @@ export function createBuilder() {
     geo.setIndex(index);
     return geo;
   }
-  return { lathe, box, strut, geometry };
+  return { lathe, box, strut, pipe, ball, torus, decal, truss, geometry };
 }
 
 export const at = (x, y, z, turn = 0, tilt = 0, roll = 0) =>

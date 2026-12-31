@@ -24,7 +24,7 @@ export const energyOf = (type) => (QUIET.test(type) ? "quiet" : BUILD.test(type)
 
 export const ALTITUDE = { cloud: 6, boosters: 52, fairing: 118, final: 195, orbit: 420 }; // km
 export const CLOUD_TOP = ALTITUDE.cloud;
-const SPEED = { cloud: 0.12, boosters: 1.5, fairing: 2.8, final: 4.4, orbit: 7.6 }; // km/s downrange
+const SPEED = { boosters: 1.5, fairing: 2.8, final: 4.4, orbit: 7.6 }; // km/s downrange
 
 // Where the events fall. `bars` is the recorded length: the song's own, or
 // the 64 bars of a repeating one.
@@ -134,8 +134,14 @@ export function createFlight(info, bars = info.length ?? 64) {
   const altitude = (bar) => (bar <= ignite ? 0 : bar < cloud ? first(bar) : rest(bar));
 
   // Distance over the ground, integrated once per quarter bar.
+  // Below the clouds the ground slips by only as fast as the lean allows, so
+  // the exhaust stands in line with the vehicle that left it.
+  const leanAt = (alt) => (Math.PI / 2) * (1 - Math.exp(-alt / 70)) ** 0.8 * smoothstep(alt, 0.25, 4);
+  const sliding = (bar) => Math.tan(leanAt(altitude(bar))) * Math.max(0, altitude(bar + 0.02) - altitude(bar - 0.02)) / (0.04 * spb);
+  const atDeck = sliding(cloud - 0.05);
   const speed = (bar) => {
-    const keys = [[ignite, 0], [cloud, SPEED.cloud], [boosters, SPEED.boosters], [fairing, SPEED.fairing],
+    if (bar > ignite && bar < cloud) return sliding(bar);
+    const keys = [[ignite, 0], [cloud, atDeck], [boosters, SPEED.boosters], [fairing, SPEED.fairing],
       [final, SPEED.final], [outro, SPEED.orbit]];
     if (bar <= ignite) return 0;
     if (bar >= outro) return SPEED.orbit;

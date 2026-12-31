@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { tau, v3 } from "./build.js";
+import { overChunk } from "./film.js";
 
 // Telemetry trails: one ribbon in the wake for each melodic line. A point
 // on the ribbon is the part as it was a moment ago, so pitch draws the
@@ -8,9 +9,9 @@ const POINTS = 76, SPAN = 3.4; // seconds of history
 // Width, and the ribbon's cross-section, for each kind of instrument.
 const STYLES = { strings: [1.15, 0], brass: [1.3, 1], wind: [1.1, 2], synth: [0.8, 3] };
 
-const material = () => new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-  uniforms: { tint: { value: new THREE.Color() }, style: { value: 0 } },
+const material = (over) => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  uniforms: { tint: { value: new THREE.Color() }, style: { value: 0 }, ...over },
   vertexShader: /* glsl */`
     attribute vec3 mark; // edge, distance along, level
     varying vec3 at;
@@ -18,7 +19,7 @@ const material = () => new THREE.ShaderMaterial({
       at = mark;
       gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.);
     }`,
-  fragmentShader: /* glsl */`
+  fragmentShader: /* glsl */`${overChunk}
     varying vec3 at;
     uniform vec3 tint;
     uniform float style;
@@ -30,11 +31,11 @@ const material = () => new THREE.ShaderMaterial({
       else if (style < 2.5) shape = smoothstep(.5, 0., edge) * (.25 + .75 * smoothstep(.2, .5, abs(fract(along * 26.) - .5))); // beads
       else shape = smoothstep(.22, 0., edge) * 1.6 + .16 * (1. - edge);                    // a hard line in a halo
       float fade = pow(clamp(1. - along, 0., 1.), 1.6) * smoothstep(0., .03, along);
-      gl_FragColor = vec4(tint * shape * fade * (.12 + 3.2 * at.z * at.z), 1.);
+      gl_FragColor = vec4(tint * shape * fade * (.08 + 3. * at.z * at.z) * seen(.5), 1.);
     }`,
 });
 
-export function createTrails() {
+export function createTrails(over) {
   const group = new THREE.Group();
   let trails = [];
   const a = v3(), b = v3(), side = v3(), out = v3(), wake = v3(), eye = v3(), anchor = v3();
@@ -62,7 +63,7 @@ export function createTrails() {
       geometry.setAttribute("position", position);
       geometry.setAttribute("mark", mark);
       geometry.setIndex(index);
-      const skin = material();
+      const skin = material(over);
       const [width, shape] = STYLES[style] ?? STYLES.synth;
       skin.uniforms.tint.value.setRGB(color[0], color[1], color[2]);
       skin.uniforms.style.value = shape;

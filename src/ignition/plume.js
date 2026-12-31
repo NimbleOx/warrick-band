@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { v3 } from "./build.js";
+import { overChunk } from "./film.js";
 
 // The exhaust is marched through three volumes that share one field:
 //   jet     the bright flame behind each engine, with its shock diamonds
@@ -12,102 +13,119 @@ const MAX = 4;
 
 const vertexShader = /* glsl */`
   varying vec3 place;
+  varying float ahead;
   void main() {
     vec4 world = modelMatrix * vec4(position, 1.);
     place = world.xyz;
-    gl_Position = projectionMatrix * viewMatrix * world;
+    vec4 seen = viewMatrix * world;
+    ahead = -seen.z;
+    gl_Position = projectionMatrix * seen;
   }`;
 
 const fragmentShader = /* glsl */`
   precision highp float;
+  precision highp sampler3D;
   varying vec3 place;
+  varying float ahead;
   uniform mat3 turn;            // world to plume space
   uniform vec3 origin;          // the nozzle plane, in the world
   uniform vec4 engines[${MAX}]; // x, z, radius, drive
   uniform vec4 bounds;          // radius and length of this volume, floor below the nozzles, time
   uniform vec4 shape;           // spread in thin air, flame length, turbulence, diamonds
   uniform vec4 kicks;           // age and strength of the last two kicks
-  uniform vec3 hot, cool, sunTint;
+  uniform vec3 hot, cool, dawnTint;
   uniform float pitchOf, power, dim;
-  uniform sampler2D grain;
+  uniform sampler3D puffs;
+  ${overChunk}
 
-  float noise(vec2 p) { return texture2D(grain, p).r; }
+  // What burning gas gives off by how hot it is: deep red, orange, cream.
+  vec3 blackbody(float h) {
+    return vec3(1., .11, .012) * smoothstep(0., .25, h) * .5 + vec3(1., .34, .06) * h * 1.3 + vec3(1., .74, .42) * h * h * h * 3.4;
+  }
 
   #ifdef SPLASH
-  // Fire and lit steam driven along the trench, hugging the ground.
+  // Fire turned along the trench by the deflector, both ways.
   vec3 field(vec3 p) {
     float lift = p.y + bounds.z;                 // height above the trench floor
-    float reach = 26. + 96. * power;
-    float wide = p.x / (8. + .05 * abs(p.z));
-    float body = exp(-wide * wide) * exp(-abs(p.z) / reach) * smoothstep(-1., 2.5, lift);
-    float roll = noise(vec2(p.x * .0016 + bounds.w * .011, abs(p.z) * .0011 - bounds.w * .07)) * .65
-      + noise(vec2(p.x * .0045 + lift * .003, abs(p.z) * .0034 - bounds.w * .19) + .37) * .35;
-    float height = (5. + 10. * roll) * (.6 + .5 * smoothstep(0., 70., abs(p.z)));
-    float tall = lift / height;
-    float flame = body * exp(-tall * tall) * (.35 + 1.3 * roll);
-    float centre = exp(-(p.x * p.x + p.z * p.z) / 150.) * exp(-lift / 7.);
-    flame += centre * 2.2;
-    return (hot * flame + vec3(1., .9, .8) * flame * flame * .5) * power * 6.;
+    float run = abs(p.z), reach = 20. + 78. * power;
+    float wide = p.x / (7. + .1 * run);
+    vec4 roll = textureLod(puffs, vec3(p.x, lift - bounds.w * 7., run - bounds.w * 95.) / 74., 0.);
+    vec4 lick = textureLod(puffs, vec3(p.x, lift - bounds.w * 16., run - bounds.w * 130.) / 23., 0.);
+    float tall = 3. + 13. * roll.r * smoothstep(0., 46., run) + 3. * roll.b;
+    float body = max(1. - wide * wide, 0.) * max(1. - lift / tall, 0.) - run / reach * .8;
+    float h = clamp(body * 1.3 - (1. - lick.g) * .75, 0., 1.) * step(-1., lift);
+    float centre = exp(-dot(p.xz, p.xz) / 120.) * exp(-lift / 5.5);
+    return (blackbody(h) * .55 + vec3(1., .62, .3) * centre * 1.6) * power;
   }
   #else
   vec3 field(vec3 p) {
     float s = -p.y;
     if (s < -.4 || s > bounds.z) return vec3(0.);
     float spread = shape.x;
-    #ifdef VEIL
-      float widen = (.02 + .5 * spread) * 1.15;
-    #else
-      float widen = .028 + .2 * spread;
-    #endif
-    float swirl = noise(vec2(atan(p.z, p.x) * .012 + s * .0003, s * .0011 - bounds.w * .55));
-    float fine = noise(vec2(p.x * .0046 + p.z * .0031, s * .0048 - bounds.w * 1.7) + .5);
-    float rough = shape.z * smoothstep(1., 40., s);
     vec3 sum = vec3(0.);
+    #ifdef VEIL
+      // In thin air the exhaust swells into a bell hundreds of metres wide,
+      // brightest where the eye looks along its skin, lit by the coming dawn.
+      float mouth = 6. + sqrt(max(s, 0.)) * 15. * spread;
+      float d = length(p.xz);
+      vec4 roll = textureLod(puffs, vec3(p.x, p.y + bounds.w * 420., p.z) / 900., 0.);
+      float skin = (d / mouth - .78 - .2 * (roll.b - .5)) / .17;
+      float shell = exp(-skin * skin), fill = smoothstep(1.05, .2, d / mouth);
+      float tail = exp(-s / (bounds.y * .34)) * smoothstep(0., 26., s);
+      float drive = 0.;
+      for (int i = 0; i < ${MAX}; i++) drive = max(drive, engines[i].w);
+      vec3 tint = mix(cool * vec3(.55, .8, 1.1), dawnTint * 2.4 + vec3(.05, .09, .2), smoothstep(40., 900., s));
+      sum = tint * (shell * .34 + fill * fill * .05) * (.35 + 1.1 * roll.r * roll.r) * tail * drive * 16. / (16. + mouth) * smoothstep(.02, .4, spread) * .4;
+    #else
+    float widen = .034 + .2 * spread;
+    float near = smoothstep(1., 26., s);
+    // The gas streams past faster than a tile of noise repeats.
+    vec3 flow = vec3(p.x, p.y + bounds.w * 210., p.z);
+    vec4 roll = textureLod(puffs, flow / 46., 0.);
+    vec4 lick = textureLod(puffs, flow / 15. + roll.b * .3, 0.);
+    float eaten = shape.z * near * ((1. - roll.r) * .8 + (1. - lick.g) * .75);
     for (int i = 0; i < ${MAX}; i++) {
       vec4 e = engines[i];
       if (e.w <= 0.) continue;
-      float radius = e.z * .92 + s * widen;
-      float d = length(p.xz - e.xy) * (1. + rough * (swirl - .5) * 1.5);
-      float across = exp(-2.2 * d * d / (radius * radius));
-      float thin = pow(e.z / radius, 1.25);
-      #ifdef VEIL
-        // Sparse gas far behind: mostly sunlight, with a little of its own.
-        float tail = exp(-s / (bounds.y * .42)) * smoothstep(0., 60., s);
-        float wisp = .55 + .9 * swirl;
-        sum += (sunTint * .003 + cool * .03) * e.w * across * tail * wisp * pow(e.z / radius, .5) * spread;
-      #else
-        float len = shape.y * (.35 + .65 * e.w) * (.55 + e.z * .22);
-        float along = exp(-s / len) * smoothstep(-.4, .5, s);
-        float body = across * along * thin * (1. - rough * .8 * fine);
-        // Mach diamonds stand in the first few widths, while there is air.
-        float gap = e.z * 2.3 * (1. + .5 * pitchOf);
-        float cell = pow(.5 + .5 * cos(6.2832 * (s / gap - .28)), 3.);
-        float core = exp(-9. * d * d / (radius * radius)) * exp(-s / (gap * 4.5));
-        float diamonds = cell * core * (.2 + 1.1 * shape.w) * (1. - spread);
-        // Each kick sends a bright front down the flame.
-        vec2 front = (s - kicks.xz * 340.) / (14. + 60. * kicks.xz);
-        float beat = kicks.y * exp(-kicks.x * 3.4 - front.x * front.x) + kicks.w * exp(-kicks.z * 3.4 - front.y * front.y);
-        float heat = (body * e.w * (1.6 + 2.4 * beat) + diamonds * e.w) * dim;
-        vec3 flame = mix(hot, cool, smoothstep(0., 1., spread));
-        sum += flame * heat * 3. + vec3(1., .96, .9) * heat * heat * 4.5;
-      #endif
+      float radius = e.z * .9 + s * widen;
+      vec2 off = p.xz - e.xy * (1. - .5 * smoothstep(10., 90., s) * (1. - spread));
+      float d = length(off) / radius;
+      float thin = pow(clamp(e.z / radius, 0., 1.), 1.1);
+      float len = shape.y * (.35 + .65 * e.w) * (.55 + e.z * .22);
+      float along = s / len;
+      float body = exp(-1.9 * d * d) * exp(-along * .85) * smoothstep(-.4, .5, s);
+      // Mach diamonds stand in the first few widths, while there is air.
+      float gap = e.z * 2.5 * (1. + .5 * pitchOf);
+      float cell = fract(s / gap - .12);
+      float cone = smoothstep(.42 * (1. - abs(2. * cell - 1.)) + .06, .0, d) * smoothstep(0., .2, cell) * smoothstep(1., .75, cell);
+      float diamonds = cone * exp(-s / (gap * 3.6)) * (.25 + 1.5 * shape.w) * (1. - spread);
+      // Each kick sends a bright front down the flame.
+      vec2 front = (s - kicks.xz * 300.) / (10. + 50. * kicks.xz);
+      float beat = kicks.y * exp(-kicks.x * 3.4 - front.x * front.x) + kicks.w * exp(-kicks.z * 3.4 - front.y * front.y);
+      float h = clamp(body * (1.15 + .9 * beat) - eaten * (.1 + .5 * d * d + .28 * min(along, 1.4)), 0., 1.4) * (.45 + .75 * e.w);
+      vec3 flame = blackbody(h) * mix(.5, 1., thin);
+      vec3 blue = cool * (body * .5 + h * h * 1.2) + vec3(.9, .95, 1.) * h * h * h * 2.2;
+      sum += (mix(flame, blue, smoothstep(0., .85, spread)) + mix(hot, vec3(1., .86, .66), .6) * diamonds * 2.4 * e.w) * dim * 3.1;
     }
+    #endif
     return sum * power;
   }
   #endif
 
   void main() {
     vec3 ro = turn * (cameraPosition - origin);
-    vec3 rd = normalize(turn * (place - cameraPosition));
+    vec3 far = place - cameraPosition;
+    float scale = length(far) / max(ahead, 1e-3);
+    vec3 rd = normalize(turn * far);
     // Clip the ray to this volume: a cylinder about the axis, or the box
     // along the trench.
     float t0 = 0., t1 = 1e6;
     #ifdef SPLASH
       vec3 lo = vec3(-34., -bounds.z - 1., -bounds.y), hi = vec3(34., -bounds.z + 30., bounds.y);
       vec3 a = (lo - ro) / rd, b = (hi - ro) / rd;
-      vec3 near = min(a, b), far = max(a, b);
+      vec3 near = min(a, b), away = max(a, b);
       t0 = max(0., max(near.x, max(near.y, near.z)));
-      t1 = min(far.x, min(far.y, far.z));
+      t1 = min(away.x, min(away.y, away.z));
     #else
       float qa = dot(rd.xz, rd.xz), qb = dot(ro.xz, rd.xz), qc = dot(ro.xz, ro.xz) - bounds.x * bounds.x;
       float qd = qb * qb - qa * qc;
@@ -119,17 +137,26 @@ const fragmentShader = /* glsl */`
       t0 = max(t0, min(ya, yb));
       t1 = min(t1, max(ya, yb));
     #endif
+    t1 = min(t1, sceneDepth() * scale);
     if (t1 <= t0) discard;
-    const int STEPS = ${32};
+    #ifdef VEIL
+      const int STEPS = 30;
+    #else
+      const int STEPS = 44;
+    #endif
     float jitter = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))) + bounds.w * 7.);
     float dt = (t1 - t0) / float(STEPS);
     vec3 sum = vec3(0.);
     for (int i = 0; i < STEPS; i++) sum += field(ro + rd * (t0 + (float(i) + jitter) * dt));
-    gl_FragColor = vec4(sum * dt * .12, 1.);
+    sum *= dt * .12 * mix(smokeAhead(), 1., .18);
+    float cover = clamp(dot(sum, vec3(1.)) * 2., 1e-4, 1.);
+    gl_FragColor = vec4(sum / cover, cover);
   }`;
 
-export function createPlume(noise) {
+export function createPlume(puffs, over) {
   const shared = {
+    ...over,
+    puffs: { value: puffs },
     turn: { value: new THREE.Matrix3() },
     origin: { value: v3() },
     engines: { value: Array.from({ length: MAX }, () => new THREE.Vector4()) },
@@ -137,18 +164,17 @@ export function createPlume(noise) {
     kicks: { value: new THREE.Vector4(9, 0, 9, 0) },
     hot: { value: new THREE.Color(1, 0.42, 0.12) },
     cool: { value: new THREE.Color(0.5, 0.66, 1) },
-    sunTint: { value: new THREE.Color(0, 0, 0) },
+    dawnTint: { value: new THREE.Color(0, 0, 0) },
     pitchOf: { value: 0.5 },
     dim: { value: 1 },
     power: { value: 0 },
-    grain: { value: noise },
   };
   function volume(define, geometry) {
     const material = new THREE.ShaderMaterial({
       uniforms: { ...shared, bounds: { value: new THREE.Vector4(1, 1, 1e5, 0) } },
       defines: define ? { [define]: "" } : {},
       vertexShader, fragmentShader,
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;
@@ -170,7 +196,7 @@ export function createPlume(noise) {
    * `rig`: root (the vehicle), engines for this stage with their drive,
    * the height of the nozzle plane, and how far below it the ground is.
    */
-  function update({ root, engines, exit, floor, spread, length, turbulence, diamonds, pitch, power, dim, time, camera, pad, sunTint, hot, cool, kicks }) {
+  function update({ root, engines, exit, floor, spread, length, turbulence, diamonds, pitch, power, dim, time, camera, pad, dawnTint, hot, cool, kicks }) {
     group.visible = power > 0.002;
     if (!group.visible) return;
     shared.origin.value.set(0, exit, 0).applyQuaternion(root.quaternion);
@@ -187,7 +213,7 @@ export function createPlume(noise) {
     shared.pitchOf.value = pitch;
     shared.dim.value = dim;
     shared.power.value = power;
-    shared.sunTint.value.copy(sunTint);
+    shared.dawnTint.value.copy(dawnTint);
     shared.hot.value.copy(hot);
     shared.cool.value.copy(cool);
 
@@ -202,28 +228,26 @@ export function createPlume(noise) {
       // From inside the volume its back faces are all there is to draw.
       const inside = Math.hypot(local.x, local.z) < radius * 1.02 && local.y < 1 && local.y > -within - 1;
       mesh.material.side = inside ? THREE.BackSide : THREE.FrontSide;
-      mesh.material.depthTest = !inside;
     };
     const reach = length * 4.2;
-    place(jet, widest * 1.6 + reach * (0.028 + 0.2 * spread) * 1.5, reach);
+    place(jet, widest * 1.6 + reach * (0.034 + 0.2 * spread) * 1.6, reach);
     veil.visible = spread > 0.02;
     if (veil.visible) {
-      const far = 500 + 2600 * spread;
-      place(veil, widest * 2 + far * (0.02 + 0.5 * spread) * 1.7, far);
+      const far = 300 + 2600 * spread;
+      place(veil, 10 + Math.sqrt(far) * 15 * spread * 1.25, far);
     }
     // The trench only matters while the flame still reaches it.
     splash.visible = floor < 160;
     if (splash.visible) {
       const run = 120;
       splash.material.uniforms.bounds.value.set(0, run, floor, time);
-      splash.material.uniforms.power.value = power * Math.exp(-(floor - 6.4) / 45);
+      splash.material.uniforms.power.value = power * Math.exp(-(floor - 6.4) / 38);
       splash.position.copy(pad).add(local.set(0, -12 + 14.5, 0));
       splash.quaternion.identity();
       splash.scale.set(68, 31, run * 2);
       const eye = local.copy(camera.position).sub(splash.position);
       const inside = Math.abs(eye.x) < 35 && Math.abs(eye.y) < 16 && Math.abs(eye.z) < run + 1;
       splash.material.side = inside ? THREE.BackSide : THREE.FrontSide;
-      splash.material.depthTest = !inside;
     }
   }
 

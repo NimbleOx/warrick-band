@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { clamp, lerp, smoothstep, tau, v3 } from "./build.js";
+import { clamp, lerp, tau, v3 } from "./build.js";
 import { GROUND } from "./pad.js";
 import { DECK } from "./sky.js";
 
@@ -9,181 +9,212 @@ import { DECK } from "./sky.js";
 //   A  along the stack, towards the nose
 //   S  the side that turns skyward as the vehicle pitches over
 //   Z  across the flight path
+// The dawn is ahead and towards +Z, so most cameras stand on the -Z side and
+// shoot into it: the hull is rimmed and the horizon burns behind it.
+// `blur` is how strongly the lens falls out of focus away from the subject.
 const A = v3(), S = v3(), Z = v3(0, 0, 1), UP = v3(0, 1, 0);
 const position = v3(), target = v3(), up = v3();
 const on = (a, s, z) => position.set(0, 0, 0).addScaledVector(A, a).addScaledVector(S, s).addScaledVector(Z, z);
 const look = (a, s = 0, z = 0) => target.set(0, 0, 0).addScaledVector(A, a).addScaledVector(S, s).addScaledVector(Z, z);
+const stand = (pad, x, y, z) => position.copy(pad).add(v3(x, y, z));
+const face = (pad, x, y, z) => target.copy(pad).add(v3(x, y, z));
 const ease = (u) => u * u * (3 - 2 * u);
+const wide = (metres, range) => 2 * Math.atan(metres / 2 / range) * 360 / tau;
 
 const SHOTS = {
   // ── On the pad ──
-  padWide({ u, side, pad }) {
-    // Looking east, so the first light on the horizon is behind the vehicle.
-    position.copy(pad).add(v3(lerp(-236, -205, u), GROUND + 2.4 + 3 * u, -side * lerp(150, 118, u)));
-    target.copy(pad).add(v3(4, 44, 0));
-    return { fov: 29 };
+  // Low over the wet apron, the vehicle standing in its own reflection.
+  padWide({ u, pad }) {
+    stand(pad, lerp(-74, -66, u), GROUND + lerp(1.3, 1.9, u), lerp(-106, -108, u));
+    face(pad, -4, 30, 0);
+    return { fov: 47, blur: 0.25 };
   },
-  stackTilt({ u, side, pad }) {
+  // From across the marsh on a very long lens, the dawn stacked up behind.
+  padFar({ u, pad }) {
+    stand(pad, -900 + 20 * u, GROUND + 7, -760 - 50 * u);
+    face(pad, -4 + 3 * u, 40, 0);
+    return { fov: 7.6, blur: 0 };
+  },
+  crane({ u, pad }) {
+    stand(pad, lerp(-86, -58, u), lerp(128, 104, ease(u)), lerp(-70, -96, u));
+    face(pad, -2, lerp(20, 34, u), 0);
+    return { fov: 46, blur: 0.2 };
+  },
+  stackTilt({ u, pad }) {
     const rise = ease(u);
-    position.copy(pad).add(v3(31, 5 + 30 * rise, side * 33));
-    target.copy(pad).add(v3(0, 12 + 50 * rise, 0));
-    return { fov: 30 };
+    stand(pad, lerp(17, 14, u), 1 + 22 * rise, lerp(-27, -30, u));
+    face(pad, 0, 12 + 44 * rise, 0);
+    return { fov: 44, blur: 0.7 };
   },
-  baseClose({ u, side, pad }) {
-    const turn = 0.7 + 0.5 * u;
-    position.copy(pad).add(v3(27 * Math.cos(turn), -7.6 + 2 * u, side * 27 * Math.sin(turn)));
-    target.copy(pad).add(v3(0, 2.5, 0));
-    return { fov: 36 };
+  baseClose({ u, take, pad }) {
+    const turn = -0.75 - 0.4 * u - 0.5 * (take % 2);
+    stand(pad, 21 * Math.cos(turn), -3 + 1.6 * u, 21 * Math.sin(turn));
+    face(pad, 0, 1.6, 0);
+    return { fov: 40, blur: 0.9 };
   },
-  towerTop({ u, side, pad }) {
-    position.copy(pad).add(v3(-27 - 3 * u, 71 + 2 * u, side * (15 - 5 * u)));
-    target.copy(pad).add(v3(2, 63.5, 0));
-    return { fov: 44 };
+  towerTop({ u, pad }) {
+    stand(pad, 15 - 2 * u, 71 + 5 * u, -21 - 2 * u);
+    face(pad, -5, 63, 0);
+    return { fov: 50, blur: 0.6 };
   },
-  apronLow({ u, side, pad }) {
-    position.copy(pad).add(v3(104 - 10 * u, GROUND + 1.2, side * (-88 + 14 * u)));
-    target.copy(pad).add(v3(0, 33, 0));
-    return { fov: 50 };
+  apronLow({ u, pad }) {
+    stand(pad, 58 - 8 * u, GROUND + 0.9, -92 + 10 * u);
+    face(pad, -4, 28, 0);
+    return { fov: 50, blur: 0.25 };
   },
-  frostClose({ u, side, pad }) {
-    position.copy(pad).add(v3(10.5, 27 + 6 * u, side * 8.5));
-    target.copy(pad).add(v3(0.5, 31 + 6 * u, 0));
-    return { fov: 38 };
+  frostClose({ u, pad }) {
+    stand(pad, 7.4, 34 + 6 * u, -8.2);
+    face(pad, 0.4, 36.5 + 6 * u, 0);
+    return { fov: 40, blur: 1 };
   },
-  arms({ u, side, pad }) {
-    position.copy(pad).add(v3(-4 + 7 * u, 53 - 3 * u, side * (31 - 3 * u)));
-    target.copy(pad).add(v3(-8, 43, 0));
-    return { fov: 46 };
+  arms({ u, pad }) {
+    stand(pad, 9 + 2 * u, 55 - 3 * u, -27 - 3 * u);
+    face(pad, -8, 47, 0);
+    return { fov: 52, blur: 0.5 };
   },
-  engines({ u, side, pad }) {
-    position.copy(pad).add(v3(4.5, -10.6, side * (16.5 - 1.5 * u)));
-    target.copy(pad).add(v3(0, -4.6, 0));
-    return { fov: 40, grip: 1 };
+  engines({ u, pad }) {
+    stand(pad, 4.5 - u, -11.2, -13.4 + 1.2 * u);
+    face(pad, 0.4, -4.2, 0);
+    return { fov: 54, grip: 1, blur: 0.8 };
   },
-  ignition({ u, side, pad }) {
-    position.copy(pad).add(v3(98 + 10 * u, GROUND + 1.7, side * 36));
-    target.copy(pad).add(v3(0, lerp(-1, 9, u), 0));
-    return { fov: 44, grip: 1.25 };
+  ignition({ u, pad }) {
+    stand(pad, 168 + 8 * u, GROUND + 2, -66);
+    face(pad, 0, lerp(16, 26, ease(u)), 0);
+    return { fov: lerp(30, 34, u), grip: 1.1, blur: 0 };
   },
-  towerClear({ u, side, pad }) {
-    position.copy(pad).add(v3(158, GROUND + 2, side * -20));
-    look(lerp(16, 30, u));
-    // Open wide at the pad, then follow the vehicle up on a longer lens.
+  // From the air: the vehicle climbing out of a lit bank of smoke.
+  towerClear({ u, pad }) {
+    stand(pad, lerp(-250, -200, u), lerp(64, 120, u), lerp(-300, -340, u));
+    look(lerp(14, 2, u));
     const range = position.length();
-    return { fov: Math.min(lerp(50, 40, u), 2 * Math.atan(150 * (1 + range / 1200) / range) * 360 / tau), grip: 0.9 };
+    return { fov: clamp(wide(lerp(170, 260, u), range), 10, 50), grip: 0.45, blur: 0 };
   },
   // A long lens on the ground, opening up as the exhaust trail grows.
-  groundTrack({ side, pad, take }) {
-    position.copy(pad).add(v3(take % 2 ? 420 : -330, GROUND + 2.2, side * 360));
-    look(14);
+  groundTrack({ u, pad, take }) {
+    stand(pad, take % 2 ? 980 : -1100, GROUND + 4, take % 2 ? -900 : -760);
+    look(-lerp(26, 60, u));
     const range = position.length();
-    return { fov: clamp(2 * Math.atan(120 * (1 + range / 3000) / range) * 360 / tau, 0.7, 52), grip: 0.35 };
+    return { fov: clamp(wide(250 * (1 + range / 3600), range), 1.2, 40), grip: 0.2, blur: 0 };
   },
-  cloudBreak({ u, side, pad, deckDown }) {
-    position.copy(pad).add(v3(deckDown * 1000 + 260, (DECK + 0.42) * 1000 + GROUND, side * 760));
-    look(24);
-    const range = position.length();
-    return { fov: clamp(2 * Math.atan(190 / range) * 360 / tau, 8, 40) * lerp(1.25, 1, u), grip: 0.3 };
+  // Waiting above the deck for the vehicle to come up through it.
+  cloudBreak({ u, pad, deckDown }) {
+    stand(pad, deckDown * 1000 - 1150 + 120 * u, (DECK + 0.78) * 1000 + GROUND, -1250);
+    const vehicle = look(-90).clone();
+    face(pad, deckDown * 1000 + 60, DECK * 1000 + 40, 0).lerp(vehicle, clamp(0.12 + 0.9 * ease(u), 0, 0.92));
+    target.y = Math.max(target.y, pad.y + DECK * 1000 + 360);
+    return { fov: lerp(27, 31, u), grip: 0.12, blur: 0 };
   },
 
   // ── Alongside and on board ──
-  chase({ u, side, focus, size }) {
-    on(focus - 0.5 * size + 0.12 * size * u, 0.3 * size, side * (2.5 * size - 0.3 * size * u));
-    look(focus - 0.42 * size);
-    return { fov: 36, grip: 0.5 };
+  chase({ u, focus, size, take }) {
+    const low = take % 2;
+    on(focus - (0.72 - 0.16 * u) * size, (low ? -0.42 : 0.5) * size, -(1.75 - 0.25 * u) * size);
+    look(focus - 0.22 * size, 0.04 * size);
+    return { fov: 38, grip: 0.4, blur: 0.15 };
   },
-  chaseLow({ u, side, size }) {
-    on(-0.72 * size, -0.35 * size, side * (1.15 * size + 0.2 * size * u));
-    look(0.24 * size);
-    return { fov: 42, grip: 0.6 };
+  // Holding still while the vehicle goes by.
+  flyby({ u, focus, size }) {
+    const pass = lerp(0.95, -0.75, u);
+    on(focus + pass * size, 0.2 * size, -0.62 * size);
+    look(focus + (pass > 0 ? 0.1 : -0.1) * size - 0.2 * size * (1 - Math.abs(pass)));
+    return { fov: 50, grip: 0.7, blur: 0.25 };
   },
-  onboardDown({ u, side, stage, root }) {
-    const turn = Math.PI + side * 0.42;
-    const y = stage < 2 ? 54.5 : 57.6, r = stage < 2 ? 4.5 : 3.75;
+  chaseLow({ u, size, focus }) {
+    on(focus - 1.32 * size + 0.12 * size * u, -0.3 * size, -(0.74 + 0.1 * u) * size);
+    look(focus + 0.1 * size, 0.04 * size);
+    return { fov: 44, grip: 0.6, blur: 0.15 };
+  },
+  onboardDown({ u, stage, root }) {
+    const turn = -2.05;
+    const y = stage < 2 ? 55.5 : 57.6, r = stage < 2 ? 5.4 : 4.6;
     position.set(r * Math.cos(turn), y, r * Math.sin(turn)).applyQuaternion(root.quaternion);
-    target.set(1.2 * Math.cos(turn), stage < 2 ? -6 + 6 * u : 40, 1.2 * Math.sin(turn)).applyQuaternion(root.quaternion);
-    up.set(Math.cos(turn), 0, Math.sin(turn)).applyQuaternion(root.quaternion);
-    return { fov: 66, grip: 1, up, near: 0.3 };
+    target.set(0.4 * Math.cos(turn), stage < 2 ? 4 + 6 * u : 41, 0.4 * Math.sin(turn)).applyQuaternion(root.quaternion);
+    up.set(Math.cos(turn), 0.2, Math.sin(turn)).applyQuaternion(root.quaternion).lerp(UP, 0.35).normalize();
+    return { fov: 68, grip: 1, up, near: 0.3, blur: 0.3 };
   },
-  onboardUp({ u, side, stage, root }) {
-    // Low on the stack looking up it. On the upper stage the camera sits
-    // on the side that faces the dawn, with the horizon level.
-    const turn = stage < 2 ? Math.PI + side * 0.36 : 0.95;
-    const y = stage < 2 ? 21.5 : 49.2, r = stage < 2 ? 4.3 : 3.9;
+  onboardUp({ u, stage, root }) {
+    // Low on the stack looking up it, with the dawn over its shoulder.
+    const turn = stage < 2 ? -2.2 : -2.35;
+    const y = stage < 2 ? 14 : 45.6, r = stage < 2 ? 6 : 5.4;
     position.set(r * Math.cos(turn), y, r * Math.sin(turn)).applyQuaternion(root.quaternion);
-    target.set((stage < 2 ? 2.6 : 5.2) * Math.cos(turn), y + 34 + 6 * u, (stage < 2 ? 2.6 : 5.2) * Math.sin(turn)).applyQuaternion(root.quaternion);
-    if (stage < 2) up.set(Math.cos(turn), 0, Math.sin(turn)).applyQuaternion(root.quaternion);
-    else up.copy(S);
-    return { fov: 60, grip: 1, up, near: 0.3 };
+    target.set(0.9 * Math.cos(turn), y + 30 + 5 * u, 0.9 * Math.sin(turn)).applyQuaternion(root.quaternion);
+    up.copy(UP).lerp(S, 0.6).normalize();
+    return { fov: 62, grip: 1, up, near: 0.3, blur: 0.3 };
   },
-  boosterSep({ u, side, focus }) {
-    on(focus - 78 - 14 * u, 50 - 8 * u, side * 44);
-    look(focus - 12);
-    return { fov: 46, grip: 0.5 };
+  boosterSep({ u, focus }) {
+    on(focus - 88 - 6 * u, 42 - 12 * u, -78 + 6 * u);
+    look(focus - 26);
+    return { fov: 44, grip: 0.5, blur: 0.15 };
   },
-  wideLimb({ u, side, focus, size }) {
-    on(focus - 2.2 * size + 0.7 * size * u, 0.9 * size, side * 4.6 * size);
-    look(focus + 0.3 * size, 0.2 * size);
-    return { fov: 30, grip: 0.2 };
+  // The whole bell of exhaust, with the edge of the world under it.
+  wideLimb({ u, focus, size }) {
+    on(focus - 3.2 * size + 0.8 * size * u, 0.9 * size, -5.2 * size);
+    look(focus - 1.1 * size, -0.5 * size, 1.2 * size);
+    return { fov: 40, grip: 0.12, blur: 0 };
   },
-  fairing({ u, side }) {
-    on(82 - 3 * u, 13 - 2 * u, side * (11 + 4 * u));
-    look(66);
-    return { fov: 50, grip: 0.4 };
+  fairing({ u }) {
+    on(84 - 5 * u, 9 + 2 * u, -21 + 2 * u);
+    look(65, -1);
+    return { fov: 50, grip: 0.35, blur: 0.5 };
   },
-  coreSep({ u, side }) {
-    on(27 - 5 * u, 24, side * 66);
-    look(45);
-    return { fov: 40, grip: 0.3 };
+  coreSep({ u }) {
+    on(33 - 9 * u, 15, -44 - 6 * u);
+    look(46 - 4 * u, -2);
+    return { fov: 46, grip: 0.3, blur: 0.3 };
   },
   // Behind the vehicle, looking down the flight path into the dawn.
-  sunrise({ u, side, focus }) {
-    on(focus - 78 + 14 * u, 15 + 5 * u, -30 + 6 * u);
-    look(focus + 120, -35, 84);
-    return { fov: 36, grip: 0.3 };
+  sunrise({ u, focus }) {
+    on(focus - 50 + 13 * u, 13 + 4 * u, -29 + 5 * u);
+    look(focus + 60, -17, 48);
+    return { fov: 40, grip: 0.3, blur: 0.15 };
   },
-  engineClose({ u, side }) {
-    on(39 - 2 * u, 8 - 2 * u, side * (15 - 2 * u));
-    look(46.5);
-    return { fov: 42, grip: 0.7 };
+  engineClose({ u }) {
+    on(37.5 - 3 * u, 4.5 + 2 * u, -13.5 + 1.5 * u);
+    look(47.5, -0.6);
+    return { fov: 46, grip: 0.7, blur: 0.8 };
   },
-  deploy({ u, side }) {
-    on(76 + 3 * u, 9, side * (13 + 3 * u));
-    look(61.5);
-    return { fov: 46, grip: 0.15 };
+  deploy({ u }) {
+    on(74 + 2 * u, 7, -14.5 - 2.5 * u);
+    look(61.5, -1);
+    return { fov: 48, grip: 0.12, blur: 0.5 };
   },
-  payloadClose({ u, side, take }) {
-    const turn = side * (0.6 + 1.1 * u) + take * 2.1;
-    on(63.4 + 6 * Math.sin(turn * 0.7), 19 * Math.sin(turn) + 3, 19 * Math.abs(Math.cos(turn)) + 4);
-    look(63.6);
-    return { fov: 36, grip: 0.1 };
+  payloadClose({ u, take }) {
+    const turn = -0.35 - 0.55 * u - 0.5 * (take % 3);
+    on(63.4 - 7 + 5 * u, 19 * Math.sin(turn + 1.2) * 0.5, -17 * Math.cos(turn));
+    look(63.6, -0.6);
+    return { fov: 44, grip: 0.08, blur: 0.5 };
   },
-  payloadWide({ u, side }) {
-    on(63.4 - 24 + 6 * u, 8 + 2 * u, -30 + 4 * u);
-    look(63.4 + 40, -20, 52);
-    return { fov: 31, grip: 0.1 };
+  payloadWide({ u }) {
+    on(63.4 - 25 + 7 * u, 8 + 2 * u, -27 + 4 * u);
+    look(63.4 + 26, -13, 30);
+    return { fov: 40, grip: 0.08, blur: 0.15 };
   },
 };
 
 /**
  * Point the camera for a shot. `flight` is the state from flight.js, `rig`
  * the vehicle's root and anchors. Returns how firmly the camera is fixed to
- * something that shakes.
+ * something that shakes, and what the lens is focused on.
  */
 export function aim(camera, shot, flight, rig) {
   A.set(Math.sin(flight.pitch), Math.cos(flight.pitch), 0);
   S.set(-Math.cos(flight.pitch), Math.sin(flight.pitch), 0);
-  const side = shot.take % 2 ? -1 : 1;
   const u = shot.calm ? 0.5 : shot.u;
-  const pose = SHOTS[shot.name]({ ...rig, u, take: shot.take, side, stage: flight.stage });
+  const pose = SHOTS[shot.name]({ ...rig, u, take: shot.take, stage: flight.stage });
   camera.position.copy(position);
   camera.up.copy(pose.up ?? UP);
   camera.lookAt(target);
   camera.fov = pose.fov;
   const range = position.distanceTo(target);
-  camera.near = pose.near ?? Math.max(0.5, range * 0.02);
-  camera.far = 120000;
-  // A sustained shot breathes a little, except with reduced motion.
-  if (!shot.calm) camera.rotateZ(0.012 * Math.sin(shot.u * 2.4 + shot.take));
-  return { grip: pose.grip ?? 0.25, range, level: smoothstep(position.y - rig.pad.y, 60, 4) };
+  camera.near = pose.near ?? clamp(range * 0.02, 0.4, 12);
+  camera.far = 160000;
+  // A held shot is never quite still: an operator's hands, or a long lens
+  // breathing on its mount. Not with reduced motion.
+  if (!shot.calm) {
+    const t = shot.u * (shot.end - shot.start), scale = camera.fov / 40;
+    camera.rotateX(scale * 0.0035 * (Math.sin(t * 1.3 + shot.take) + 0.6 * Math.sin(t * 2.9)));
+    camera.rotateY(scale * 0.004 * (Math.sin(t * 1.1 + 2) + 0.5 * Math.sin(t * 2.3 + 1)));
+    camera.rotateZ(0.008 * Math.sin(shot.u * 2.4 + shot.take));
+  }
+  return { grip: pose.grip ?? 0.25, range, blur: pose.blur ?? 0.3 };
 }

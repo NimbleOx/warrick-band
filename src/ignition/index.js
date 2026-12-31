@@ -4,16 +4,18 @@ import { createCamera } from "./camera.js";
 import { castTracks } from "./cast.js";
 import { createEffects } from "./effects.js";
 import { createFlight } from "./flight.js";
-import { CHANNEL, CHANNELS, createLights } from "./hull.js";
-import { createLens } from "./lens.js";
+import { createFilm } from "./film.js";
+import { CHANNEL, createLights, decalTexture } from "./hull.js";
+import { noiseTexture, volumeTexture } from "./noise.js";
 import { createPad, GROUND, LAMPS } from "./pad.js";
 import { createPlume } from "./plume.js";
 import { createScore } from "./score.js";
+import { createShadow } from "./shadow.js";
 import { aim } from "./shots.js";
-import { createSky, DECK, noiseTexture, PLANET, sunlightAt } from "./sky.js";
-import { createSmoke } from "./smoke.js";
+import { createSky, DECK, PLANET, sunlightAt } from "./sky.js";
 import { createTrails } from "./trails.js";
 import { ANCHORS, createVehicle } from "./vehicle.js";
+import { createVolumes } from "./volumes.js";
 
 const FAMILIES = ["sub", "mid", "kick", "snare", "hat", "skin", "wash", "band", "trail", "sky"];
 const SUN = 22; // the sun's strength in the sky shader
@@ -36,19 +38,26 @@ function heard({ spectrum, hzPerBin }, low, high) {
 
 export function createScene(canvas, feeds) {
   const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: "high-performance" });
-  const camera = new THREE.PerspectiveCamera(40, 4 / 3, 1, 120000);
-  const scene = new THREE.Scene();
-  const noise = noiseTexture();
+  const camera = new THREE.PerspectiveCamera(40, 4 / 3, 1, 160000);
+  renderer.setClearColor(0x000000, 0);
+  renderer.info.autoReset = false;
+  const world = new THREE.Scene(), glows = new THREE.Scene();
+  const noise = noiseTexture(), puffs = volumeTexture();
   const lights = createLights(noise);
-  const sky = createSky(noise);
+  const decals = decalTexture();
+  lights.uniforms.decals.value = decals;
+  const film = createFilm(renderer);
+  const shadow = createShadow(renderer, lights);
+  const sky = createSky(noise, lights, film.mirror);
   const vehicle = createVehicle(lights);
-  const pad = createPad(lights);
-  const plume = createPlume(noise);
-  const smoke = createSmoke(noise, lights);
-  const effects = createEffects(noise, lights);
-  const trails = createTrails();
-  const lens = createLens(renderer);
-  scene.add(sky, pad.root, vehicle.root, smoke.mesh, plume.group, effects.group, effects.riding, trails.group);
+  const pad = createPad(lights, film.over);
+  const plume = createPlume(puffs, film.over);
+  const volumes = createVolumes(noise, puffs, lights);
+  volumes.shared.depthMap.value = film.frame.depthTexture;
+  const effects = createEffects(noise, lights, film.over);
+  const trails = createTrails(film.over);
+  world.add(sky, pad.root, vehicle.root);
+  glows.add(pad.air, plume.group, effects.group, effects.riding, trails.group);
   const skyU = sky.material.uniforms, hullU = lights.uniforms;
 
   let song, flight, shotAt, score, cast = [], families = {};
@@ -65,7 +74,7 @@ export function createScene(canvas, feeds) {
     const bars = next.info.length ?? 64;
     flight = createFlight(next.info, bars);
     shotAt = createCamera(flight);
-    smoke.setFlight(flight);
+    volumes.setFlight(flight);
     score = null;
     cast = [];
     families = Object.fromEntries(FAMILIES.map((family) => [family, []]));
@@ -105,6 +114,7 @@ export function createScene(canvas, feeds) {
   const recent = new Float32Array(8), kicks = [9, 0, 9, 0], bursts = new Float32Array(12);
   const sunDir = v3(), flarePoint = v3(), padPoint = v3(), wind = v3(), axis = v3(), tint = new THREE.Color();
   const hot = new THREE.Color(), cool = new THREE.Color(), sunTint = new THREE.Color();
+  const focus = v3(), onScreen = v3();
   const view = new THREE.Matrix4();
 
   function frame(f) {
@@ -129,7 +139,7 @@ export function createScene(canvas, feeds) {
     const key = `${step}|${calm}|${at.playing}|${w}|${h}`;
     if (w !== width || h !== height) {
       renderer.setSize(w, h, false);
-      lens.resize(w, h);
+      film.resize(w, h);
       width = w;
       height = h;
     } else if (key === lastKey && !at.playing) return;
@@ -177,7 +187,7 @@ export function createScene(canvas, feeds) {
     vehicle.update(state);
     vehicle.root.updateMatrixWorld(true);
     padPoint.set(-state.down * 1000, -state.alt * 1000, 0);
-    const lampPower = (7 + 2.5 * live.mid + 1.6 * kick * (calm ? 0 : 1)) * padNear;
+    const lampPower = (7 + 2 * live.mid + 1.2 * kick * (calm ? 0 : 1)) * padNear;
     pad.update(state, lampPower);
     const shot = shotAt(step / 16, calm);
     const fit = Math.max(1, (4 / 3) / (w / h));
@@ -206,7 +216,7 @@ export function createScene(canvas, feeds) {
       return { ...engine, drive: stage === 3 ? 0.5 * voice : fire * (0.42 + 0.72 * voice + (calm ? 0 : 0.25 * kick)) };
     });
     const power = stage === 3 ? 0.4 : burning * (stage === 2 ? 0.55 : 1 - 0.55 * thin);
-    const reach = stage === 3 ? 2.5 : stage === 2 ? 14 : (46 - 16 * thin) * (0.55 + 0.75 * sub);
+    const reach = stage === 3 ? 2.5 : stage === 2 ? 14 : (40 - 8 * thin) * (0.6 + 0.6 * sub);
     hot.setRGB(...(stage < 2 ? HOT : VACUUM));
     cool.setRGB(...VACUUM);
     const exit = anchors.engines[0].y;
@@ -214,7 +224,7 @@ export function createScene(canvas, feeds) {
     const glare = stage === 3 ? 0 : burning * (0.45 + 0.9 * sub + (calm ? 0 : 0.5 * kick)) * (stage === 2 ? 0.07 : 1 - 0.6 * thin);
     flarePoint.set(0, exit - Math.min(reach * 0.9, floor * 0.7), 0).applyQuaternion(vehicle.root.quaternion);
     hullU.flare.value.copy(flarePoint);
-    hullU.flareTint.value.setRGB(hot.r * 2.4 * glare, hot.g * 2.4 * glare, hot.b * 2.4 * glare);
+    hullU.flareTint.value.setRGB(hot.r * 3 * glare, hot.g * 3 * glare, hot.b * 3 * glare);
 
     // ── Sun and sky light on the hull ──
     const camAlt = Math.max(0.0005, state.alt + (camera.position.y - GROUND) / 1000);
@@ -226,16 +236,21 @@ export function createScene(canvas, feeds) {
     const daylight = smoothstep(sunTint.g, 0, 6);
     const twilight = smoothstep(state.sun, -12, -1);
     const air = Math.exp(-state.alt / 9);
+    // The glow under the horizon is a light in its own right: it rims
+    // everything that faces it, more so with height, until the sun takes over.
+    const arch = smoothstep(state.sun, -9.5, -1.2) * (1 - 0.75 * daylight);
+    const dawnK = (0.07 + 0.5 * arch) * (0.55 + 0.45 * (1 - air)) * (1 + 0.25 * live.air);
     hullU.sun.value.copy(sunDir);
-    // Before the sun clears the limb, its glow along the horizon already rims the hull.
-    const dawn = smoothstep(state.sun, -7, -0.5) * (1 - air) * (1 - daylight);
-    hullU.sunTint.value.setRGB(sunTint.r + 1.5 * dawn, sunTint.g + 0.9 * dawn, sunTint.b + 0.6 * dawn);
-    hullU.skyTint.value.setRGB(0.005 + 0.012 * twilight * air, 0.008 + 0.02 * twilight * air, 0.017 + 0.045 * twilight * air)
-      .multiplyScalar(1 + 0.6 * live.air);
-    addScaled(hullU.earthTint.value.setRGB(0.004 + 0.012 * padNear, 0.005 + 0.01 * padNear, 0.008 + 0.006 * padNear),
+    hullU.sunTint.value.copy(sunTint);
+    hullU.dawn.value.set(sunDir.x, 0.07, sunDir.z).normalize();
+    hullU.dawnTint.value.setRGB(dawnK, dawnK * (0.4 + 0.14 * arch), dawnK * (0.2 + 0.16 * arch));
+    hullU.moonTint.value.setRGB(0.07, 0.1, 0.165).multiplyScalar((1 + 0.9 * (1 - air)) * (1 - 0.6 * daylight));
+    hullU.skyTint.value.setRGB(0.006 + 0.01 * twilight, 0.01 + 0.022 * twilight, 0.022 + 0.055 * twilight)
+      .multiplyScalar((0.35 + 0.65 * air) * (1 + 0.5 * live.air));
+    addScaled(hullU.earthTint.value.setRGB(0.005 + 0.02 * padNear, 0.007 + 0.017 * padNear, 0.012 + 0.012 * padNear),
       tint.setRGB(0.02, 0.05, 0.11), daylight * (1 - air) * 5);
-    hullU.moonTint.value.setRGB(0.06, 0.085, 0.14).multiplyScalar(1 + 2 * (1 - air));
-    hullU.haze.value.set(0.006 + 0.01 * twilight, 0.009 + 0.014 * twilight, 0.018 + 0.03 * twilight, 0.00045 * air);
+    hullU.haze.value.set(0.012 + 0.05 * twilight * arch, 0.014 + 0.03 * twilight, 0.028 + 0.035 * twilight, 0.00032 * air);
+    hullU.scorched.value = smoothstep(since.ignite, 0, 6);
     hullU.frost.value = frost;
     hullU.time.value = clock;
 
@@ -256,12 +271,12 @@ export function createScene(canvas, feeds) {
       const fire = stage < 2 ? heat[i] : stage === 2 ? thrust.upper : 0;
       const voice = subs.length ? subs[i % subs.length]?.level ?? 0 : sub;
       // Before ignition and on a coast, the bass still warms the throats.
-      put(CHANNEL.heat + i, nozzle, fire * (5 + 9 * voice) + 0.5 * voice + 1.2 * kick * (0.3 + fire), 0);
+      put(CHANNEL.heat + i, nozzle, fire * (7 + 12 * voice) + 0.9 * voice + 1.6 * kick * (0.3 + fire), 0);
     }
     const ticks = slots("hat", 0, (now) => now.attack);
     for (let level = 0; level < 16; level++) {
       const tick = ticks.length ? ticks[level % ticks.length] : null;
-      put(CHANNEL.gantry + level, tick ? tick.color : [1, 0.8, 0.55], 0.5 + 9 * (tick?.level ?? 0.2 * live.air), 0);
+      put(CHANNEL.gantry + level, tick ? tick.color : [1, 0.8, 0.55], 0.9 + 9 * (tick?.level ?? 0.2 * live.air), 0);
     }
     const drums = slots("skin", 0, (now) => Math.max(now.attack, now.level * 0.5));
     for (let i = 0; i < 8; i++) {
@@ -269,19 +284,18 @@ export function createScene(canvas, feeds) {
       const blink = 0.5 + 0.5 * Math.sin(clock * 2.1 + i * 0.9);
       put(CHANNEL.beacon + i, [1, 0.1, 0.03], 1.2 * blink * blink + 12 * (hit?.level ?? 0), 0);
     }
-    put(CHANNEL.flood, [1, 0.86, 0.66], 2.4 * lampPower, 0);
+    put(CHANNEL.flood, [1, 0.86, 0.66], 3.2 * lampPower, 0);
     put(CHANNEL.window, [1, 0.7, 0.4], 2.5, 0);
     lights.channels.needsUpdate = true;
 
     // ── Exhaust ──
     plume.update({
       root: vehicle.root, engines, exit, floor, spread: thin, length: reach, turbulence: 0.3 + 0.7 * churn,
-      diamonds, pitch: mids[0]?.pitch ?? 0.5, power, time: clock, camera, pad: padPoint, sunTint, hot, cool,
+      diamonds, pitch: mids[0]?.pitch ?? 0.5, power, time: clock, camera, pad: padPoint, dawnTint: hullU.dawnTint.value, hot, cool,
       // A sea-level flame fades as the air thins; the vacuum engines keep theirs.
-      dim: stage < 2 ? 1 - 0.9 * thin : 0.4 + 0.5 * daylight,
+      dim: stage < 2 ? 1 - 0.78 * thin : 0.34 + 0.4 * daylight,
       kicks: calm ? [9, 0, 9, 0] : kicks,
     });
-    smoke.update(state, padPoint, camera, sunDir.y, calm);
 
     // ── Rhythm section ──
     const strobes = slots("hat", 0, (now) => now.attack * 1.6);
@@ -292,7 +306,7 @@ export function createScene(canvas, feeds) {
       part.part.recent(step, recent.subarray(0, 2));
       const age = recent[0];
       // Vapour needs air: the rings thin out with it.
-      return { color: part.color, age: Math.min(age, 3), level: Math.max(part.now.level * 0.8, recent[1] * Math.exp(-age * 1.6)) * (1 - 0.85 * thin) };
+      return { color: part.color, age: Math.min(age, 3), level: Math.max(part.now.level * 0.8, recent[1] * Math.exp(-age * 1.6)) * (1 - 0.9 * thin) };
     });
     bursts.fill(0);
     for (let k = 0; k < 6; k++) bursts[k * 2] = 99;
@@ -324,7 +338,7 @@ export function createScene(canvas, feeds) {
     wind.set(1.6, 0.4, 5.5).multiplyScalar(1 - smoothstep(state.rise, 0.5, 30)).addScaledVector(axis, -drift);
     trails.update({
       root: vehicle.root, step, sps, wind, base: anchors.wake.y, radius: anchors.wake.radius,
-      reach: anchors.size * 0.3, thickness: anchors.size * 0.014, camera, calm,
+      reach: anchors.size * 0.2, thickness: anchors.size * 0.0075, camera, calm,
       pixel: 2 * Math.tan(camera.fov * Math.PI / 360) / h,
     });
 
@@ -349,9 +363,7 @@ export function createScene(canvas, feeds) {
     skyU.sun.value.copy(sunDir);
     skyU.time.value = clock;
     skyU.spin.value = state.down / PLANET;
-    for (let i = 0; i < 4; i++) skyU.lamps.value[i].set(LAMPS[i].x, LAMPS[i].y - GROUND, LAMPS[i].z, lampPower);
-    skyU.flare.value.set(flarePoint.x - padPoint.x, flarePoint.y - padPoint.y - GROUND, flarePoint.z - padPoint.z, 0);
-    skyU.flareTint.value.copy(hullU.flareTint.value);
+    skyU.padAt.value.set(padPoint.x, padPoint.y + GROUND, padPoint.z);
     const voices = slots("sky", 4, (now) => now.level * 0.8 + now.attack * 0.5);
     for (let i = 0; i < 4; i++) {
       const voice = voices[i];
@@ -360,24 +372,39 @@ export function createScene(canvas, feeds) {
     }
     skyU.mood.value.set(live.bass, live.mid, live.air);
     skyU.scorch.value = smoothstep(since.ignite, 0, 8);
-    skyU.dusk.value = smoothstep(state.sun, -12, -5) * Math.exp(-camAlt / 14);
+    skyU.dusk.value = (0.16 + 0.6 * arch) * (1 - 0.88 * daylight);
+    skyU.flat2.value = smoothstep(camAlt, 15, 26);
     skyU.lights.value = smoothstep(camAlt, 125, 210) * (1 - 0.7 * daylight);
 
     // ── Exposure ──
-    // The eye opens for the floodlit pad, closes for the engines and for
-    // daylight in orbit, and takes a moment to do either.
-    const night = 1.5 - 0.4 * twilight;
-    const fire = burning * (stage === 2 ? 0.15 : 1) * (1 - 0.75 * thin) / (1 + framing.range / 2500);
-    const limb = smoothstep(state.sun, -4, 0.5) * (1 - air);
-    const adapted = night / (1 + 2.2 * fire * smoothstep(since.ignite, 0, 1.2) + 2.2 * limb) * (1 - 0.5 * daylight * (1 - air * 0.5));
-    lens.uniforms.exposure.value = adapted;
-    lens.uniforms.fade.value = state.fade;
-    lens.uniforms.clock.value = calm ? 0 : clock;
-    const inCloud = 1 - smoothstep(Math.abs(camAlt - DECK), 0.04, 0.3);
-    lens.uniforms.mist.value.set(
-      0.03 + 0.2 * twilight + hullU.flareTint.value.r * 0.02, 0.04 + 0.22 * twilight + hullU.flareTint.value.g * 0.02,
-      0.07 + 0.3 * twilight + hullU.flareTint.value.b * 0.02, inCloud * 0.94);
-    lens.render(scene, camera);
+    // The eye opens for the climb, closes for the engines and for daylight.
+    const inShot = burning * (stage === 2 ? 0.15 : 1) * (1 - 0.7 * thin) / (1 + framing.range / 900);
+    const F = film.uniforms;
+    F.exposure.value = (2.5 + 1.1 * (1 - air) * (1 - arch) - 0.7 * padNear * (1 - burning)) / (1 + 1.15 * inShot * smoothstep(since.ignite, 0, 1.2))
+      * (1 - 0.8 * smoothstep(state.sun, -0.8, 1.6) * (1 - air * 0.5));
+    F.fade.value = state.fade;
+    F.clock.value = calm ? 0 : clock;
+    F.warmth.value = Math.min(1, burning * (1 - thin));
+    onScreen.copy(sunDir).multiplyScalar(1000).add(camera.position).project(camera);
+    const inFrame = onScreen.z < 1 ? smoothstep(1.25 - Math.max(Math.abs(onScreen.x), Math.abs(onScreen.y)), 0, 0.3) : 0;
+    F.source.value.set(onScreen.x * 0.5 + 0.5, onScreen.y * 0.5 + 0.5, inFrame * smoothstep(state.sun, -0.3, 0.6));
+
+    // ── Draw ──
+    renderer.info.reset();
+    const keyLight = daylight > 0.15 ? 2 : state.alt < 0.12 ? 0 : 1;
+    if (keyLight === 0) focus.set(padPoint.x - 4, padPoint.y + 30, padPoint.z);
+    else focus.set(0, anchors.focus, 0).applyQuaternion(vehicle.root.quaternion);
+    sky.visible = false;
+    shadow.render(world, keyLight, focus, keyLight === 0 ? 0 : anchors.size * 0.62 + (stage === 1 && since.boosters < 6 ? 30 : 0));
+    const nearGround = camera.position.y - padPoint.y - GROUND;
+    if (pad.root.visible && nearGround < 260) {
+      pad.air.visible = false;
+      film.reflect(world, glows, camera, padPoint.y + GROUND);
+      pad.air.visible = true;
+    }
+    sky.visible = true;
+    volumes.update({ state, view: skyU.view.value, camera, lens: skyU.lens.value, padPoint, glow: skyU.glow.value, padNear, lampPower });
+    film.render(world, glows, volumes.scene, camera, { distance: framing.range, strength: framing.blur });
   }
 
   if (import.meta.env.DEV) {
@@ -392,7 +419,7 @@ export function createScene(canvas, feeds) {
       get plan() { return flight; },
       get cast() { return cast.map(({ label, family, style, slot, shared }) => ({ label, family, style, slot, shared })); },
       shotAt: (bar) => shotAt?.(bar),
-      renderer, camera, scene, trails, setSong,
+      renderer, camera, world, glows, volumes, film, lights, setSong,
       get song() { return song; },
     };
   }
@@ -401,7 +428,7 @@ export function createScene(canvas, feeds) {
     disposed = true;
     song = null;
     canvas.removeEventListener("webglcontextrestored", restored);
-    for (const part of [sky.material, sky.geometry, vehicle, pad, plume, smoke, effects, trails, lens, noise, lights.channels]) part.dispose();
+    for (const part of [sky.material, sky.geometry, vehicle, pad, plume, volumes, effects, trails, film, shadow, noise, puffs, decals, lights.channels]) part.dispose();
     if (import.meta.env.DEV && window.__ignition?.renderer === renderer) delete window.__ignition;
     renderer.dispose();
     renderer.forceContextLoss();
