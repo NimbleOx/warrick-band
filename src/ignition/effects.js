@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { dice, tau, v3 } from "./build.js";
+import { overChunk } from "./film.js";
 
 // The small things the rhythm section plays on the vehicle:
 //   lamps    strobes for hats and shakers, amber beacons for toms and congas
@@ -9,7 +10,7 @@ import { dice, tau, v3 } from "./build.js";
 //   vapour   cold boil-off drifting from the tanks
 const LAMPS = 24, JETS = 8, COLLARS = 3, FLAKES = 540, WISPS = 84, BURSTS = 6;
 
-export function createEffects(noise, lights) {
+export function createEffects(noise, lights, over) {
   const group = new THREE.Group(); // in the world
   const riding = new THREE.Group(); // moves with the vehicle
   const random = dice(977);
@@ -22,8 +23,8 @@ export function createEffects(noise, lights) {
   lampGeometry.setAttribute("position", lampPlace);
   lampGeometry.setAttribute("light", lampLight);
   const lampMaterial = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { viewport },
+    transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+    uniforms: { viewport, ...over },
     vertexShader: /* glsl */`
       attribute vec4 light;
       varying vec4 lit;
@@ -34,13 +35,13 @@ export function createEffects(noise, lights) {
         lit = light;
         gl_PointSize = clamp(light.a * viewport * projectionMatrix[1][1] / -mv.z, 3., 220.);
       }`,
-    fragmentShader: /* glsl */`
+    fragmentShader: /* glsl */`${overChunk}
       varying vec4 lit;
       void main() {
         float r = length(gl_PointCoord - .5) * 2.;
         float core = smoothstep(.16, 0., r);
         float halo = pow(max(0., 1. - r), 3.);
-        gl_FragColor = vec4(lit.rgb * (core * 14. + halo * 1.1), 1.);
+        gl_FragColor = vec4(lit.rgb * (core * 16. + halo * .7) * seen(.05), 1.);
       }`,
   });
   const lamps = new THREE.Points(lampGeometry, lampMaterial);
@@ -52,7 +53,8 @@ export function createEffects(noise, lights) {
   cone.translate(0, -0.5, 0);
   cone.rotateX(Math.PI); // apex at the origin, opening along +y
   const jetMaterial = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { ...over },
+    transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       varying vec3 tint, facing, toEye;
       varying float along;
@@ -64,13 +66,13 @@ export function createEffects(noise, lights) {
         tint = instanceColor;
         gl_Position = projectionMatrix * viewMatrix * world;
       }`,
-    fragmentShader: /* glsl */`
+    fragmentShader: /* glsl */`${overChunk}
       varying vec3 tint, facing, toEye;
       varying float along;
       void main() {
-        float edge = pow(abs(dot(normalize(facing), normalize(toEye))), 1.6);
-        float fade = (1. - along) * (1. - along) * smoothstep(0., .08, along);
-        gl_FragColor = vec4(tint * edge * fade, 1.);
+        float edge = pow(clamp(abs(dot(normalize(facing), normalize(toEye))), 0., 1.), 3.2);
+        float fade = pow(clamp(1. - along, 0., 1.), 2.6) * smoothstep(0., .05, along);
+        gl_FragColor = vec4(tint * edge * fade * seen(.4), 1.);
       }`,
   });
   const jets = new THREE.InstancedMesh(cone, jetMaterial, JETS);
@@ -83,8 +85,8 @@ export function createEffects(noise, lights) {
   const hoop = new THREE.CylinderGeometry(1, 1.08, 1, 48, 1, true);
   const collars = Array.from({ length: COLLARS }, () => {
     const material = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      uniforms: { tint: { value: new THREE.Color(0, 0, 0) }, grain: { value: noise }, time: lights.uniforms.time },
+      transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      uniforms: { tint: { value: new THREE.Color(0, 0, 0) }, grain: { value: noise }, time: lights.uniforms.time, ...over },
       vertexShader: /* glsl */`
         varying vec3 facing, toEye;
         varying vec2 at;
@@ -95,7 +97,7 @@ export function createEffects(noise, lights) {
           at = uv;
           gl_Position = projectionMatrix * viewMatrix * world;
         }`,
-      fragmentShader: /* glsl */`
+      fragmentShader: /* glsl */`${overChunk}
         varying vec3 facing, toEye;
         varying vec2 at;
         uniform vec3 tint;
@@ -106,7 +108,7 @@ export function createEffects(noise, lights) {
           // torn into streaks, and soft at its upper and lower edges.
           float sheet = .3 + .7 * abs(dot(normalize(facing), normalize(toEye)));
           float mist = smoothstep(.3, .8, texture2D(grain, vec2(at.x * .09, at.y * .012 + time * .015)).r);
-          gl_FragColor = vec4(tint * sheet * mist * pow(sin(clamp(at.y, 0., 1.) * 3.1416), 2.), 1.);
+          gl_FragColor = vec4(tint * sheet * mist * pow(sin(clamp(at.y, 0., 1.) * 3.1416), 2.) * seen(4.), 1.);
         }`,
     });
     const mesh = new THREE.Mesh(hoop, material);
@@ -123,12 +125,12 @@ export function createEffects(noise, lights) {
   iceGeometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(FLAKES * 3), 3));
   iceGeometry.setAttribute("seed", new THREE.Float32BufferAttribute(seeds, 4));
   const iceUniforms = {
-    viewport, bursts: { value: Array.from({ length: BURSTS }, () => new THREE.Vector2(99, 0)) },
+    ...over, viewport, bursts: { value: Array.from({ length: BURSTS }, () => new THREE.Vector2(99, 0)) },
     fall: { value: new THREE.Vector3(0, 0.5, 0) }, // trickle, relative wind, time
     tint: { value: new THREE.Color(1, 1, 1) },
   };
   const iceMaterial = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: iceUniforms,
+    transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: iceUniforms,
     vertexShader: /* glsl */`
       attribute vec4 seed;
       uniform vec2 bursts[${BURSTS}];
@@ -157,13 +159,13 @@ export function createEffects(noise, lights) {
         alpha = power * smoothstep(0., .06, age) * exp(-age * .75) * step(age, 7.);
         gl_PointSize = clamp((.16 + .3 * seed.z * seed.w) * viewport * projectionMatrix[1][1] / -mv.z, 1.4, 14.);
       }`,
-    fragmentShader: /* glsl */`
+    fragmentShader: /* glsl */`${overChunk}
       varying float alpha;
       uniform vec3 tint;
       void main() {
         vec2 q = gl_PointCoord - .5;
         float chip = smoothstep(.5, .1, abs(q.x) + abs(q.y) * 1.6);
-        gl_FragColor = vec4(tint * chip * alpha, 1.);
+        gl_FragColor = vec4(tint * chip * alpha * seen(.2), 1.);
       }`,
   });
   const ice = new THREE.Points(iceGeometry, iceMaterial);
@@ -179,11 +181,11 @@ export function createEffects(noise, lights) {
   wispGeometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(WISPS * 3), 3));
   wispGeometry.setAttribute("seed", new THREE.Float32BufferAttribute(ports, 4));
   const wispUniforms = {
-    viewport, grain: { value: noise }, tint: { value: new THREE.Color(1, 1, 1) },
+    ...over, viewport, grain: { value: noise }, tint: { value: new THREE.Color(1, 1, 1) },
     flow: { value: new THREE.Vector4(0, 0, 0, 0) }, // level, relative wind, time, how much sits above the upper stage
   };
   const wispMaterial = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: wispUniforms, premultipliedAlpha: true,
+    transparent: true, depthWrite: false, depthTest: false, uniforms: wispUniforms, premultipliedAlpha: true,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */`
       attribute vec4 seed;
@@ -205,7 +207,7 @@ export function createEffects(noise, lights) {
         gl_PointSize = clamp(size * viewport * projectionMatrix[1][1] / -mv.z, 2., 380.);
         look = vec2(flow.x * smoothstep(0., .5, age) * (1. - age / life) * (.5 + .5 * seed.z), seed.w * 9. + age * .05);
       }`,
-    fragmentShader: /* glsl */`
+    fragmentShader: /* glsl */`${overChunk}
       varying vec2 look;
       uniform sampler2D grain;
       uniform vec3 tint;
@@ -214,6 +216,7 @@ export function createEffects(noise, lights) {
         float r = length(q) * 2.;
         float puff = smoothstep(1., .05, r + (texture2D(grain, q * .018 + look.y).r - .5) * .7);
         float alpha = puff * puff * look.x * .13;
+        alpha *= seen(2.2);
         gl_FragColor = vec4(tint * alpha, alpha);
       }`,
   });
@@ -242,8 +245,8 @@ export function createEffects(noise, lights) {
       lampLight.setXYZW(n, source.color[0] * source.level, source.color[1] * source.level, source.color[2] * source.level, sizeM);
       n++;
     };
-    for (let i = 0; i < strobes.length; i++) lamp(anchors.strobes[i], 2.4, strobes[i]);
-    for (let i = 0; i < beacons.length; i++) lamp(anchors.beacons[i], 3.4, beacons[i]);
+    for (let i = 0; i < strobes.length; i++) lamp(anchors.strobes[i], 1.5, strobes[i]);
+    for (let i = 0; i < beacons.length; i++) lamp(anchors.beacons[i], 2.1, beacons[i]);
     lampGeometry.setDrawRange(0, n);
     lampPlace.needsUpdate = lampLight.needsUpdate = true;
 

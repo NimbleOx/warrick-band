@@ -115,3 +115,12 @@ test("the exhaust trail knows when the vehicle passed each height", () => {
   assert.ok(Math.abs(flight.altitude(bar) - 3) < 1e-4);
   assert.ok(bar > 24 && bar < 40);
 });
+
+test("below the clouds the vehicle moves the way it points, so its exhaust stands in line behind it", () => {
+  const flight = createFlight(info);
+  for (const bar of [30, 34, 38]) {
+    const a = flight.at(bar - 0.1), b = flight.at(bar + 0.1);
+    const moving = Math.atan2(b.down - a.down, b.alt - a.alt);
+    assert.ok(Math.abs(moving - flight.at(bar).pitch) < 0.03, `bar ${bar}: moving at ${moving}, pointing at ${flight.at(bar).pitch}`);
+  }
+});
