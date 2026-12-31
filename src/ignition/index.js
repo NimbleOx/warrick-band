@@ -338,7 +338,7 @@ export function createScene(canvas, feeds) {
     wind.set(1.6, 0.4, 5.5).multiplyScalar(1 - smoothstep(state.rise, 0.5, 30)).addScaledVector(axis, -drift);
     trails.update({
       root: vehicle.root, step, sps, wind, base: anchors.wake.y, radius: anchors.wake.radius,
-      reach: anchors.size * 0.2, thickness: anchors.size * 0.0075, camera, calm,
+      reach: anchors.size * 0.17, thickness: anchors.size * 0.0065, camera, calm,
       pixel: 2 * Math.tan(camera.fov * Math.PI / 360) / h,
     });
 

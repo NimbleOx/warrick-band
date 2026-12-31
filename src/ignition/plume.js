@@ -66,12 +66,12 @@ const fragmentShader = /* glsl */`
     #ifdef VEIL
       // In thin air the exhaust swells into a bell hundreds of metres wide,
       // brightest where the eye looks along its skin, lit by the coming dawn.
-      float mouth = 6. + sqrt(max(s, 0.)) * 15. * spread;
+      float mouth = 5. + pow(max(s, 0.), .6) * 5.6 * spread;
       float d = length(p.xz);
       vec4 roll = textureLod(puffs, vec3(p.x, p.y + bounds.w * 420., p.z) / 900., 0.);
       float skin = (d / mouth - .78 - .2 * (roll.b - .5)) / .17;
       float shell = exp(-skin * skin), fill = smoothstep(1.05, .2, d / mouth);
-      float tail = exp(-s / (bounds.y * .34)) * smoothstep(0., 26., s);
+      float tail = exp(-s / (bounds.y * .22)) * smoothstep(0., 40., s) * smoothstep(bounds.y, bounds.y * .55, s);
       float drive = 0.;
       for (int i = 0; i < ${MAX}; i++) drive = max(drive, engines[i].w);
       vec3 tint = mix(cool * vec3(.55, .8, 1.1), dawnTint * 2.4 + vec3(.05, .09, .2), smoothstep(40., 900., s));
@@ -93,7 +93,7 @@ const fragmentShader = /* glsl */`
       float thin = pow(clamp(e.z / radius, 0., 1.), 1.1);
       float len = shape.y * (.35 + .65 * e.w) * (.55 + e.z * .22);
       float along = s / len;
-      float body = exp(-1.9 * d * d) * exp(-along * .85) * smoothstep(-.4, .5, s);
+      float body = exp(-1.9 * d * d) * exp(-along * .85) * smoothstep(-.4, .5, s) * smoothstep(bounds.y, bounds.y * .5, s);
       // Mach diamonds stand in the first few widths, while there is air.
       float gap = e.z * 2.5 * (1. + .5 * pitchOf);
       float cell = fract(s / gap - .12);
@@ -234,7 +234,7 @@ export function createPlume(puffs, over) {
     veil.visible = spread > 0.02;
     if (veil.visible) {
       const far = 300 + 2600 * spread;
-      place(veil, 10 + Math.sqrt(far) * 15 * spread * 1.25, far);
+      place(veil, 10 + far ** 0.6 * 5.6 * spread * 1.3, far);
     }
     // The trench only matters while the flame still reaches it.
     splash.visible = floor < 160;

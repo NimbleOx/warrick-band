@@ -78,9 +78,9 @@ const SHOTS = {
     return { fov: 54, grip: 1, blur: 0.8 };
   },
   ignition({ u, pad }) {
-    stand(pad, 168 + 8 * u, GROUND + 2, -66);
-    face(pad, 0, lerp(16, 26, ease(u)), 0);
-    return { fov: lerp(30, 34, u), grip: 1.1, blur: 0 };
+    stand(pad, 106 + 6 * u, GROUND + 1.3, -64);
+    face(pad, -2, lerp(12, 26, ease(u)), 0);
+    return { fov: lerp(40, 46, u), grip: 1.1, blur: 0 };
   },
   // From the air: the vehicle climbing out of a lit bank of smoke.
   towerClear({ u, pad }) {
@@ -98,11 +98,11 @@ const SHOTS = {
   },
   // Waiting above the deck for the vehicle to come up through it.
   cloudBreak({ u, pad, deckDown }) {
-    stand(pad, deckDown * 1000 - 1150 + 120 * u, (DECK + 0.78) * 1000 + GROUND, -1250);
+    stand(pad, deckDown * 1000 - 430 + 60 * u, (DECK + 0.66) * 1000 + GROUND, -560);
     const vehicle = look(-90).clone();
-    face(pad, deckDown * 1000 + 60, DECK * 1000 + 40, 0).lerp(vehicle, clamp(0.12 + 0.9 * ease(u), 0, 0.92));
-    target.y = Math.max(target.y, pad.y + DECK * 1000 + 360);
-    return { fov: lerp(27, 31, u), grip: 0.12, blur: 0 };
+    face(pad, deckDown * 1000 + 40, DECK * 1000 + 420, 0).lerp(vehicle, clamp((u - 0.3) * 2.2, 0, 0.94));
+    target.y = Math.max(target.y, pad.y + DECK * 1000 + 420);
+    return { fov: 42, grip: 0.2, blur: 0 };
   },
 
   // ── Alongside and on board ──
@@ -135,7 +135,7 @@ const SHOTS = {
   onboardUp({ u, stage, root }) {
     // Low on the stack looking up it, with the dawn over its shoulder.
     const turn = stage < 2 ? -2.2 : -2.35;
-    const y = stage < 2 ? 14 : 45.6, r = stage < 2 ? 6 : 5.4;
+    const y = stage < 2 ? 9 : 45.6, r = stage < 2 ? 7.4 : 5.6;
     position.set(r * Math.cos(turn), y, r * Math.sin(turn)).applyQuaternion(root.quaternion);
     target.set(0.9 * Math.cos(turn), y + 30 + 5 * u, 0.9 * Math.sin(turn)).applyQuaternion(root.quaternion);
     up.copy(UP).lerp(S, 0.6).normalize();

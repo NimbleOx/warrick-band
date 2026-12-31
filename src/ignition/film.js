@@ -203,6 +203,7 @@ export function createFilm(renderer) {
       vec3 film2 = light * (2.51 * light + .03) / (light * (2.43 * light + .59) + .14);
       film2 = pow(clamp(film2, 0., 1.), vec3(1. / 2.2));
       vec3 c = clamp(mix(curve(light), film2, .5), 0., 1.) * (1. - fade);
+      c = mix(c, c * c * (3. - 2. * c), .42);
       float luma = dot(c, vec3(.3, .6, .1));
       vec3 s = fract(vec3(gl_FragCoord.xyx + 97. * fract(clock * 7.3)) * .1031);
       s += dot(s, s.yzx + 33.33);
@@ -241,6 +242,9 @@ export function createFilm(renderer) {
         level.setSize(w, h);
       }
       for (const long of streak) long.setSize(levels[1].width, levels[1].height);
+      // Size the depth texture now: a pass that samples it before the frame is
+      // drawn would otherwise give it storage at the old size, for good.
+      renderer.initRenderTarget(frame);
     },
     /** The scene upside down below the apron, for its wet concrete. */
     reflect(world, glows, view, floor) {

@@ -245,8 +245,8 @@ export function createEffects(noise, lights, over) {
       lampLight.setXYZW(n, source.color[0] * source.level, source.color[1] * source.level, source.color[2] * source.level, sizeM);
       n++;
     };
-    for (let i = 0; i < strobes.length; i++) lamp(anchors.strobes[i], 2.4, strobes[i]);
-    for (let i = 0; i < beacons.length; i++) lamp(anchors.beacons[i], 3.4, beacons[i]);
+    for (let i = 0; i < strobes.length; i++) lamp(anchors.strobes[i], 1.5, strobes[i]);
+    for (let i = 0; i < beacons.length; i++) lamp(anchors.beacons[i], 2.1, beacons[i]);
     lampGeometry.setDrawRange(0, n);
     lampPlace.needsUpdate = lampLight.needsUpdate = true;
 

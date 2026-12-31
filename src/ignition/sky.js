@@ -167,7 +167,7 @@ export function createSky(noise, lights, mirror) {
         e = max(e, 0.);
         float round = max(dot(normalize(d.xz + 1e-5), normalize(sun.xz)), 0.);
         float gold = (e - 4.5) / 5.5, pale = (e - 13.) / 9., deep = (e - 21.) / 17.;
-        vec3 c = vec3(1., .17, .035) * exp(-e / 3.2) * 1.1 + vec3(1., .47, .13) * exp(-gold * gold) * .8
+        vec3 c = vec3(1., .22, .035) * exp(-e / 3.2) * 1.1 + vec3(1., .54, .13) * exp(-gold * gold) * .72
           + vec3(.5, .62, .55) * exp(-pale * pale) * .26 + vec3(.05, .17, .62) * exp(-deep * deep) * .34;
         float near = pow(round, 5.);
         return dusk * c * (.045 + .3 * round * round + .85 * near);
@@ -201,7 +201,8 @@ export function createSky(noise, lights, mirror) {
         // The galaxy's band, faint.
         float off = dot(d, normalize(vec3(.3, .62, .72))) * 3.3;
         float band = exp(-off * off);
-        float lane = .5 * (fbm(d.xy * 30., .01, 4) + fbm(d.yz * 30. + 5., .01, 4));
+        vec3 pole = normalize(vec3(.3, .62, .72)), side = normalize(cross(pole, vec3(0., 0., 1.)));
+        float lane = fbm(vec2(atan(dot(d, cross(pole, side)), dot(d, side)) * 9., off * 3.4), .004, 5);
         sum += band * (vec3(.022, .024, .036) * (.25 + 1.5 * lane * lane) + vec3(.02, .007, .012) * smoothstep(.55, .85, lane));
         return sum;
       }
@@ -219,7 +220,8 @@ export function createSky(noise, lights, mirror) {
           float inner = sqrt(max((shell - 4.) * (shell - 4.) - nearest * nearest, 0.));
           float path = (edge - inner) * (r0 > shell && b < 0. ? 2. : r0 > shell ? 0. : 1.);
           vec3 tint = i == 0 ? vec3(.004, .0095, .0045) * (1. + mood.y) : glow[i - 1] * .045;
-          sum += tint * path * .017;
+          // Only seen edge on: from inside or below, a shell this thin is nothing.
+          sum += tint * path * .017 * smoothstep(8., 34., r0 - shell);
         }
         return sum * inside;
       }
@@ -325,13 +327,13 @@ export function createSky(noise, lights, mirror) {
               vec2 at = .5 + .36 * (vec2(hash(vec3(id, 3.1)), hash(vec3(id, 8.7))) - .5);
               float d = length((f - at) * (1. + .5 * (value(q * 9., 0.) - .5)));
               float spread = (.05 + .13 * seed * seed);
-              glowing += step(.42, seed) * (exp(-d * d / (spread * spread)) + .3 * exp(-d / spread * .8)) * (k == 0 ? 1.3 : .8);
+              glowing += step(k == 2 ? .72 : .56, seed) * (exp(-d * d / (spread * spread)) + .3 * exp(-d / spread * .8)) * (k == 0 ? 1.3 : .8);
             }
             float block = value(P / .55, log2(pixel / .55)), street = value(P / 1.7 + 9., log2(pixel / 1.7));
             float sparkle = mix(pow(block, 3.) * 3.2 * (.4 + 1.2 * street), .8, smoothstep(.3, 2.2, pixel / 1.6));
             float road = 1. - abs(2. * fbm(P / 48. + 2.3, pixel / 48., 3) - 1.);
-            float highway = smoothstep(.965 - .02 * min(pixel, 2.), .995, road) * .22;
-            lit += land * (glowing * sparkle + highway) * mix(vec3(1., .56, .2), vec3(1., .84, .6), smoothstep(.4, 1.4, glowing)) * .5 * (1. - day) * smoothstep(8., 60., far);
+            float highway = smoothstep(.975 - .02 * min(pixel, 2.), .998, road) * .05;
+            lit += land * (glowing * sparkle + highway) * mix(vec3(1., .56, .2), vec3(1., .84, .6), smoothstep(.4, 1.4, glowing)) * .4 * (1. - day) * smoothstep(8., 60., far) * (.25 + .75 * smoothstep(.34, .6, fbm(P / 420. + 2.2, pixel / 420., 2)));
           }
 
           // Close to the pad: the apron, the flame trench, the access
@@ -466,7 +468,7 @@ export function createSky(noise, lights, mirror) {
         col = col * through + air;
         col += aurora(ro, rd, r0, b);
         if (!ground) col += firstLight(rd, h, r0) * mix(vec3(1.), through, .25);
-        else col += firstLight(vec3(rd.x, 0., rd.z), 0., PLANET) * smoothstep(60., 900., tGround) * .5 * exp(-h / 60.);
+        else col += firstLight(vec3(rd.x, 0., rd.z), 0., PLANET) * smoothstep(300., 1500., tGround) * .4 * exp(-h / 160.);
         gl_FragColor = vec4(col, 1.);
       }`,
   });

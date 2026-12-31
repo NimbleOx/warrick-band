@@ -55,6 +55,9 @@ const deckShader = /* glsl */`${common}
     if (h <= 0. || h >= 1.) return 0.;
     vec2 q = p.xz + drift;
     float cover = .55 * value(q / 5200.) + .45 * value(q / 2600. + 31.);
+    // There is always cloud where the vehicle comes through.
+    vec2 gate = p.xz - punch.xy;
+    cover = max(cover, .74 * exp(-dot(gate, gate) / 5.5e6));
     // Towers where the cover is thickest, a flat floor everywhere.
     float tall = mix(.42, 1., smoothstep(.35, .75, cover));
     float shape = smoothstep(0., .1, h) * smoothstep(tall, tall * .35, h);
@@ -64,12 +67,13 @@ const deckShader = /* glsl */`${common}
     if (!rough) {
       float fine = textureLod(puffs, vec3(q.x, p.y + altitude, q.y) / 1300. + vec3(time * .002, 0., 0.), lod).g;
       d -= (1. - fine) * .42 * (1. - .7 * d);
+      if (lod < .6) d -= (1. - textureLod(puffs, vec3(q.x, p.y + altitude - time * 3., q.y) / 325., 0.).r) * .3 * (1. - d) * (1. - lod / .6);
     }
     // The vehicle tears a hole on its way through and drags the rim up.
     vec2 away = p.xz - punch.xy;
     float torn = length(away) + 60. * (value(p.xz / 45.) - .5);
     d *= mix(1., smoothstep(punch.z * .55, punch.z * 1.25, torn), punch.w);
-    return clamp(d * 2.2, 0., 1.);
+    return clamp(d * 3.6, 0., 1.);
   }
   // Where the ray meets a level above the curved ground.
   vec2 level(float target, float y, float up) {
@@ -119,7 +123,7 @@ const deckShader = /* glsl */`${common}
       float thick = density(p + moon * 110., lod, true) * 110. + density(p + moon * 330., lod + 1., true) * 260. + density(p + moon * 800., lod + 1., true) * 500.;
       float h = clamp((height(p) - BASE) / (CEIL - BASE), 0., 1.);
       float shade = exp(-thick * .013) + .2 * exp(-thick * .0022);
-      vec3 light = moonTint * shade * moonPhase * 8.5 * (1. - .35 * exp(-d * 5.));
+      vec3 light = moonTint * shade * moonPhase * 6.8 * (1. - .35 * exp(-d * 5.));
       light += mix(earthTint * .7, skyTint * 1.1, h) * (.35 + .75 * h) * (1. - .55 * d);
       // Dawn comes in flat along the tops and catches every head.
       float along = density(p + dawn * 260., lod + 1., true);
@@ -127,7 +131,7 @@ const deckShader = /* glsl */`${common}
       vec3 to = flare - p;
       float d2 = dot(to, to);
       float mask = density(p + to * min(1., 160. / sqrt(d2)), lod, true);
-      light += flareTint * (3.2e4 / (d2 + 9000.)) * exp(-mask * vec3(.9, 1.7, 2.8)) + flareTint * vec3(1., .75, .55) * 2.6e4 / (d2 + 9e5);
+      light += flareTint * vec3(1., .8, .5) * ((1.1e5 / (d2 + 9000.)) * exp(-mask * vec3(.9, 1.3, 1.9)) + 4.5e4 / (d2 + 6e5));
       // Pads and voices light their own cells of the deck from inside.
       vec4 cell = textureLod(grain, (p.xz + drift) / 1331200. + .19, 0.);
       vec2 q2 = (p.xz + drift) / 5200.;
@@ -167,15 +171,15 @@ const smokeShader = /* glsl */`${common}
     vec2 e = q.xz / bank.xy;
     float r = length(e);
     float wobble = textureLod(puffs, vec3(q.x, 0., q.z) * grow / 210. + .37, 1.).a;
-    float tall = bank.z * (.3 + .95 * smoothstep(.05, .82, r)) * sqrt(max(0., 1. - pow(min(r, 1.), 5.))) * (.5 + .95 * wobble);
+    float tall = bank.z * (.16 + 1.1 * smoothstep(.05, .82, r)) * sqrt(max(0., 1. - pow(min(r, 1.), 5.))) * (.5 + .95 * wobble);
     float outside = max((r - 1.) * bank.x * .8, q.y - tall * 1.15);
     empty = outside;
     if (outside < 0. && bank.w > 0.) {
       float edge = min(1. - q.y / max(tall * 1.15, 1.), (1. - r) * 3.2);
       vec3 at = vec3(q.x * grow, q.y * .8 - bank.w * 1.6, q.z * grow) / 92.;
       float big = textureLod(puffs, at, 0.).r;
-      best = clamp(edge * 1.9, 0., 1.) - (1. - big) * .98 + .18;
-      if (!rough) best -= (1. - textureLod(puffs, at * 3.7 + vec3(0., bank.w * .02, 0.), 0.).g) * .34;
+      best = clamp(edge * 2.4, 0., 1.) - (1. - big) * 1.25 + .16;
+      if (!rough) best -= (1. - textureLod(puffs, at * 3.7 + vec3(0., bank.w * .02, 0.), 0.).g) * .62;
       best *= smoothstep(0., .06, bank.w * .1);
     }
     if (q.y < head + 40. && q.y < ${TOP}.) {
@@ -187,13 +191,13 @@ const smokeShader = /* glsl */`${common}
         float k = pow(9. / s.z, .6);
         vec3 at = vec3(off * k, q.y * k * .85 + s.y * 2.2 * k) / 58.;
         float big = textureLod(puffs, at, 0.).r;
-        float body = clamp((1. - d / (s.z * 1.3)) * 1.9, 0., 1.) - (1. - big) * .86 + .1;
-        if (!rough) body -= (1. - textureLod(puffs, at * 3.3, 0.).g) * .3;
+        float body = clamp((1. - d / (s.z * 1.3)) * 2.2, 0., 1.) - (1. - big) * 1.15 + .12;
+        if (!rough) body -= (1. - textureLod(puffs, at * 3.3, 0.).g) * .55;
         body *= exp(-s.y / (75. + q.y * .012)) * smoothstep(${TOP}., ${TOP * 0.55}., q.y) * smoothstep(0., .5, s.y);
         best = max(best, body);
       }
     }
-    return clamp(best * 2.4, 0., 1.);
+    return clamp(best * 5.5, 0., 1.);
   }
   void main() {
     vec3 rd = normalize(view * vec3(ndc * lens, -1.));
@@ -234,9 +238,9 @@ const smokeShader = /* glsl */`${common}
         vec3 p = q + pad;
         float g;
         float up = density(q + moon * 14., true, g) + density(q + moon * 42., true, g);
-        vec3 light = moonTint * exp(-up * 1.5) * moonPhase * 13.;
-        light += mix(earthTint, skyTint, .35 + .65 * clamp(q.y / 90., 0., 1.)) * (1. - .5 * d);
-        light += dawnTint * dawnPhase * 1.5 * exp(-density(q + dawn * 24., true, g) * 2.2);
+        vec3 light = moonTint * exp(-up * 1.9) * moonPhase * 9.;
+        light += mix(earthTint, skyTint, .35 + .65 * clamp(q.y / 90., 0., 1.)) * .7 * (1. - .75 * d);
+        light += dawnTint * dawnPhase * 1.1 * exp(-(density(q + dawn * 10., true, g) + density(q + dawn * 34., true, g)) * 2.);
         vec3 lamp = lamps[0].xyz - p;
         float l2 = dot(lamp, lamp);
         light += lampTint * lamps[0].w * 150. / (l2 + 500.) * exp(-density(q + lamp / sqrt(l2) * 12., true, g) * 2.);
@@ -248,10 +252,10 @@ const smokeShader = /* glsl */`${common}
         vec3 aim = to / f1;
         float near = density(q + aim * min(9., f1), true, g), more = density(q + aim * min(30., f1), true, g);
         float tau = near * 1.3 + more * 2.6;
-        light += flareTint * (2300. / (f2 + 420.)) * exp(-tau * vec3(.62, .95, 1.45));
-        light += flareTint * vec3(1., .62, .4) * (620. / (f2 + 5200.)) * exp(-more * 1.7) * (1. - .6 * d);
-        float a = 1. - exp(-d * hop * .1);
-        sum += through * a * light * .9;
+        light += flareTint * vec3(1., .86, .6) * (3900. / (f2 + 1500.)) * exp(-tau * vec3(1., 1.25, 1.55));
+        light += flareTint * vec3(1., .55, .25) * (520. / (f2 + 5200.)) * exp(-more * 2.) * (1. - .7 * d);
+        float a = 1. - exp(-d * hop * .13);
+        sum += through * a * light * .85;
         through *= 1. - a;
       }
       if (t < axis) front = through;
@@ -335,10 +339,10 @@ export function createVolumes(noise, puffs, lights) {
     smoke.visible = age > 0 && state.alt < 22 && eyeAlt < 40000 && state.bar < flight.outro;
     if (!smoke.visible) return scene;
     const out = 1 - Math.exp(-age * 0.15);
-    S.bank.value.set(24 + 150 * out + 1.1 * age, 44 + 270 * out + 1.6 * age, 13 + 62 * (1 - Math.exp(-age * 0.085)) + 0.35 * age, age);
+    S.bank.value.set(24 + 150 * out + 1.1 * age, 44 + 270 * out + 1.6 * age, 7 + 66 * (1 - Math.exp(-age * 0.08)) + 0.35 * age, age);
     S.head.value = Math.max(0, altitude - GROUND - 5.5 - Math.min(26, 4 + age * 3) * smoothstep(altitude, 5, 60));
     S.under.value = eyeAlt > 6000 ? 0.85 * smoothstep(eyeAlt, 6100, 7000) * (1 - smoothstep(altitude, 5500, 9000)) : 0;
-    S.floods.value.set(1, 0.86, 0.66, lampPower * 0.0028 * padNear);
+    S.floods.value.set(1, 0.86, 0.66, lampPower * 0.0008 * padNear);
     for (let i = 0; i < PATH; i++) {
       const puff = puffsAt[i], h = puff.height;
       const t = (state.bar - puff.bar) * flight.spb;
