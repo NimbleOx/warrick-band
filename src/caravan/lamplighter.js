@@ -31,7 +31,8 @@ const leg = (x, y, z) => {
 const sleeve = (x, y, z) => { const s = z < 0 ? "L" : "R", t = smooth(-y, -1.115, -1.015), u = 0.5 * smooth(y, 1.345, 1.41) * smooth(-abs(z), -0.17, -0.12); return [B.torso, u, B[`arm${s}`], (1 - t) * (1 - u), B[`fore${s}`], t * (1 - u)]; };
 const skirt = (x, y, z) => { const t = 0.86 * smooth(-y, -0.9, -0.58), r = smooth(z, -0.075, 0.075); return [B.hips, 1 - t, B.thighL, t * (1 - r), B.thighR, t * r]; };
 const mantle = (x, y, z) => {
-  const t = 0.97 * smooth(abs(z) + 0.45 * max(0, x), 0.075, 0.165) * smooth(-y, -1.42, -1.24), low = 0.62 * smooth(-y, -1.15, -1.03);
+  // Its two front edges stay on her breast whatever her arms do.
+  const t = 0.97 * smooth(abs(z), 0.075, 0.165) * smooth(atan2(abs(z), x), 0.72, 1.2) * smooth(-y, -1.42, -1.24), low = 0.5 * smooth(-y, -1.15, -1.03);
   return [B.torso, 1 - t, z < 0 ? B.armL : B.armR, t * (1 - low), z < 0 ? B.foreL : B.foreR, t * low];
 };
 
