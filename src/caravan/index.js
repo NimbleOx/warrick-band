@@ -20,7 +20,6 @@ import { createPeople } from "./people.js";
 import { createRelics } from "./relics.js";
 import { SPOTS } from "./spots.js";
 import { createWalker } from "./walker.js";
-import "./caravan.css";
 
 const STRIDE = 10; // metres to one of the gait's own units
 
@@ -59,10 +58,6 @@ export function createScene(canvas, feeds) {
   walker.root.add(town);
   const people = createPeople(solid, matter, city, walker), relics = createRelics(solid, matter);
   const dust = createDust({ scene, over, air, depth: lens.depth, DEPTH: lens.DEPTH, walker, city });
-  const caption = document.createElement("p");
-  caption.className = "caravan-line";
-  caption.setAttribute("aria-hidden", "true");
-  canvas.after(caption);
   const lamps = createLamps({ bright: scene, over, air, depth: lens.depth, DEPTH: lens.DEPTH, matter, city, walker });
 
   let song, score, gait, story, cast = [], parts = [];
@@ -118,7 +113,7 @@ export function createScene(canvas, feeds) {
     // With reduced motion the city stands where it is: a kick still flashes
     // its lamps and stirs the sand, but no leg swings and no land goes by.
     const stood = calm ? gait.pose(0).map((l) => l.x) : null;
-    const legs = gait.pose(step).map((l, i) => ({ ...l, x: (calm ? stood[i] : l.x) * STRIDE, lift: calm ? 0 : l.lift, beforeAt: calm ? NaN : l.beforeAt * STRIDE, trail: l.trail.map((t) => calm ? NaN : t * STRIDE) }));
+    const legs = gait.pose(step).map((l, i) => ({ ...l, x: (calm ? stood[i] : l.x) * STRIDE, planted: (calm ? stood[i] : l.planted) * STRIDE, lift: calm ? 0 : l.lift, press: calm ? 0.8 : l.press, beforeAt: calm ? NaN : l.beforeAt * STRIDE, trail: l.trail.map((t) => calm ? NaN : t * STRIDE) }));
     // How far it has come since the cut, on whichever lap of a loop this is.
     const walked = calm ? 0 : (gait.travel(step) - gait.travel(step - (j.bar - j.cut) * 16)) * STRIDE;
     const low = at.playing ? heard(f, 24, 140) : 0;
@@ -255,8 +250,6 @@ export function createScene(canvas, feeds) {
       });
     });
     flash.w *= 1.5 * j.storm;
-    if (caption.textContent !== j.line) caption.textContent = j.line;
-    caption.style.opacity = j.shown.toFixed(3);
     lens.render(scene, over, camera, {
       exposure: opening * (view.ev ?? 1), focus: view.focus ?? 200, bite: view.bite ?? 0, blur: view.blur ?? 0,
       shafts: 0.16, glare: 0.09, flare: view.flare ?? 0.5, cool: j.stars, time, bed: under(eye.x, eye.z), flash, black: at.playing ? j.black : 0,
@@ -265,7 +258,6 @@ export function createScene(canvas, feeds) {
 
   function dispose() {
     disposed = true;
-    caption.remove();
     lamps.dispose();
     dust.dispose();
     const resources = new Set();

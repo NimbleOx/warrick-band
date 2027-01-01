@@ -8,6 +8,8 @@ const REST = 0.85; // and the least it will take
 const GRID = 4; // travel samples per sixteenth
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+// Starts and stops without a jolt: no speed and no push at either end.
+const glide = (x) => { const u = clamp(x, 0, 1); return u * u * u * (u * (6 * u - 15) + 10); };
 
 /**
  * Where the feet come down, from the kick tracks' notes: [{ step, weight }].
@@ -119,7 +121,7 @@ export function createGait(falls, bars, sps, loop = false) {
   }
 
   // How long a leg is in the air before it comes down, given the time between its plants.
-  const aloft = (span) => Math.min(clamp(0.52 * span, 0.6, 2), Math.max(0.2, span - 0.12));
+  const aloft = (span) => Math.min(clamp(0.58 * span, 0.6, 2.2), Math.max(0.2, span - 0.12));
 
   // Plant each foot so the hip passes over it halfway through its stand.
   for (let leg = 0; leg < LEGS; leg++) {
@@ -141,8 +143,8 @@ export function createGait(falls, bars, sps, loop = false) {
   const out = Array.from({ length: LEGS }, () => ({ trail: [NaN, NaN, NaN] }));
   /**
    * Every leg at this step: where the foot is ahead of its hip (x), how
-   * high it is lifted (0 to 1), how long ago it came down (age, seconds)
-   * and how hard (weight).
+   * high it is lifted (0 to 1), how far it is pressed into the sand (0 to
+   * 1), how long ago it came down (age, seconds) and how hard (weight).
    */
   function pose(step) {
     const laps = loop ? Math.floor(step / period) : 0;
@@ -165,6 +167,8 @@ export function createGait(falls, bars, sps, loop = false) {
       state.weight = from.weight;
       state.ordinal = from.fall + laps * count;
       state.planted = from.x - here;
+      // It settles into the sand as it takes the weight.
+      state.press = from.weight * (1 - Math.exp(-state.age / 0.14));
       // The step before, for dust that is still hanging where it left.
       const before = list[lo - 2];
       state.beforeAge = before && Number.isFinite(before.step) ? (local - before.step) * sps : Infinity;
@@ -176,13 +180,14 @@ export function createGait(falls, bars, sps, loop = false) {
       const span = (to.step - from.step) * sps;
       const time = aloft(span);
       const u = 1 - (to.step - local) * sps / time;
+      // The weight comes off it before it leaves, and the sand lets go slowly.
+      const unload = Math.min(0.5, span - time);
+      state.press *= 1 - glide((u * time + unload) / (unload + 0.3 * time));
       if (u <= 0) continue;
-      // Reach forward early and come straight down on the beat.
-      const reach = Math.min(1, u / 0.86);
-      state.x = from.x + (to.x - from.x) * reach * reach * (3 - 2 * reach) - here;
+      // Up out of its hole first, then forward, and straight down on the beat.
+      state.x = from.x + (to.x - from.x) * glide((u - 0.06) / 0.86) - here;
       // It is heaved up slowly, hangs, and falls.
-      const up = Math.min(1, u / 0.5), fall = Math.max(0, u - 0.56) / 0.44;
-      state.lift = up * up * (3 - 2 * up) * (1 - Math.min(1, fall) ** 1.7);
+      state.lift = glide(u / 0.56) * (1 - Math.min(1, Math.max(0, u - 0.52) / 0.48) ** 2);
       state.swing = u;
     }
     return out;

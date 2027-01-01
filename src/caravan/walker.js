@@ -356,7 +356,8 @@ export function createWalker(solid, matter, air) {
     for (const x of [-100, -50, 0, 50, 100]) for (const z of [-50, 50]) ground += under(x, z) / 10;
     let sag = 0, lean = 0, nod = 0;
     gait.recent(step, 2.6, (age, fall) => {
-      const weight = fall.weight * fall.legs.length / 4 * Math.exp(-age / 0.6);
+      // The hull follows a footfall a moment late, as anything that heavy would.
+      const weight = fall.weight * fall.legs.length / 4 * Math.exp(-age / 0.6) * (1 - Math.exp(-((age / 0.16) ** 2)));
       sag += weight * Math.cos(age * 4.2);
       for (const leg of fall.legs) {
         lean += (leg & 1 ? -1 : 1) * weight / fall.legs.length * Math.cos(age * 3.1);
@@ -433,12 +434,11 @@ export function createWalker(solid, matter, air) {
     // Legs: two bones from the hip to the planted foot, knee up and out.
     for (let leg = 0; leg < LEGS; leg++) {
       const [hx, hy, hz, side] = hipOf(leg);
-      const { x, lift, age, weight, beforeAt } = legs[leg];
+      const { x, lift, press, planted, age, weight, beforeAt } = legs[leg];
       hip.set(hx, hy, hz).applyMatrix4(root.matrixWorld);
       const fx = hx + x, fz = side * FEET, sand = under(fx, fz);
-      const sink = 2.4 * weight * (1 - Math.exp(-age / 0.12)) * (lift > 0 ? 0 : 1);
-      p.set(fx, sand + 2.7 + LIFT * lift * (0.75 + 0.25 * weight) - sink, fz);
-      feet[leg].at.set(fx, sand, fz);
+      p.set(fx, sand + 2.7 + LIFT * lift - 2.4 * press, fz);
+      feet[leg].at.set(hx + planted, under(hx + planted, fz), fz);
       feet[leg].pad.copy(p);
       feet[leg].before.set(hx + beforeAt, Number.isFinite(beforeAt) ? under(hx + beforeAt, fz) : 0, fz);
       ankle.copy(p).setY(p.y + 4.6);

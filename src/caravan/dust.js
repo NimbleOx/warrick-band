@@ -179,11 +179,11 @@ export function createDust({ scene, over, air, depth, DEPTH, walker, city }) {
       if (lift > 0 && swing < 0.8) {
         for (let k = 0; k < 6; k++) {
           const seed = hash(ordinal * 3.3 + leg + k), fall = (time * 0.9 + seed) % 1, a = seed * 40;
-          puff(pad.x + Math.cos(a) * 9, pad.y - 2 - fall * Math.max(2, pad.y - at.y) * 0.95, pad.z + Math.sin(a) * 9, 2.4 + 5 * fall, a, seed, 0.4 * (1 - swing / 0.8) * (1 - fall), ...sand);
+          puff(pad.x + Math.cos(a) * 9, pad.y - 2 - fall * Math.max(2, pad.y - at.y) * 0.95, pad.z + Math.sin(a) * 9, 2.4 + 5 * fall, a, seed, 0.4 * Math.min(1, swing / 0.15) * (1 - swing / 0.8) * (1 - fall), ...sand);
         }
       }
       for (const [since, power, where, id] of [[age, weight, at, ordinal], [beforeAge, beforeWeight, before, ordinal - 1000]]) {
-        if (!(since < 9) || (since === age && lift > 0)) continue;
+        if (!(since < 9)) continue;
         const fade = Math.min(1, since / 0.09) * Math.exp(-since / 2.9);
         for (let k = 0; k < 13; k++) {
           const seed = hash(id * 13.7 + leg * 3.1 + k), a = (k / 13 + seed) * tau, low = k < 9;
@@ -272,8 +272,8 @@ export function createDust({ scene, over, air, depth, DEPTH, walker, city }) {
       prints.setMatrixAt(laid++, m.compose(p.set(x, y + 0.02 + size * 0.012, z), q, s.set(size * long, 1, size)));
     };
     for (let leg = 0; leg < LEGS; leg++) {
-      const { x, lift, trail, beforeAt } = legs[leg], side = leg & 1 ? -1 : 1, hip = -100 + 40 * (leg >> 1);
-      for (const ahead of [lift > 0 ? NaN : x, beforeAt, ...trail]) if (Number.isFinite(ahead) && hip + ahead > -900) lay(hip + ahead, side * FEET, 15.5);
+      const { planted, trail, beforeAt } = legs[leg], side = leg & 1 ? -1 : 1, hip = -100 + 40 * (leg >> 1);
+      for (const ahead of [planted, beforeAt, ...trail]) if (Number.isFinite(ahead) && hip + ahead > -900) lay(hip + ahead, side * FEET, 15.5);
     }
     for (const [x, z, size, yaw, long] of tracks) lay(x, z, size, yaw, long);
     prints.count = laid;

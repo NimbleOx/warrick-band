@@ -1,6 +1,6 @@
 # Caravan
 
-Open [Pressure Hull](http://localhost:5173/?view=caravan#pressure-hull) on the local preview. Each song is a short film about a lamplighter and a walking city. With reduced motion the camera holds one composition, the city stands still, and the story's lines and lightning are left out.
+Open [Pressure Hull](http://localhost:5173/?view=caravan#pressure-hull) on the local preview. Each song is a short film about a lamplighter and a walking city. With reduced motion the camera holds one composition, the city stands still, and the lightning is left out.
 
 ## The story
 
@@ -16,9 +16,9 @@ The great cities walk the sand by one another's light. One has been dark for a h
 | alight | last big entrance | The beacon lights on the downbeat and the city walks out of the wall. |
 | answered | outro | Night. Far off, other beacons answer, and the city goes on towards them. |
 
-Five short lines of text, set in [story.js](story.js), carry what the pictures can't. A short song drops shots from an act before it drops an act. A repeating song tells the story over 64 bars and returns to its opening shot.
+A short song drops shots from an act before it drops an act. A repeating song tells the story over 64 bars and returns to its opening shot.
 
-The picker entry in [visualizers.js](../visualizers.js) loads [index.js](index.js) on demand through the shared `scene` loader. The module exports `createScene(canvas, feeds)` and returns `setSong`, `frame` and `dispose`. The picker owns the canvas and the animation loop. The scene owns its WebGL resources and its caption, steps its resolution down when frames run slow ([pace.js](pace.js)), and draws again after a lost context is restored.
+The picker entry in [visualizers.js](../visualizers.js) loads [index.js](index.js) on demand through the shared `scene` loader. The module exports `createScene(canvas, feeds)` and returns `setSong`, `frame` and `dispose`. The picker owns the canvas and the animation loop. The scene owns its WebGL resources, steps its resolution down when frames run slow ([pace.js](pace.js)), and draws again after a lost context is restored.
 
 ## What plays what
 
@@ -50,8 +50,8 @@ In every melodic district the lights are in pitch order, low to high, so a line 
 Lengths are in metres. The city stands at the origin heading +x and the ground slides beneath it, so each shot can be staged on its own piece of the desert.
 
 - [score.js](score.js) reads the player's silent track recording in sixteenth notes. Every value is a function of position, so a seek lands on the same lights and the same steam.
-- [gait.js](gait.js) works the walk out once from the kick: which legs each footfall brings down, where each foot is planted, and how far the hull has travelled. A leg is heaved up slowly and falls on the beat. Where the kick rests for two bars the city keeps a slow march on the bar lines.
-- [story.js](story.js) turns `info.sections` into acts, shots, captions, weather and time of day, in bars. The climax is the last big entrance between 46% and 80% of the song. Sections with no `type` are read from how busy their bars are. Unmarked songs climax at 65%.
+- [gait.js](gait.js) works the walk out once from the kick: which legs each footfall brings down, where each foot is planted, and how far the hull has travelled. The sand lets go of a foot slowly, the leg is heaved up, and it falls on the beat. Where the kick rests for two bars the city keeps a slow march on the bar lines.
+- [story.js](story.js) turns `info.sections` into acts, shots, weather and time of day, in bars. The climax is the last big entrance between 46% and 80% of the song. Sections with no `type` are read from how busy their bars are. Unmarked songs climax at 65%.
 - [shots.js](shots.js) is the shot list: where the lens is, what it focuses on, and who stands where. [spots.js](spots.js) holds the places on the city they use.
 - [light.js](light.js), [sky.js](sky.js) and [air.js](air.js) are the sun's colour and exposure by its height, a scattering sky with marched clouds, and the haze, storm front and lamps that everything else is lit by. [lens.js](lens.js) marches the blown sand and the storm wall, then adds focus, shafts, glare and the film curve. The sky and the lens began as [Murmuration's](../murmuration).
 - [dunes.js](dunes.js) bakes a repeating tile of dunes on the GPU and draws it on nested grids round the camera.
