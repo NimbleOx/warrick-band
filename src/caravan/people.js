@@ -3,6 +3,7 @@ import { dice, tau, v3 } from "./gl.js";
 import { all, ball, block, cut, drape, join, rod, skin } from "./clay.js";
 import { BONE_COUNT, farCamel, fineCamel, poseCamel } from "./camel.js";
 import { forge, PAINT, shaded } from "./kit.js";
+import { GRIP, HER, lamplighter, lantern, staff } from "./lamplighter.js";
 
 // Everyone in the story: the lamplighter with her flame, the beasts that
 // carry her oil, the riders who walk beside the city, and the people at its
@@ -22,134 +23,6 @@ const hang = (n, deep, top, long, phase = 0) => (a, y) => {
   const t = max(0, min(1, (top - y) / long));
   return deep * t * (0.6 * sin(a * n + phase + 1.3 * sin(a * 2 + phase)) + 0.4 * sin(a * (n * 1.7) - phase * 2 + y * 3));
 };
-
-// ── The lamplighter ──
-// Built in pieces that turn about their joints. A felt cape over her
-// shoulders hides where the arms are joined.
-function lamplighter() {
-  return {
-    torso: part((f) => {
-      // A long coat, split behind for walking, belted at the waist.
-      const coat = drape([[0.36, -0.01, 0, 0.25, 0.27], [0.6, 0, 0, 0.205, 0.225], [0.84, 0, 0, 0.15, 0.178], [0.95, 0, 0, 0.122, 0.152], [1.08, 0, 0, 0.128, 0.168], [1.26, -0.005, 0, 0.125, 0.195], [1.38, -0.005, 0, 0.1, 0.16], [1.46, 0, 0, 0.062, 0.07]], hang(9, 0.022, 0.96, 0.6, 0.4));
-      f.paint(P.coat);
-      skin(f, (x, y, z) => cut(coat(x, y, z), block(-0.3, 0.3, 0, 0.3, 0.34, 0.012)(x, y, z), 0.02), [-0.36, 0.28, -0.36, 0.36, 1.54, 0.36], 0.0165, (x, y) => max(0, (0.8 - y) * 2.2) ** 1.4);
-      f.paint(P.belt);
-      skin(f, (x, y, z) => max(coat(x, y, z) - 0.014, Math.abs(y - 0.945 - 0.02 * x) - 0.032), [-0.2, 0.86, -0.22, 0.2, 1.03, 0.22], 0.012);
-      // The cape, thrown back a little on the left where the lamp is.
-      const fold = hang(7, 0.026, 1.42, 0.45, 1.1);
-      const cape = drape([[0.98, -0.045, 0.012, 0.215, 0.292], [1.12, -0.025, 0.006, 0.2, 0.288], [1.26, -0.008, 0, 0.18, 0.282], [1.37, 0, 0, 0.142, 0.242], [1.44, 0, 0, 0.088, 0.115], [1.49, 0.005, 0, 0.07, 0.078]], fold);
-      f.paint(P.cape);
-      skin(f, (x, y, z) => cut(cape(x, y, z), drape([[0.8, 0, 0, 0.14, 0.17], [1.3, 0, 0, 0.115, 0.185]])(x, y, z), 0.02), [-0.32, 0.92, -0.36, 0.3, 1.56, 0.36], 0.0165, (x, y) => max(0, (1.25 - y) * 2.4) ** 1.5);
-      f.paint(P.brass).at(0.142, 1.385, 0.035, 0, () => f.under(new THREE.Matrix4().makeRotationZ(-PI / 2 - 0.35), () => f.lathe([[0, 0.012], [0.014, 0.01], [0.02, 0], [0.014, -0.006]], 16)));
-      // A scarf wound twice, its end down her back.
-      f.paint(P.scarf);
-      skin(f, (x, y, z) => {
-        const ring = (h, r, t) => { const q = hypot(x - 0.012, z) - r - 0.006 * sin(Math.atan2(z, x) * 5 + h * 40); return hypot(q, (y - h + 0.03 * (x - 0.02)) * 0.85) - t; };
-        return join(join(ring(1.452, 0.082, 0.036), ring(1.497, 0.07, 0.031), 0.02), rod(-0.08, 1.45, 0.05, -0.215, 1.24, 0.085, 0.032, 0.036)(x, y, z), 0.03);
-      }, [-0.28, 1.16, -0.16, 0.16, 1.57, 0.17], 0.0125);
-      // Her pack: ash poles, a cistern of oil with its tap, a blanket roll, a coil of wick.
-      f.paint(P.timber);
-      for (const z of [-0.125, 0.125]) f.bar(v3(-0.185, 0.76, z), v3(-0.25, 1.5, z), 0.026);
-      for (const y of [0.8, 1.12, 1.44]) f.bar(v3(-0.19 - (y - 0.78) * 0.09, y, -0.15), v3(-0.19 - (y - 0.78) * 0.09, y, 0.15), 0.022);
-      f.paint(P.copper).at(-0.325, 0.98, 0, 0, () => f.lathe([[0, 0], [0.09, 0], [0.103, 0.012], [0.106, 0.03], [0.106, 0.1], [0.111, 0.106], [0.111, 0.122], [0.106, 0.128], [0.106, 0.28], [0.111, 0.286], [0.111, 0.302], [0.106, 0.308], [0.1, 0.335], [0.08, 0.36], [0.05, 0.374], [0.026, 0.38], [0.026, 0.41], [0.036, 0.414], [0.036, 0.436], [0.012, 0.442], [0, 0.442]], 36).tube([v3(-0.1, 0.05, 0.02), v3(-0.135, 0.048, 0.02), v3(-0.142, 0.02, 0.02)], 0.009, 8, true));
-      f.paint(P.wool);
-      skin(f, (x, y, z) => {
-        const r = hypot(x + 0.3, y - 0.86), a = Math.atan2(y - 0.86, x + 0.3);
-        return max(r - 0.078 - 0.0035 * sin(r * 260 + a) - 0.006 * sin(z * 21) ** 2, Math.abs(z) - 0.235);
-      }, [-0.41, 0.75, -0.27, -0.19, 0.97, 0.27], 0.0135);
-      f.paint(P.belt);
-      for (const z of [-0.14, 0.14]) f.under(new THREE.Matrix4().makeTranslation(-0.3, 0.86, z).multiply(new THREE.Matrix4().makeRotationX(PI / 2)), () => f.lathe([[0.08, -0.011], [0.088, -0.011], [0.088, 0.011], [0.08, 0.011]], 22, { sharp: true }));
-      for (const s of [-1, 1]) f.tube([v3(-0.215, 1.36, 0.12 * s), v3(-0.13, 1.43, 0.125 * s), v3(0, 1.43, 0.128 * s), v3(0.1, 1.36, 0.125 * s), v3(0.135, 1.2, 0.13 * s), v3(0.08, 1.02, 0.17 * s), v3(-0.06, 0.96, 0.175 * s), v3(-0.19, 0.95, 0.13 * s)], 0.012, 7);
-      f.paint(P.rope).at(-0.335, 1.15, 0.122, 0, () => f.under(new THREE.Matrix4().makeRotationX(PI / 2), () => { for (let k = 0; k < 4; k++) f.lathe(Array.from({ length: 7 }, (_, i) => [0.062 + 0.004 * (k % 2) + 0.008 * cos(i / 6 * tau), k * 0.013 + 0.008 * sin(i / 6 * tau)]), 20); }));
-      f.paint(P.satchel);
-      skin(f, (x, y, z) => join(block(0.01, 0.78, 0.222, 0.085, 0.075, 0.032, 0.022)(x, y, z), block(0.01, 0.825, 0.236, 0.09, 0.034, 0.03, 0.016)(x, y, z), 0.01), [-0.12, 0.67, 0.16, 0.14, 0.9, 0.3], 0.011);
-    }),
-    head: part((f) => {
-      f.paint(P.skin);
-      // Skull and jaw run together; sockets pressed in, then brow, nose, lips.
-      const head = (x, y, z) => {
-        const s = Math.abs(z);
-        let d = join(ball(-0.005, 0.105, 0, 0.098, 0.115, 0.079)(x, y, z), ball(0.034, 0.035, 0, 0.068, 0.072, 0.058)(x, y, z), 0.06);
-        d = join(d, ball(0.072, -0.012, 0, 0.024, 0.02, 0.024)(x, y, z), 0.035);
-        d = join(d, ball(0.052, 0.048, 0.04, 0.03, 0.024, 0.02)(x, y, s), 0.03);
-        d = cut(d, ball(0.106, 0.088, 0.032, 0.022, 0.014, 0.019)(x, y, s), 0.022);
-        d = join(d, ball(0.081, 0.085, 0.031, 0.014, 0.0115, 0.0145)(x, y, s), 0.006);
-        d = join(d, rod(0.09, 0.112, 0.012, 0.074, 0.112, 0.05, 0.0085, 0.007)(x, y, s), 0.018);
-        d = join(d, rod(0.094, 0.1, 0, 0.117, 0.054, 0, 0.0085, 0.0125)(x, y, z), 0.017);
-        d = join(d, ball(0.104, 0.048, 0.011, 0.011, 0.008, 0.008)(x, y, s), 0.01);
-        d = join(d, rod(0.099, 0.022, 0, 0.086, 0.021, 0.021, 0.0075, 0.004)(x, y, s), 0.008);
-        d = join(d, rod(0.097, 0.01, 0, 0.086, 0.012, 0.018, 0.0085, 0.004)(x, y, s), 0.008);
-        d = join(d, ball(-0.008, 0.07, 0.078, 0.02, 0.03, 0.009)(x, y, s), 0.008);
-        return join(d, rod(-0.012, 0.03, 0, -0.005, -0.09, 0, 0.05, 0.047)(x, y, z), 0.035);
-      };
-      skin(f, head, [-0.13, -0.12, -0.11, 0.15, 0.24, 0.11], 0.0068);
-      f.paint(P.dark);
-      for (const s of [-1, 1]) {
-        f.tube([v3(0.0935, 0.089, 0.019 * s), v3(0.097, 0.0945, 0.031 * s), v3(0.086, 0.089, 0.046 * s)], 0.0022, 6);
-        f.tube([v3(0.1, 0.119, 0.012 * s), v3(0.1, 0.1235, 0.03 * s), v3(0.083, 0.118, 0.053 * s)], (t) => 0.0052 - 0.0026 * t, 7);
-      }
-      for (const s of [-1, 1]) skin(f, ball(0.0905, 0.0872, 0.0315 * s, 0.0062, 0.0052, 0.0088), [0.08, 0.079, 0.0315 * s - 0.012, 0.1, 0.096, 0.0315 * s + 0.012], 0.0026);
-      f.paint([0.36, 0.13, 0.085, 10]);
-      skin(f, (x, y, z) => max(head(x, y, z) - 0.0014, hypot((y - 0.0165) / 0.0125, z / 0.0235) * 0.0125 - 0.0125, 0.08 - x), [0.076, 0, -0.028, 0.12, 0.034, 0.028], 0.0026);
-      f.paint(P.dark);
-      skin(f, (x, y, z) => max(head(x, y, z) - 0.0024, Math.abs(y - 0.0168 - 3 * z * z) - 0.0016, Math.abs(z) - 0.0215, 0.08 - x), [0.076, 0.008, -0.026, 0.12, 0.026, 0.026], 0.0012);
-      // Hair drawn back into one long plait.
-      skin(f, (x, y, z) => {
-        const shell = max(join(ball(-0.008, 0.108, 0, 0.105, 0.121, 0.086)(x, y, z), ball(-0.055, 0.03, 0, 0.05, 0.06, 0.052)(x, y, z), 0.05), (x - 0.055) * 0.8 - (y - 0.1) * 0.9, 0.02 - y + max(0, x) * 2.6);
-        let d = shell - 0.0025 * sin(Math.atan2(y - 0.1, x) * 34 + z * 40);
-        for (let i = 0; i < 9; i++) d = join(d, ball(-0.1 - 0.02 * sin(i * 0.34), 0.03 - i * 0.043, 0.01 * (i % 2 ? 1 : -1), 0.022 - 0.0011 * i, 0.028, 0.02 - 0.001 * i)(x, y, z), 0.007);
-        return d;
-      }, [-0.16, -0.4, -0.12, 0.13, 0.26, 0.12], 0.0088);
-      f.paint(P.scarf).at(-0.112, -0.352, 0, 0, () => f.lathe([[0.012, -0.012], [0.0165, 0], [0.012, 0.012]], 12));
-      // A wide straw hat, plaited in rings and worn down at the back.
-      const brim = Array.from({ length: 30 }, (_, i) => { const t = i / 29, r = 0.112 + 0.25 * t; return [r, 0.022 - 0.075 * t ** 2.1 + 0.0022 * sin(i * PI)]; }).reverse();
-      f.paint(P.straw).at(-0.005, 0.158, 0, 0, () => {
-        f.lathe([[0.36, -0.06], [0.366, -0.056], ...brim, [0.107, 0.05], [0.102, 0.09], [0.093, 0.112], [0.07, 0.126], [0, 0.131]], 56);
-        f.lathe([[0, 0.012], [0.11, 0.012], [0.2, 0.002], [0.3, -0.03], [0.36, -0.06]], 56);
-        for (let k = 0; k < 9; k++) { const t = (k + 0.5) / 9, r = 0.112 + 0.25 * t, y = 0.0235 - 0.075 * t ** 2.1; f.lathe([[r + 0.006, y - 0.002], [r, y + 0.0032], [r - 0.006, y - 0.001]], 56); }
-      }, 0.13);
-      f.paint(P.scarf).at(-0.005, 0.176, 0, 0, () => f.lathe([[0.1135, 0], [0.1145, 0.004], [0.1115, 0.031], [0.109, 0.034]], 40), 0.13);
-      f.paint(P.belt).tube([v3(0.02, 0.17, 0.09), v3(0.035, 0.05, 0.079), v3(0.066, -0.028, 0.034), v3(0.07, -0.036, 0)], 0.003, 6).tube([v3(0.02, 0.17, -0.09), v3(0.035, 0.05, -0.079), v3(0.066, -0.028, -0.034), v3(0.07, -0.036, 0)], 0.003, 6);
-    }),
-    thigh: part((f) => { f.paint(P.umber); skin(f, (x, y, z) => rod(0, 0.02, 0, 0.005, -0.43, 0, 0.092, 0.068)(x, y, z) - 0.004 * sin(y * 34 + z * 20), [-0.12, -0.54, -0.12, 0.12, 0.13, 0.12], 0.0165); }),
-    shin: part((f) => {
-      f.paint(P.umber);
-      skin(f, (x, y, z) => join(rod(0, 0.02, 0, -0.012, -0.14, 0, 0.068, 0.07)(x, y, z), rod(-0.012, -0.14, 0, 0, -0.24, 0, 0.07, 0.064)(x, y, z), 0.03) - 0.005 * sin(y * 44 + z * 18), [-0.11, -0.33, -0.11, 0.11, 0.11, 0.11], 0.0155);
-      // Boots, creased at the ankle.
-      f.paint(P.boot);
-      skin(f, (x, y, z) => {
-        const leg = rod(-0.004, -0.2, 0, 0.002, -0.4, 0, 0.069, 0.053)(x, y, z) - 0.0035 * sin(y * 62);
-        const foot = join(rod(-0.02, -0.445, 0, 0.12, -0.462, 0.004, 0.047, 0.042)(x, y, z), ball(0.05, -0.415, 0, 0.07, 0.05, 0.043)(x, y, z), 0.04);
-        return max(join(leg, foot, 0.045), -0.5 - y);
-      }, [-0.12, -0.53, -0.1, 0.2, -0.13, 0.1], 0.0145);
-      f.box(0.045, -0.505, 0, 0.255, 0.02, 0.098, 0, true);
-    }),
-    arm: part((f) => { f.paint(P.coat); skin(f, (x, y, z) => join(rod(0, -0.03, 0, 0, -0.28, 0, 0.056, 0.054)(x, y, z), ball(0, -0.01, 0, 0.058)(x, y, z), 0.05) - 0.0045 * sin(y * 46 + x * 24), [-0.12, -0.37, -0.12, 0.12, 0.12, 0.12], 0.0145); }),
-    fore: part((f) => {
-      f.paint(P.coat);
-      skin(f, (x, y, z) => join(rod(0, 0.01, 0, 0, -0.2, 0, 0.057, 0.05)(x, y, z), rod(0, -0.17, 0, 0, -0.21, 0, 0.056, 0.057)(x, y, z), 0.02) - 0.0045 * sin(y * 52 + z * 20), [-0.1, -0.3, -0.1, 0.1, 0.1, 0.1], 0.0135);
-      f.paint(P.skin);
-      skin(f, (x, y, z) => {
-        let d = join(rod(0, -0.2, 0, 0.002, -0.262, 0, 0.026, 0.024)(x, y, z), ball(0.006, -0.292, 0, 0.041, 0.042, 0.021)(x, y, z), 0.03);
-        // Fingers curled round whatever she has hold of.
-        for (let k = 0; k < 4; k++) {
-          const fx = -0.024 + k * 0.0205, l = 0.034 - 0.004 * Math.abs(k - 1.4);
-          d = join(d, rod(fx, -0.318, 0.004, fx, -0.318 - l, 0.017, 0.0104, 0.0096)(x, y, z), 0.008);
-          d = join(d, rod(fx, -0.318 - l, 0.017, fx, -0.332, 0.036, 0.0096, 0.0086)(x, y, z), 0.006);
-        }
-        return join(d, all(0.008, rod(0.034, -0.272, 0.006, 0.05, -0.304, 0.018, 0.0125, 0.011), rod(0.05, -0.304, 0.018, 0.03, -0.324, 0.034, 0.011, 0.0095))(x, y, z), 0.014);
-      }, [-0.07, -0.39, -0.05, 0.09, -0.17, 0.07], 0.0072);
-    }),
-    // Her lamp: a brass cage with a flame in it, on a ring.
-    lamp: part((f) => {
-      f.paint(P.brass).lathe([[0, -0.36], [0.07, -0.36], [0.086, -0.354], [0.088, -0.336], [0.076, -0.322], [0.05, -0.306], [0, -0.302]], 32).lathe([[0.072, -0.128], [0.09, -0.122], [0.09, -0.114], [0.06, -0.084], [0.05, -0.062], [0.03, -0.052], [0.026, -0.04], [0.012, -0.034], [0, -0.03]], 32);
-      for (let k = 0; k < 6; k++) { const a = k / 6 * tau; f.tube([v3(0.07 * cos(a), -0.33, 0.07 * sin(a)), v3(0.082 * cos(a), -0.23, 0.082 * sin(a)), v3(0.07 * cos(a), -0.122, 0.07 * sin(a))], 0.0042, 6); }
-      f.under(new THREE.Matrix4().makeRotationX(PI / 2), () => f.lathe(Array.from({ length: 11 }, (_, i) => [0.036 + 0.0048 * cos(i / 10 * tau), 0.0048 * sin(i / 10 * tau)]), 24));
-    }),
-    // The long pole she lights lamps with, carried like a staff.
-    pole: part((f) => { f.paint(P.timber).tube([v3(0, -1.15, 0), v3(0.004, -0.3, 0), v3(-0.003, 0.5, 0), v3(0, 1.05, 0)], (t) => 0.0165 - 0.004 * t, 9); f.paint(P.brass).tube([v3(0, 0.99, 0), v3(0, 1.13, 0), v3(0.02, 1.18, 0), v3(0.06, 1.185, 0), v3(0.07, 1.15, 0)], 0.0125, 9, true); }),
-  };
-}
 
 // ── Townsfolk ──
 // Seven of them: hands on the rail, arms folded, pointing, a child on a hip,
@@ -201,21 +74,25 @@ export function createPeople(solid, matter, city, walker) {
   const m = new THREE.Matrix4(), n = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = v3(), one = v3(1, 1, 1);
   // Her.
   const her = new THREE.Group();
-  const pieces = lamplighter();
   her.rotation.order = "YXZ";
   const mesh = (geometry) => { const made = new THREE.Mesh(geometry, matter); made.frustumCulled = false; return made; };
-  const bones = {};
-  const bone = (name, geometry, parent, x, y, z) => { const b = new THREE.Group(); b.position.set(x, y, z); if (geometry) b.add(mesh(geometry)); parent.add(b); bones[name] = b; return b; };
-  const hips = bone("hips", null, her, 0, 0, 0), torso = bone("torso", pieces.torso, hips, 0, 0, 0);
-  bone("head", pieces.head, torso, 0.01, 1.52, 0);
-  for (const [s, z] of [["L", -1], ["R", 1]]) {
-    const thigh = bone(`thigh${s}`, pieces.thigh, hips, 0, 0.94, 0.082 * z);
-    bone(`shin${s}`, pieces.shin, thigh, 0, -0.44, 0);
-    const arm = bone(`arm${s}`, pieces.arm, torso, -0.005, 1.335, 0.165 * z);
-    bone(`fore${s}`, pieces.fore, arm, 0, -0.28, 0);
+  const bones = {}, joints = {};
+  for (const [name, parent, x, y, z] of HER) {
+    const b = new THREE.Group(), o = joints[parent] ?? [0, 0, 0];
+    joints[name] = [x, y, z];
+    b.position.set(x - o[0], y - o[1], z - o[2]);
+    (bones[parent] ?? her).add(b);
+    bones[name] = b;
   }
-  const lampHook = bone("lamp", pieces.lamp, bones.foreL, 0.005, -0.352, 0.022);
-  bone("pole", pieces.pole, bones.foreR, 0.008, -0.325, 0.02);
+  const { hips, torso } = bones, rest = hips.position.y, lampHook = new THREE.Group(), pole = new THREE.Group();
+  bones.foreL.add(lampHook.add(mesh(lantern())));
+  bones.foreR.add(pole.add(mesh(staff())));
+  lampHook.position.set(0.006, -GRIP, 0.02);
+  pole.position.set(0.006, -GRIP, -0.02);
+  const figure = new THREE.SkinnedMesh(lamplighter(), matter);
+  figure.frustumCulled = false;
+  figure.bind(new THREE.Skeleton(HER.map(([name]) => bones[name]), HER.map(([, , x, y, z]) => new THREE.Matrix4().makeTranslation(-x, -y, -z))), new THREE.Matrix4());
+  solid.add(figure);
   solid.add(her);
 
   // The beasts: hers, bent by their bones, and the train that keeps pace with
@@ -259,11 +136,12 @@ export function createPeople(solid, matter, city, walker) {
   solid.add(basket, rope);
 
   const flame = v3(), turned = new THREE.Quaternion(), tilt = new THREE.Quaternion(), down = v3(0, -1, 0), rise = v3(0, 1, 0);
-  const target = v3(), reach = v3(), side = v3(), first = v3(), second = v3();
+  const soft = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const spot = v3(), target = v3(), reach = v3(), side = v3(), first = v3(), second = v3();
   /** Two bones from the shoulder so that the hand comes to `at`, elbow down and out. */
   function bendArm(which, at, out) {
-    const arm = bones[`arm${which}`], fore = bones[`fore${which}`], a = 0.28, c = 0.325;
-    target.set(...at).sub(arm.position);
+    const arm = bones[`arm${which}`], fore = bones[`fore${which}`], a = 0.28, c = GRIP;
+    target.set(at[0], at[1] - joints.torso[1], at[2]).sub(arm.position);
     const d = Math.min(target.length(), a + c - 0.004);
     reach.copy(target).normalize();
     const along = (a * a + d * d - c * c) / (2 * d), off = Math.sqrt(Math.max(0, a * a - along * along));
@@ -279,7 +157,7 @@ export function createPeople(solid, matter, city, walker) {
     hour = time;
     beasts = train = walkers = ropes = touching = 0;
     for (const made of near) made.visible = false;
-    her.visible = basket.visible = rope.visible = false;
+    her.visible = figure.visible = basket.visible = rope.visible = false;
   }
   /**
    * Put her somewhere. `stride` is metres walked (it drives her legs),
@@ -287,8 +165,8 @@ export function createPeople(solid, matter, city, walker) {
    * round the flame), offer (the flame put to the wick). `tilt` leans her
    * with the ground. `base`, if given, is a frame she stands in.
    */
-  function place({ at, yaw = 0, stride = 0, pose = "walk", lift = 1, time = 0, base = null, wind = 0 }) {
-    her.visible = true;
+  function place({ at, yaw = 0, stride = 0, pose = "walk", lift = 1, time = 0, base = null, wind = 0, under = null }) {
+    her.visible = figure.visible = true;
     her.position.set(...(at.isVector3 ? at.toArray() : at));
     her.rotation.set(0, yaw, 0);
     if (base) {
@@ -296,37 +174,58 @@ export function createPeople(solid, matter, city, walker) {
       m.multiplyMatrices(base, her.matrix).decompose(her.position, her.quaternion, p);
     }
     const going = pose === "walk" || pose === "climb";
-    const a = stride / (pose === "climb" ? 0.62 : 0.74) * Math.PI, s = Math.sin(a), c = Math.cos(a), b = bones;
-    const step = going ? (pose === "climb" ? 0.62 : 0.5) : 0;
-    hips.position.y = going ? 0.02 * Math.cos(a * 2) - 0.03 : -0.01;
-    for (const [k, sign] of [["L", 1], ["R", -1]]) {
-      const swing = s * sign, back = Math.max(0, c * sign);
-      b[`thigh${k}`].rotation.z = step * swing + (pose === "climb" ? 0.35 : 0.04) + (pose === "shelter" ? 0.16 * (k === "L" ? 1.6 : 0.2) : 0);
-      b[`shin${k}`].rotation.z = -step * 1.2 * back - (pose === "climb" ? 0.4 : 0.06) - (pose === "shelter" ? 0.22 : 0);
+    const climb = pose === "climb" ? 1 : 0, raise = pose === "raise" ? lift : 0, offer = pose === "offer" ? lift : 0, shelter = pose === "shelter" ? lift : 0;
+    // One cycle is two steps. Each foot comes down on its heel, stays where
+    // it is while she passes over it, and leaves by the toe.
+    const WALK = climb ? 1.1 : 1.3, STANCE = 0.6, phase = stride / WALK, a = phase * tau, s = Math.sin(a), b = bones, step = going ? 0.5 : 0;
+    const low = going ? -0.042 + 0.014 * Math.cos(a * 2) : -0.008 - 0.055 * shelter - 0.012 * raise;
+    hips.position.set(0, rest + low, going ? 0.014 * Math.sin(a + 0.4) : 0.008);
+    hips.rotation.set(going ? 0.03 * Math.sin(a + 0.4) : 0, going ? 0.1 * Math.cos(a) : 0, -0.02 * climb);
+    if (under && !base) her.updateMatrixWorld();
+    for (const [k, sign, off] of [["L", -1, 0], ["R", 1, 0.5]]) {
+      const t = (((phase + off) % 1) + 1) % 1, half = WALK * STANCE / 2, air = Math.max(0, (t - STANCE) / (1 - STANCE)), foot = joints[`foot${k}`], top = joints[`thigh${k}`];
+      let fore, up = 0, roll = 0, ground = 0;
+      if (going) {
+        const land = soft(air, 0.72, 1) - soft(t, 0, 0.1) * (t < STANCE ? 1 : 0), push = t < STANCE ? soft(t / STANCE, 0.6, 1) : 1 - soft(air, 0.05, 0.6);
+        fore = t < STANCE ? half * (1 - 2 * t / STANCE) : half * (2 * air * air * (3 - 2 * air) - 1);
+        roll = 0.34 * Math.max(0, t < STANCE ? 1 - soft(t, 0, 0.1) : land) - 0.75 * push;
+        up = (climb ? 0.17 : 0.055) * Math.sin(Math.PI * air) ** 1.4 + 0.085 * push * push + climb * 0.34 * fore;
+        fore += 0.035 * push;
+      } else {
+        // Weight on one leg, the other a little ahead and turned out.
+        fore = (sign > 0 ? 0.055 : -0.05) + (sign > 0 ? 0.13 : -0.1) * shelter + (sign > 0 ? 0.05 : -0.06) * raise;
+      }
+      if (under && !base) { spot.set(fore, 0, foot[2]).applyMatrix4(her.matrixWorld); ground = Math.max(-0.12, Math.min(0.16, under(spot.x, spot.z) - spot.y)); }
+      // From the hip to the ankle, knee forward.
+      const thigh = top[1] - joints[`shin${k}`][1], shin = joints[`shin${k}`][1] - foot[1], dx = fore - hips.position.x, dy = foot[1] + up + ground - (hips.position.y + top[1] - rest);
+      const d = Math.min(Math.hypot(dx, dy), (thigh + shin) * 0.9992), line = Math.atan2(dx, -dy), bend = Math.acos(Math.max(-1, Math.min(1, (thigh * thigh + d * d - shin * shin) / (2 * thigh * d))));
+      const hip = line + bend, kx = thigh * Math.sin(hip), ky = -thigh * Math.cos(hip), lower = Math.atan2(d * Math.sin(line) - kx, -(-d * Math.cos(line) - ky));
+      b[`thigh${k}`].rotation.set(0, going ? -hips.rotation.y : -0.14 * sign, hip - hips.rotation.z);
+      b[`shin${k}`].rotation.z = lower - hip;
+      b[`foot${k}`].rotation.set(-hips.rotation.x, 0, roll - lower);
     }
     const breath = 0.008 * Math.sin(time * 1.7);
-    const raise = pose === "raise" ? lift : 0, offer = pose === "offer" ? lift : 0, shelter = pose === "shelter" ? lift : 0, climb = pose === "climb" ? 1 : 0;
-    torso.rotation.set(0.05 * s * step, 0.1 * s * step, -0.05 - 0.09 * climb - 0.2 * shelter - 0.1 * offer - 0.1 * wind + 0.05 * raise + breath);
-    b.head.rotation.set(0.05 * Math.sin(time * 0.6), 0.1 * Math.sin(time * 0.37) * (1 - shelter), 0.04 + 0.26 * raise - 0.22 * shelter + 0.16 * offer + 0.1 * climb);
+    torso.rotation.set(-0.7 * hips.rotation.x, -1.7 * hips.rotation.y, -0.035 - 0.1 * climb - 0.24 * shelter - 0.12 * offer - 0.05 * wind + 0.04 * raise + breath);
+    b.head.rotation.set(0.05 * Math.sin(time * 0.6), 0.1 * Math.sin(time * 0.37) * (1 - shelter) + 0.7 * hips.rotation.y, 0.02 + 0.26 * raise - 0.22 * shelter + 0.16 * offer + 0.1 * climb);
     // Where each hand is, in the frame of her chest: ahead, up, and out. The
     // lamp is always in her left; her right has the pole, or shields the flame.
     const mixed = (rest, up, mid, near) => rest.map((v, i) => v + (up[i] - v) * raise + (mid[i] - v) * offer + (near[i] - v) * shelter);
     const swing = 0.06 * s * step;
     bendArm("L", mixed([0.27 + 0.1 * climb + swing, 1.0 + 0.14 * climb, -0.25], [0.3, 1.86, -0.2], [0.5, 1.42, -0.09], [0.31, 1.2, -0.05]), -1);
     bendArm("R", mixed([0.31 - swing, 1.14 + 0.06 * climb, 0.27], [0.28, 1.16, 0.27], [0.36, 1.2, 0.12], [0.41, 1.0, 0.085]), 1);
-    b.pole.visible = pose !== "shelter" && pose !== "offer";
+    pole.visible = pose !== "shelter" && pose !== "offer";
     // Pole and lamp hang and stand true, whatever her arms are doing.
     torso.updateWorldMatrix(true, true);
     her.getWorldQuaternion(q);
-    b.pole.quaternion.copy(b.foreR.getWorldQuaternion(turned).invert()).multiply(q).multiply(tilt.setFromEuler(e.set(-0.03, 0, -0.06 + 0.12 * s * step)));
+    pole.quaternion.copy(b.foreR.getWorldQuaternion(turned).invert()).multiply(q).multiply(tilt.setFromEuler(e.set(-0.03, 0, -0.06 + 0.12 * s * step)));
     lampHook.quaternion.copy(b.foreL.getWorldQuaternion(turned).invert()).multiply(q).multiply(tilt.setFromEuler(e.set(0.05 * Math.sin(time * 2.3), 0, 0.14 * s * step + 0.2 * wind * Math.sin(time * 5.1))));
     her.updateMatrixWorld(true);
     if (!base) {
-      for (const k of ["L", "R"]) contact(ankle.set(0.05, -0.43, 0).applyMatrix4(b[`shin${k}`].matrixWorld), 0.19);
-      contact(ankle.set(0, 0.7, 0).applyMatrix4(hips.matrixWorld), 0.42);
+      for (const k of ["L", "R"]) contact(ankle.set(0.05, 0, 0).applyMatrix4(b[`foot${k}`].matrixWorld), 0.17);
+      contact(ankle.set(0, -0.36, 0).applyMatrix4(hips.matrixWorld), 0.36);
     }
-    hitch.set(-0.26, 0.82, 0.1).applyMatrix4(torso.matrixWorld);
-    return flame.set(0, -0.22, 0).applyMatrix4(lampHook.matrixWorld);
+    hitch.set(-0.24, -0.14, 0.128).applyMatrix4(torso.matrixWorld);
+    return flame.set(0, -0.256, 0).applyMatrix4(lampHook.matrixWorld);
   }
 
   // Where the last beast can be led from and followed by, and where a rope is made fast to her.

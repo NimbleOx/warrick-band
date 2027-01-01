@@ -156,7 +156,7 @@ export function createScene(canvas, feeds) {
       act: j.act, take: j.take ?? 0, u: j.u, seconds: j.seconds, under, time,
       ground: (x) => x - walked,
       hull: (p) => v3(p.x, p.y, p.z).applyMatrix4(root.matrixWorld),
-      her: (pose) => { hers = people.place({ time, ...pose }).clone(); },
+      her: (pose) => { hers = people.place({ time, under, ...pose }).clone(); },
       beast: (x, y, z, yaw, gone, seed, pitch) => { const p = people.lead(x, y, z, yaw, gone, seed, pitch, under, true); lamps.glow(p, 1.1, 1.1, 0.55, 0.17); },
       // The beast just placed, on a rope to her or to the one placed before it.
       led: (k) => { people.tether(people.nose, k ? followed : people.hitch); followed.copy(people.croup); },

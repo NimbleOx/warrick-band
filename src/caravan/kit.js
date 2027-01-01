@@ -3,7 +3,7 @@ import { tau, v3 } from "./gl.js";
 
 // What a surface is made of. matter.js knows how each one weathers.
 export const KIND = {
-  plaster: 0, trim: 1, timber: 2, iron: 3, brass: 4, cloth: 5, sail: 6, leaf: 7, rope: 8, soot: 9, skin: 10, glass: 11, hide: 12, wreck: 13, paper: 14, straw: 15, eye: 16, woven: 17,
+  plaster: 0, trim: 1, timber: 2, iron: 3, brass: 4, cloth: 5, sail: 6, leaf: 7, rope: 8, soot: 9, skin: 10, glass: 11, hide: 12, wreck: 13, paper: 14, straw: 15, eye: 16, woven: 17, flesh: 18, hair: 19, felt: 20, wool: 21,
 };
 const paint = (kind, r, g, b) => [r, g, b, KIND[kind]];
 export const PAINT = {

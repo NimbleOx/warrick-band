@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { dice, tau, v3 } from "./gl.js";
 import { all, ball, cut, hypot, join, noise, rod, skin, smooth, spine } from "./clay.js";
+import { eyeball } from "./figure.js";
 import { forge, occlusion, PAINT } from "./kit.js";
 
 // A dromedary under load, sculpted as one animal in the pose it stands in
@@ -288,8 +289,7 @@ function build(fine) {
   f.paint([0.07, 0.042, 0.028, HIDE]);
   for (let k = 0; k < (fine ? 34 : 9); k++) { const a = k * 2.4, r = 0.006 * Math.sqrt(k / (fine ? 1 : 0.3)), l = 0.2 + 0.16 * rng(); f.tube([v3(-1.115 + r * 0.5 * cos(a), 1.22 - 0.002 * k, r * 0.5 * sin(a)), v3(-1.13 + r * cos(a), 1.1, r * sin(a)), v3(-1.12 + 0.9 * r * cos(a), 1.16 - l, 0.9 * r * sin(a))], (t) => 0.009 * (1 - 0.8 * t), 4); }
   for (const s of [-1, 1]) {
-    f.paint((x, y, z) => { const r = hypot(x - EYE[0] - 0.004, y - EYE[1] + 0.002) / 0.0255; return hypot((x - EYE[0] - 0.004) * 0.7, (y - EYE[1] + 0.002) * 1.5) < 0.0085 ? [0.006, 0.005, 0.005, 16] : [0.09 - 0.05 * r, 0.042 - 0.024 * r, 0.018 - 0.01 * r, 16]; });
-    skin(f, (x, y, z) => hypot(x - EYE[0], y - EYE[1], z - (EYE[2] - 0.004) * s) - 0.0262, [EYE[0] - 0.034, EYE[1] - 0.034, (EYE[2] - 0.004) * s - 0.034, EYE[0] + 0.034, EYE[1] + 0.034, (EYE[2] - 0.004) * s + 0.034], fine ? 0.0042 : 0.014);
+    eyeball(f, [EYE[0], EYE[1], (EYE[2] - 0.004) * s], 0.0262, { beast: 1, look: [0.42, -0.06, 0.9 * s], tone: [0.1, 0.045, 0.018], fine: fine ? 1 : 0.5 });
     if (!fine) continue;
     f.paint([0.035, 0.022, 0.016, HIDE]);
     for (let k = 0; k < 15; k++) {
