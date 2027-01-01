@@ -67,7 +67,7 @@ export function folk(which, q = 1) {
     skin(f, gown, [...lo, ...hi], 0.0138 * q);
     // A worked strip round the neck and down the breast, and along every edge
     // of a coat: thin pieces laid on, so that their sides are clean.
-    const strip = (solid, box, along) => { f.paint([...edging, FELT]); skin(f, (x, y, z) => max(solid(x, y, z), abs(along(x, y, z)) - 0.0185), box, 0.0078 * (q > 1 ? 1.8 : 1), (x, y, z) => [0, 0.033 + 1.02 * max(-0.019, min(0.019, along(x, y, z))), abs(y - 1.1) + abs(x) * 0.5, along(x, y, z)], (x, y, z) => body(x, y, z) < 0.002 || abs(along(x, y, z)) > 0.021); };
+    const strip = (solid, box, along) => { if (q > 3) return; f.paint([...edging, FELT]); skin(f, (x, y, z) => max(solid(x, y, z), abs(along(x, y, z)) - 0.0185), box, 0.0078 * (q > 1 ? 1.8 : 1), (x, y, z) => [0, 0.033 + 1.02 * max(-0.019, min(0.019, along(x, y, z))), abs(y - 1.1) + abs(x) * 0.5, along(x, y, z)], (x, y, z) => body(x, y, z) < 0.002 || abs(along(x, y, z)) > 0.021); };
     const edging = who.over.map((v) => v * 0.9).slice(0, 3);
     strip((x, y, z) => max(body(x, y, z) - 0.0062, 1.14 - y, y - 1.47, lean(y) + 0.02 - x), [-0.02, 1.12, -0.04, 0.3, 1.49, 0.04], (x, y, z) => z);
     strip((x, y, z) => max(body(x, y, z) - 0.0068, y - 1.475), [-0.12, 1.41, -0.12, 0.16, 1.5, 0.12], (x, y) => y - 1.456);
@@ -99,7 +99,7 @@ export function folk(which, q = 1) {
     const white = [0.34, 0.32, 0.29], dark = [0.022, 0.015, 0.012], hair = who.beard === 2 ? white : dark;
     const crowned = (build_) => f.at(...neck, 0, build_, -bent * 1.2, 0, big);
     crowned(() => {
-      const face = head(f, { at: [0, 0, 0], tone: who.tone, age, broad: who.broad, step: q > 1 ? 0.0155 : 0.0046, brows: who.beard === 2 ? white : [0.03, 0.02, 0.016], look: [1, -0.1, 0], beard: who.beard ? dark : null, seed: which + 2 });
+      const face = head(f, { at: [0, 0, 0], tone: who.tone, age, broad: who.broad, step: q > 3 ? 0.024 : q > 1 ? 0.0155 : 0.0046, brows: who.beard === 2 ? white : [0.03, 0.02, 0.016], look: [1, -0.1, 0], beard: who.beard ? dark : null, seed: which + 2 });
       // Hair to the nape, for whatever the head cloth leaves showing.
       f.paint([...hair, HAIR]);
       skin(f, (x, y, z) => max(ball(-0.014, 0.12, 0, 0.103, 0.106, 0.082)(x, y, z) - 0.004 * noise(x * 60, y * 30, z * 60), (x - (who.cap === "shawl" ? 0.012 : 0.045)) * 0.75 - (y - 0.15) * 0.8, 0.045 - y), [-0.13, 0.03, -0.1, 0.1, 0.24, 0.1], 0.0105 * q);
@@ -137,7 +137,7 @@ export function folk(which, q = 1) {
         const a = atan2(z, x + 0.012), v = y - 0.172 - 0.3 * x, fold = wound(x, y, z);
         const ring = (hypot((hypot(x + 0.012, z * 1.13) - 0.083) / 0.034, v / tallness) - 1) * 0.03, top = ball(-0.02, 0.2, 0, 0.088, 0.042, 0.08)(x, y, z);
         return join(ring, top, 0.016) - 0.0085 * fold - 0.003 * noise(x * 40, y * 40, z * 40);
-      }, [-0.16, 0.06, -0.14, 0.14, 0.28, 0.14], q > 1 ? 0.014 : 0.0052);
+      }, [-0.16, 0.06, -0.14, 0.14, 0.28, 0.14], q > 3 ? 0.026 : q > 1 ? 0.014 : 0.0052);
     });
     if (who.cap === "turban") {
       // The loose end of it, over one shoulder.
@@ -182,7 +182,7 @@ export function folk(which, q = 1) {
         f.paint(dyed(who.tone, 18));
         for (const s of [-1, 1]) f.tube([v3(0.095, -0.1, 0.082 * s), v3(0.115, -0.16, 0.085 * s), v3(0.15, -0.172, 0.088 * s)], (t) => 0.02 - 0.004 * t, 9, true);
         f.at(0.006, 0.215, 0, 0.3, () => {
-          head(f, { at: [0, 0, 0], tone: who.tone, age: 0, step: q > 1 ? 0.019 : 0.0056, seed: 9, neck: 0.07 });
+          head(f, { at: [0, 0, 0], tone: who.tone, age: 0, step: q > 3 ? 0.03 : q > 1 ? 0.019 : 0.0056, seed: 9, neck: 0.07 });
           f.paint([...dark, HAIR]);
           skin(f, (x, y, z) => max(ball(-0.012, 0.124, 0, 0.104, 0.108, 0.084)(x, y, z) - 0.006 * noise(x * 70, y * 50, z * 70), (x - 0.05) * 0.8 - (y - 0.145) * 0.75, 0.05 - y), [-0.13, 0.03, -0.1, 0.11, 0.25, 0.1], 0.0105 * q);
         }, 0, 0, 0.82);

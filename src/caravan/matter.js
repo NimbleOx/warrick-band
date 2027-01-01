@@ -21,13 +21,18 @@ const PLACE = /* glsl */`
   }
   void place() {
     int kind = int(paint.w);
-    vec3 p = position;
+    vec3 p = position, bent = normal;
     float t = uHaze.w;
     if (kind == 6) {
       // Canvas fills, and shivers along its free edge.
       float belly = sin(3.14159 * clamp(cue.y, 0., 1.)) * sin(3.14159 * (.12 + .8 * clamp(cue.z, 0., 1.)));
       float shake = sin(t * 2.1 + cue.z * 9. + cue.x * 2.) * .35 + sin(t * 5.3 - cue.y * 14. + cue.z * 5.) * .12 * cue.y;
-      p += normal * belly * (uCloth.x * 6.5 + shake * (.4 + uCloth.x));
+      float fills = uCloth.x * 6.5 + shake * (.4 + uCloth.x), puff = abs(sin(cue.z * 21.99)), between = puff * (.5 + uCloth.x) * 1.1 * sin(3.14159 * clamp(cue.y, .02, .98));
+      p += normal * (belly * fills + between);
+      // It is rounded, so it takes the light round it: along, then up.
+      float along_ = 3.14159 * cos(3.14159 * cue.y) * sin(3.14159 * (.12 + .8 * cue.z)) * fills / 34.;
+      float up_ = sin(3.14159 * cue.y) * (3.14159 * .8 * cos(3.14159 * (.12 + .8 * cue.z)) * fills + 21.99 * cos(cue.z * 21.99) * sign(sin(cue.z * 21.99)) * (.5 + uCloth.x) * 1.1) / 68.;
+      bent = normalize(normal - vec3(normal.z, 0., -normal.x) * along_ - vec3(0., 1., 0.) * up_);
     } else if (kind == 5 || kind == 17 || kind == 20 || kind == 21) {
       // Loose cloth is pinned where its cue says 0.
       float a = sin(t * 3.1 + position.x * .9 + position.z * 1.3) + .5 * sin(t * 7.3 + position.y * 2. + position.x * 2.1);
@@ -38,7 +43,7 @@ const PLACE = /* glsl */`
       float a = sin(t * 1.7 + position.x * .6 + position.z) * cue.x;
       p += vec3(a * .16 - .2 * uCloth.x * cue.x, a * .05, a * .1);
     }
-    vec3 n = normal;
+    vec3 n = bent;
     #ifdef USE_SKINNING
       mat4 held = skinWeight.x * getBoneMatrix(skinIndex.x) + skinWeight.y * getBoneMatrix(skinIndex.y) + skinWeight.z * getBoneMatrix(skinIndex.z) + skinWeight.w * getBoneMatrix(skinIndex.w);
       held = bindMatrixInverse * held * bindMatrix;
@@ -59,6 +64,10 @@ const PLACE = /* glsl */`
     vNormal = mat3(modelMatrix) * n;
     vFlat = normal;
     vPaint = paint;
+    #ifdef USE_INSTANCING_COLOR
+      // One pattern, many dyes: only what is woven changes.
+      if (kind == 5 || kind == 17 || kind == 20 || kind == 21) vPaint.rgb *= instanceColor.rgb;
+    #endif
     vCue = cue;
     gl_Position = projectionMatrix * viewMatrix * world;
   }`;
@@ -212,6 +221,9 @@ export function createMatter(air, extra = {}) {
           albedo = mix(albedo, albedo * vec3(1.45, 1.3, 1.1), patch_ * .6);
           albedo *= mix(1., smoothstep(.5, .46, seam) * .4 + .6, mid);
           through = .75;
+          // A spar across it at every reef.
+          float spar = abs(fract(vCue.z * 7. + .5) - .5) / 7. * 70.;
+          albedo = mix(albedo * (.62 + .38 * smoothstep(.1, 1.4, spar)), vec3(.13, .08, .045), (1. - smoothstep(.16, .2, spar)) * mid);
           vec4 s = uSails[int(vCue.x + .5)];
           if (s.x > -.5) {
             float slot = clamp(vCue.z, 0., .999) * s.y, k = floor(slot), up = fract(slot);
@@ -220,7 +232,8 @@ export function createMatter(air, extra = {}) {
             glow = uSailLight[int(vCue.x + .5)] * (level * level * 1.5 + level * .25 + s.z) * lamp * (.5 + .9 * albedo.r) * (.75 + .5 * spots);
           }
         } else if (kind == 7) {
-          albedo *= .6 + .8 * hash11(floor(vLocal.x * 2.) + floor(vLocal.z * 2.) * 13.);
+          albedo *= .72 + .5 * noise3(vLocal * 3.1);
+          shine = .12; gloss = 20.;
           through = .7;
         } else if (kind == 9) {
           shine = .05;

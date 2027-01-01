@@ -11,7 +11,9 @@ import { folk, KINDS } from "./townsfolk.js";
 const P = { ...PAINT, straw: [0.42, 0.3, 0.14, 15], umber: [0.13, 0.09, 0.062, 5] };
 
 // Nearer the lens than this they are carved finely, metres.
-const CLOSE_BY = 26;
+const CLOSE_BY = 11, MIDDLING = 48;
+// What a robe's own dye is multiplied by, so that no two neighbours dress alike.
+const DYES = [[1, 1, 1], [0.5, 0.9, 1.5], [0.8, 0.72, 0.66], [1, 1, 1], [0.42, 1.15, 1.1], [1.15, 1.05, 0.8], [0.6, 0.6, 0.64], [0.9, 0.62, 0.8]];
 
 export function createPeople(solid, matter, city, walker) {
   const m = new THREE.Matrix4(), n = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = v3(), one = v3(1, 1, 1);
@@ -57,19 +59,20 @@ export function createPeople(solid, matter, city, walker) {
   const links = herd(cord.geometry(), LINKS * 4);
 
   // Townsfolk, on the hull; and a few on foot with the train.
-  const DROVERS = 14, NEAR = 8;
+  const DROVERS = 14;
   const crowd = Array.from({ length: KINDS }, (_, which) => {
-    const at = city.stands.filter((_, i) => i % KINDS === which).map(([x, y, z, yaw]) => new THREE.Matrix4().compose(p.set(x, y, z), q.setFromEuler(e.set(0, yaw - Math.PI / 2, 0)), one));
-    const [near, far] = [[1, NEAR], [2.3, at.length]].map(([coarse, count]) => {
+    const mine = city.stands.filter((s) => s[4] === which), tint = mine.map(([x, , z]) => new THREE.Color(...DYES[Math.abs(Math.round(x * 7 + z * 13)) % DYES.length]));
+    const at = mine.map(([x, y, z, yaw]) => new THREE.Matrix4().compose(p.set(x, y, z), q.setFromEuler(e.set(0, yaw - Math.PI / 2, 0)), one));
+    const made = [[1, 4], [2.3, 26], [4.5, at.length]].map(([coarse, count]) => {
       const made = new THREE.InstancedMesh(folk(which, coarse), matter, count);
       made.frustumCulled = false;
       made.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       walker.root.add(made);
-      return made;
+      return { mesh: made, most: count };
     });
-    return { at, near, far };
+    return { at, made, tint };
   });
-  const drovers = herd(crowd[1].far.geometry, DROVERS);
+  const drovers = herd(crowd[1].made[1].mesh.geometry, DROVERS);
 
   // The basket she is hauled up in, and its rope.
   const wicker = forge();
@@ -223,13 +226,16 @@ export function createPeople(solid, matter, city, walker) {
   function finish(eye) {
     // Whoever is near the lens is carved finely; everybody else is not.
     spot.copy(eye).applyMatrix4(m.copy(walker.root.matrixWorld).invert());
-    for (const { at, near, far } of crowd) {
-      near.count = far.count = 0;
-      for (const made of at) {
-        const away = Math.hypot(made.elements[12] - spot.x, made.elements[13] - spot.y, made.elements[14] - spot.z), into = away < CLOSE_BY && near.count < NEAR ? near : far;
-        into.setMatrixAt(into.count++, made);
+    for (const { at, made, tint } of crowd) {
+      for (const { mesh } of made) mesh.count = 0;
+      for (const [i, where] of at.entries()) {
+        const away = Math.hypot(where.elements[12] - spot.x, where.elements[13] - spot.y, where.elements[14] - spot.z);
+        let k = away < CLOSE_BY ? 0 : away < MIDDLING ? 1 : 2;
+        while (made[k].mesh.count >= made[k].most) k++;
+        made[k].mesh.setColorAt(made[k].mesh.count, tint[i]);
+        made[k].mesh.setMatrixAt(made[k].mesh.count++, where);
       }
-      near.instanceMatrix.needsUpdate = far.instanceMatrix.needsUpdate = true;
+      for (const { mesh } of made) { mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
     }
     const middle = uContactZone.value.set(0, 0, 0, 0);
     for (let i = 0; i < touching; i++) middle.add(uContact.value[i]);

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { dice, lerp, tau, v3 } from "./gl.js";
 import { KIND, PAINT, shaded } from "./kit.js";
+import * as market from "./market.js";
 import { HOIST, LENGTH, LEVEL, lines, SPOTS, TOWER, towerRadius } from "./spots.js";
 
 // The city on the walker's back: tower houses of mud plaster packed on two
@@ -16,8 +17,10 @@ export function createCity(walker) {
   const turn = v3();
   /** A light at a place in the current frame of `spot`: across and up are half-extents. */
   const light = (family, site, kind, at, across, up, rank, gain = 1) => lights.push({ family, site, kind, at: at.toArray(), across: across.toArray(), up: up.toArray(), rank, gain, seed: rng() });
+  // Who stands where: some have their hands on a rail, and need one.
+  const AT_RAIL = [0, 1, 0, 3, 6, 2, 0, 6, 4], ABOUT = [5, 1, 4, 2, 3, 1, 5, 2, 4, 3];
   /** Somebody stands here, facing `yaw`. */
-  const stand = (x, y, z, yaw) => stands.push([x, y, z, yaw]);
+  const stand = (x, y, z, yaw, rail = false) => stands.push([x, y, z, yaw, (rail ? AT_RAIL : ABOUT)[stands.length % (rail ? 9 : 10)]]);
 
   // ── A house ──
   const walls = [PAINT.clay, PAINT.clay, PAINT.sand, PAINT.sand, PAINT.ochre, PAINT.rose, PAINT.pale, PAINT.umber];
@@ -92,16 +95,15 @@ export function createCity(walker) {
     } else if (what < 0.5) {
       f.paint(PAINT.timber);
       for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) f.box(a * w * 0.3, h, b * d * 0.26, 0.14, 2.4, 0.14);
-      f.paint(pick(cloths));
-      const c = (a, b, t) => v3(a * w * 0.36, h + 2.4 - t, b * d * 0.32);
-      f.quad(c(-1, 1, 0.3), c(1, 1, 0.3), c(1, -1, 0), c(-1, -1, 0), null, [[1, 0, 0, 0], [1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+      pick(cloths);
+      market.awning(f, 0, h + 2.42, -d * 0.27, w * 0.62, d * 0.54, 2);
     } else if (what < 0.62) {
       const a = v3(-w * 0.42, h + 2.2, d * 0.2), b = v3(w * 0.42, h + 2.2, d * 0.2);
       f.paint(PAINT.timber).box(a.x, h, a.z, 0.12, 2.3, 0.12).box(b.x, h, b.z, 0.12, 2.3, 0.12);
       f.paint(PAINT.rope).line(a, b, 0.02, 0.1);
       for (let k = 0; k < 4; k++) {
         const s = (k + 0.7) / 4.6 * w * 0.84 - w * 0.42, l = 0.9 + 0.7 * rng(), n = 0.32 + 0.2 * rng();
-        f.paint(pick(cloths)).quad(v3(s - n, h + 2.1 - l, d * 0.2), v3(s + n, h + 2.1 - l, d * 0.2), v3(s + n, h + 2.1, d * 0.2), v3(s - n, h + 2.1, d * 0.2), null, [[2, 0, 0, 0], [2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+        market.hung(f, s, h + 2.12, d * 0.2, 0, n * 2, l, pick(cloths));
       }
     } else if (what < 0.74) {
       f.paint(PAINT.bone).at(w * 0.15, h, -d * 0.1, 0, () => f.lathe([[1.1, 0.5], [1.1, 2.3], [0.7, 2.7], [0, 2.8]], 12));
@@ -112,21 +114,8 @@ export function createCity(walker) {
   }
 
   function palm(x, y, z, tall, size = 1) {
-    const lean = (rng() - 0.5) * 0.25 * tall, away = rng() * tau;
-    const top = v3(x + Math.cos(away) * lean, y + tall, z + Math.sin(away) * lean);
-    f.paint(PAINT.timber).tube([v3(x, y, z), v3(x + Math.cos(away) * lean * 0.35, y + tall * 0.5, z + Math.sin(away) * lean * 0.35), top], (t) => (0.3 - 0.12 * t) * size, 6);
-    for (let k = 0; k < 13; k++) {
-      const a = k * 2.4 + rng(), droop = 0.5 + 0.8 * rng(), long = (2.6 + rng()) * size;
-      let last = null;
-      f.paint(shaded(PAINT.leaf, 0.7 + 0.7 * rng()));
-      for (let i = 0; i <= 4; i++) {
-        const t = i / 4, r = long * t, c = v3(top.x + Math.cos(a) * r, top.y + 0.25 * size + long * (0.55 * t - droop * t * t), top.z + Math.sin(a) * r);
-        const w = 0.42 * size * Math.sin(Math.PI * (0.12 + 0.86 * t)), side = v3(-Math.sin(a) * w, -w * 0.5, Math.cos(a) * w), other = v3(Math.sin(a) * w, -w * 0.5, -Math.cos(a) * w);
-        const now = [v3().addVectors(c, side), c, v3().addVectors(c, other)];
-        if (last) for (const j of [0, 1]) f.quad(last[j], last[j + 1], now[j + 1], now[j], null, [[t - 0.25, 0, 0, 0], [t - 0.25, 0, 0, 0], [t, 0, 0, 0], [t, 0, 0, 0]]);
-        last = now;
-      }
-    }
+    for (let k = 0; k < 54; k++) rng(); // what a palm has always drawn: the houses after it depend on it
+    market.palm(f, x, y, z, tall, size);
   }
 
   /** `open`: columns of windows in front, behind and at each end. */
@@ -167,7 +156,8 @@ export function createCity(walker) {
     });
   }
   function awning(x, y, z, w, reach) {
-    f.paint(pick(cloths)).quad(v3(x - w / 2, y - 0.6, z + reach), v3(x + w / 2, y - 0.6, z + reach), v3(x + w / 2, y, z), v3(x - w / 2, y, z), null, [[1, 0, 0, 0], [1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+    pick(cloths);
+    market.awning(f, x, y, z, w, reach);
     f.paint(PAINT.timber).bar(v3(x - w / 2, y - 0.62, z + reach), v3(x - w / 2, y - 1.5, z), 0.07).bar(v3(x + w / 2, y - 0.62, z + reach), v3(x + w / 2, y - 1.5, z), 0.07);
   }
 
@@ -368,7 +358,7 @@ export function createCity(walker) {
     f.paint(PAINT.timber).tube([on(-3, 14.6), on(wide + 2.5, 17.7)], (t) => 0.62 - 0.25 * t, 8, true);
     f.tube([on(-2.5, tall * 0.785), on(wide * 0.9, tall * 1.035)], (t) => 0.55 - 0.3 * t, 8, true);
     const normal = v3(-dir.z, 0, dir.x), coat = shaded([0.42, 0.125, 0.05, KIND.sail], 0.85 + 0.3 * rng());
-    const nx = 12, ny = 18, P = (s, t) => v3().lerpVectors(corner.tack, corner.clew, s).lerp(v3().lerpVectors(corner.throat, corner.peak, s), t);
+    const nx = 16, ny = 42, P = (s, t) => { const a = s * (1 - 0.045 * Math.abs(Math.sin(t * Math.PI * 7)) * s); return v3().lerpVectors(corner.tack, corner.clew, a).lerp(v3().lerpVectors(corner.throat, corner.peak, a), t); };
     f.paint(coat);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]) => [a / nx, b / ny]);
@@ -449,6 +439,8 @@ export function createCity(walker) {
   f.paint(PAINT.iron).at(jib.x, jib.y + 13.2, jib.z, 0, () => f.under(new THREE.Matrix4().makeRotationX(Math.PI / 2), () => f.lathe([[0.7, -0.2], [0.55, 0], [0.7, 0.2]], 12)));
 
   // ── The high streets: stalls, jars, washing overhead, and who is about ──
+  const trade = [], about = dice(77);
+  let k_ = 0;
   for (const { levels, base } of hills) {
     const [from, to] = levels[1], y = base + LEVEL;
     for (const side of [1, -1]) {
@@ -456,31 +448,49 @@ export function createCity(walker) {
         const inner = side * (beamAt(x) - IN[1] + 0.7), outer = side * (beamAt(x) - IN[1] + 3.3), what = rng();
         const at = rng() < 0.6 ? inner : outer;
         if (what < 0.3) {
-          for (let k = 0; k < 3; k++) f.paint(pick([PAINT.rose, PAINT.umber, PAINT.clay])).at(x + k * 0.55 - 0.5, y, at + (rng() - 0.5) * 0.4, 0, () => { const s = 0.7 + 0.6 * rng(); f.lathe([[0.16 * s, 0], [0.32 * s, 0.32 * s], [0.26 * s, 0.7 * s], [0.13 * s, 0.86 * s], [0.18 * s, 0.98 * s]], 9); });
+          for (let k = 0; k < 3; k++) { rng(); market.jar(f, x + k * 0.58 - 0.5, y, at + (rng() - 0.5) * 0.4, 0.6 + 0.45 * rng()); }
         } else if (what < 0.5) {
-          f.paint(PAINT.timber).box(x, y, at, 1.9, 0.85, 0.8);
-          for (let k = 0; k < 5; k++) f.paint(pick([PAINT.saffron, PAINT.madder, PAINT.moss, PAINT.linen])).at(x - 0.75 + k * 0.38, y + 0.85, at, 0, () => f.lathe([[0.2, 0], [0.16, 0.12], [0, 0.22]], 7));
-        } else if (what < 0.62) palm(x, y, at, 1.6 + rng(), 0.42);
+          for (let k = 0; k < 5; k++) rng();
+          market.stall(f, x, y, at, at === inner ? side : -side);
+          trade.push([x, at, at === inner ? side : -side]);
+        } else if (what < 0.62) { for (let k = 0; k < 55; k++) rng(); market.shrub(f, x, y, at, 1.1 + 0.5 * (k_ = (k_ * 7 + 3) % 10) / 10); }
         else if (what < 0.8) stand(x, y, at, side > 0 === (at === inner) ? 0 : Math.PI);
         if (rng() < 0.2) {
           const h = y + 6 + 2 * rng(), a = v3(x, h, inner - side * 0.7), b = v3(x, h, outer + side * 0.8);
           f.paint(PAINT.rope).line(a, b, 0.02, 0.15);
           for (let k = 0; k < 3; k++) {
             const z = lerp(a.z, b.z, (k + 0.6) / 3.4), l = 1 + rng();
-            f.paint(pick(cloths)).quad(v3(x, h - 0.1 - l, z - 0.5), v3(x, h - 0.1 - l, z + 0.5), v3(x, h - 0.1, z + 0.5), v3(x, h - 0.1, z - 0.5), null, [[2, 0, 0, 0], [2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+            market.hung(f, x, h - 0.1, z, Math.PI / 2, 1, l, pick(cloths));
           }
         }
       }
+    }
+  }
+  // Buying, selling, and passing the time of day, clear of the middle of the
+  // way; a few walk along it.
+  for (const { levels, base } of hills) for (const side of [1, -1]) {
+    const [from, to] = levels[1], y = base + LEVEL;
+    for (const [x, at, toward] of trade) {
+      if (x < from || x > to || Math.sign(at) !== side) continue;
+      stand(x + 1.25, y, at, -Math.PI / 2 + (toward > 0 ? 0.6 : -0.6) * about());
+      if (about() < 0.8) stand(x - 0.8 + 1.2 * about(), y, at + toward * 0.7, toward > 0 ? Math.PI : 0);
+    }
+    for (let x = from + 3; x < to - 3; x += 2.6 + 2.4 * about()) {
+      const edge = about() < 0.5 ? 1 : -1, z = side * (beamAt(x) - IN[1] + 2 + edge * (1 + 0.2 * about()));
+      if (trade.some(([a, b]) => Math.hypot(a - x, b - z) < 1.7)) continue;
+      const along = about();
+      stand(x, y, z, along < 0.35 ? Math.PI / 2 : along < 0.7 ? -Math.PI / 2 : edge * side > 0 ? Math.PI : 0);
+      if (along > 0.7 && about() < 0.6) stand(x + 0.75, y, z, -Math.PI / 2 + 0.5);
     }
   }
   // At the rails, to see and be seen.
   for (let k = 0; k < 120; k++) {
     const x = -118 + 228 * rng(), side = rng() < 0.4 ? 1 : -1;
     if (Math.abs(x - HOIST) < 3 && side < 0) continue;
-    stand(x, deckAt(x), side * (beamAt(x) + 0.15 - 0.4 * rng()), side > 0 ? 0 : Math.PI);
+    stand(x, deckAt(x), side * (beamAt(x) + 0.15 - 0.4 * rng()), side > 0 ? 0 : Math.PI, true);
   }
   // And at the stern, where there is something to see.
-  for (let k = 0; k < 34; k++) if (rng() < 0.85) stand(-LENGTH - 2.8 + (k % 3) * 0.9 + 0.3 * rng(), 64.2, -19 + k * 1.15 + 0.5 * rng(), -Math.PI / 2 + (rng() - 0.5) * 0.7);
+  for (let k = 0; k < 34; k++) if (rng() < 0.85) stand(-LENGTH - 2.8 + (k % 3) * 0.9 + 0.3 * rng(), 64.2, -19 + k * 1.15 + 0.5 * rng(), -Math.PI / 2 + (rng() - 0.5) * 0.7, k % 3 === 0);
   for (const a of [0.9, 2.3, 4]) { const p = SPOTS.gallery(a, 7); stand(p.x, p.y - 0.1, p.z, Math.PI / 2 - a); }
 
   return { lights, stands, stacks };
