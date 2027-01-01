@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { AIR, GROUND, TILE } from "./air.js";
+import { CONTACTS, AIR, GROUND, TILE } from "./air.js";
 import { createPasses } from "./gl.js";
 import { SUN_AZIMUTH } from "./light.js";
 
@@ -99,7 +99,19 @@ const VERTEX = /* glsl */`
 const FRAGMENT = /* glsl */`
   ${AIR}
   uniform vec2 uWind; // how hard it blows along the sand, and how much the ground shakes
+  uniform vec4 uContact[${CONTACTS}], uContactZone;
   varying vec3 vWorld;
+  // What feet, bellies and hems keep of the sky from the sand beneath them.
+  float openTo(vec3 w, vec3 n) {
+    if (distance(w, uContactZone.xyz) > uContactZone.w) return 1.;
+    float open = 1.;
+    for (int i = 0; i < ${CONTACTS}; i++) {
+      vec3 to = uContact[i].xyz - w;
+      float far = dot(to, to), r = uContact[i].w * uContact[i].w;
+      open *= 1. - .92 * clamp(r * max(dot(n, to), 0.) / (far * sqrt(far) + 1e-4), 0., 1.);
+    }
+    return open;
+  }
   void main() {
     vec2 q = vWorld.xz + uGround.xy;
     vec4 d = texture2D(uDunes, q / ${TILE.toFixed(1)}) * swell(q);
@@ -148,7 +160,8 @@ const FRAGMENT = /* glsl */`
     float face = dot(n, uSun), eye = max(dot(n, view), 0.);
     // Rough ground stays bright at a grazing angle, looking away from the sun.
     float flat_ = max(face, 0.) * (1. + .55 * (1. - eye) * max(-dot(view, uSun) * -1., 0.));
-    vec3 col = albedo * (skylight(n) + (uLight * flat_ * sunny + lamplight(vWorld, n)) * .3183);
+    float open = openTo(vWorld, vec3(0., 1., 0.));
+    vec3 col = albedo * (skylight(n) * open + (uLight * flat_ * sunny + lamplight(vWorld, n) * open) * .3183);
     // Looking into the light, every grain on the near side of a crest shines.
     float into = max(dot(-view, uSun), 0.);
     float sheen = pow(clamp(1. - eye, 0., 1.), 4.) * into * into * into;

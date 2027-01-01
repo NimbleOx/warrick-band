@@ -102,3 +102,19 @@ test("no foot is snatched up or thrown: a leg that size cannot move faster than 
     }
   }
 });
+
+test("a foot eases out of the sand and back into it, with no jump between frames", () => {
+  for (const pattern of [[0, 4, 8, 12], [0, 10], [0, 3, 6, 8, 11, 14]]) {
+    const kicks = Array.from({ length: 24 * pattern.length }, (_, i) => ({ start: Math.floor(i / pattern.length) * 16 + pattern[i % pattern.length], velocity: 0.9 }));
+    const gait = createGait(footfalls(kicks, 24, sps), 24, sps);
+    let was = null, rising = null;
+    for (let step = 64; step < 320; step += 1 / 60 / sps) {
+      const now = gait.pose(step).map(({ lift, press }) => 14 * lift - 2.4 * press);
+      const rise = was && now.map((y, leg) => (y - was[leg]) * 60);
+      // Leaving the ground it gathers speed a little at a time; only a landing is sudden.
+      if (rising) rise.forEach((v, leg) => { if (v > 0) assert.ok(v - Math.max(0, rising[leg]) < 4.5, `leg ${leg} at ${step}: ${v}`); });
+      was = now;
+      rising = rise;
+    }
+  }
+});

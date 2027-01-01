@@ -62,17 +62,6 @@ test("the sun goes down through the whole song and the stars come out at the end
   assert.ok(story(0).black === 0 && story(170 * 16).black === 0 && story(176 * 16).black === 1);
 });
 
-test("lines come one at a time and fade in and out", () => {
-  const story = plan(hull, 176);
-  assert.equal(story.lines.length, 5);
-  story.lines.forEach((l, i) => {
-    assert.ok(l.to > l.from + 1);
-    if (i) assert.ok(l.from > story.lines[i - 1].to);
-    assert.equal(story(l.from * 16).shown, 0);
-    assert.ok(story((l.from + l.to) * 8).shown > 0.95);
-  });
-});
-
 test("untyped sections are read from how busy they are", () => {
   const info = { bpm: 128, length: 80, sections: [{ name: "Signal", start: 0 }, { name: "Relay", start: 8 }, { name: "Open Water", start: 40 },
     { name: "High Tide", start: 48 }, { name: "Shore", start: 72 }] };

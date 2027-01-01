@@ -5,6 +5,7 @@ export const LAMPS = 8;
 export const TILE = 4096; // metres before the dune field repeats
 
 /** The light and the air, shared by every material in the scene. Distances are metres. */
+export const CONTACTS = 24;
 export function createAir(noise) {
   return {
     uSun: { value: v3(1, 0.1, 0) },
@@ -21,6 +22,8 @@ export function createAir(noise) {
     uGround: { value: new THREE.Vector4() }, // what to add to x and z to stand on the baked field; the sun's height as a tangent (w)
     uShadow: { value: null }, uShadowMatrix: { value: new THREE.Matrix4() },
     uCloseShadow: { value: null }, uCloseMatrix: { value: new THREE.Matrix4() }, uShaded: { value: 0 },
+    uContact: { value: Array.from({ length: CONTACTS }, () => new THREE.Vector4(0, -1e4, 0, 0)) }, // what stands close over the sand: where, and how big
+    uContactZone: { value: new THREE.Vector4(0, -1e4, 0, 0) },
     uLampAt: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -1e4, 0, 1)) }, // where, and how far it carries
     uLampLight: { value: Array.from({ length: LAMPS }, () => new THREE.Color(0, 0, 0)) },
     uPixel: { value: 800 }, // pixels per metre, one metre away
@@ -30,6 +33,14 @@ export function createAir(noise) {
 export const NOISE = /* glsl */`
   uniform sampler2D uNoise;
   float hash11(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+  float dot12(vec2 p) { vec3 q = fract(p.xyx * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  float noise3(vec3 p) {
+    vec3 i = floor(p), f = fract(p), w = f * f * (3. - 2. * f);
+    vec2 a = i.xy + i.z * vec2(37., 17.), b = a + vec2(37., 17.);
+    vec4 lo = vec4(dot12(a), dot12(a + vec2(1., 0.)), dot12(a + vec2(0., 1.)), dot12(a + 1.)), hi = vec4(dot12(b), dot12(b + vec2(1., 0.)), dot12(b + vec2(0., 1.)), dot12(b + 1.));
+    vec4 m = mix(lo, hi, w.z);
+    return mix(mix(m.x, m.y, w.x), mix(m.z, m.w, w.x), w.y);
+  }
   float noise2(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3. - 2. * f);

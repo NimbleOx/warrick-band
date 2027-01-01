@@ -11,6 +11,45 @@ import { FEET } from "./walker.js";
 // its age, so a seek finds it mid-air.
 const MOST = 900;
 
+/**
+ * A white stork on the wing, flying toward +x: a slim body with the neck and
+ * legs held out straight, white arms to the wings and black hands, the last
+ * feathers spread like fingers. Metres, before it is scaled.
+ */
+function storkShape() {
+  const P = [], N = [], T = [], white = [0.72, 0.67, 0.6], black = [0.03, 0.028, 0.03], red = [0.5, 0.11, 0.04];
+  const tri = (a, b, c, tone, n) => { for (const [i, p] of [a, b, c].entries()) { P.push(...p); N.push(...(n?.[i] ?? [0, 1, 0])); T.push(...tone); } };
+  const spine = [[1.02, 0.03, 0.004, red], [0.78, 0.045, 0.014, red], [0.76, 0.05, 0.032, white], [0.69, 0.052, 0.038, white], [0.6, 0.03, 0.024, white], [0.42, 0.01, 0.03, white], [0.28, 0.005, 0.066, white], [0.1, 0, 0.096, white], [-0.12, 0, 0.09, white], [-0.32, 0.01, 0.055, white], [-0.42, 0.015, 0.03, white], [-0.44, -0.01, 0.014, red], [-0.9, 0, 0.01, red], [-0.98, 0, 0.002, red]];
+  const ring = ([x, y, r], k) => { const a = k / 8 * Math.PI * 2; return [[x, y + r * Math.sin(a), r * Math.cos(a)], [0, Math.sin(a), Math.cos(a)]]; };
+  for (let i = 1; i < spine.length; i++) for (let k = 0; k < 8; k++) {
+    const [a, an] = ring(spine[i - 1], k), [b, bn] = ring(spine[i - 1], k + 1), [c, cn] = ring(spine[i], k + 1), [d, dn] = ring(spine[i], k);
+    tri(a, b, c, spine[i][3], [an, bn, cn]); tri(a, c, d, spine[i][3], [an, cn, dn]);
+  }
+  for (let k = -2; k < 3; k++) tri([-0.3, 0.03, k * 0.018], [-0.62 + 0.02 * k * k, 0.02, k * 0.062 - 0.035], [-0.62 + 0.02 * k * k, 0.02, k * 0.062 + 0.035], white);
+  for (const s of [-1, 1]) {
+    // Leading and trailing edge at each step out along the wing; the trailing feathers are black.
+    const wing = [[0.05, 0.2, -0.2], [0.35, 0.235, -0.2], [0.65, 0.25, -0.18], [0.95, 0.245, -0.17], [1.15, 0.2, -0.17]];
+    for (let i = 1; i < wing.length; i++) {
+      const [z0, f0, b0] = wing[i - 1], [z1, f1, b1] = wing[i], m0 = f0 + (b0 - f0) * 0.52, m1 = f1 + (b1 - f1) * 0.52, y = (x, f) => 0.03 - 0.16 * (x - f + 0.09) ** 2, at = (x, z, f) => [x, y(x, f), z * s];
+      tri(at(f0, z0, f0), at(f1, z1, f1), at(m1, z1, f1), i > 3 ? black : white); tri(at(f0, z0, f0), at(m1, z1, f1), at(m0, z0, f0), i > 3 ? black : white);
+      for (let k = 0; k < 3; k++) {
+        // Flight feathers, each a little apart from the next at its tip.
+        const u = k / 3, v = (k + 1) / 3, l = (a, b, t) => a + (b - a) * t, c = (u + v) / 2;
+        tri(at(l(m0, m1, u), l(z0, z1, u), l(f0, f1, u)), at(l(m0, m1, v), l(z0, z1, v), l(f0, f1, v)), at(l(b0, b1, v) + 0.012, l(z0, z1, v), l(f0, f1, v)), black);
+        tri(at(l(m0, m1, u), l(z0, z1, u), l(f0, f1, u)), at(l(b0, b1, v) + 0.012, l(z0, z1, v), l(f0, f1, v)), at(l(b0, b1, c) - 0.02, l(z0, z1, c) - 0.01, l(f0, f1, c)), black);
+      }
+    }
+    for (let k = 0; k < 7; k++) {
+      const a = 0.16 + k * 0.2, long = 0.56 - 0.02 * k, root = [0.15 - k * 0.045, 0.02, (1.12 - 0.008 * k) * s], dx = Math.sin(0.42 - a), dz = Math.cos(0.42 - a), w = 0.028, mid = [root[0] + dx * long * 0.6, 0.025, root[2] + s * dz * long * 0.6], tip = [root[0] + dx * long, 0.03, root[2] + s * dz * long];
+      const l = [mid[0] + dz * w, mid[1], mid[2] - s * dx * w], m = [mid[0] - dz * w, mid[1], mid[2] + s * dx * w];
+      tri([root[0] + 0.03, root[1], root[2]], l, m, black); tri([root[0] + 0.03, root[1], root[2]], m, [root[0] - 0.03, root[1], root[2]], black); tri(l, tip, m, black);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("tone", new THREE.Float32BufferAttribute(T, 3));
+  return g;
+}
+
 export function createDust({ scene, over, air, depth, DEPTH, walker, city }) {
   const quad = new THREE.PlaneGeometry(2, 2);
   const geometry = new THREE.InstancedBufferGeometry();
@@ -94,18 +133,31 @@ export function createDust({ scene, over, air, depth, DEPTH, walker, city }) {
     Object.assign(list[used++] ??= {}, { x, y, z, size, turn, seed, opacity, r, g, b, glow, stretch });
   };
 
-  // ── Birds: a pair of wings each, wheeling about the tower ──
+  // ── Birds: storks, wheeling about the tower ──
   const rng = dice(41), BIRDS = 46;
-  const wing = new THREE.BufferGeometry();
-  wing.setAttribute("position", new THREE.Float32BufferAttribute([0.35, 0, 0, -0.3, 0, 0, -0.1, 0.05, 0.75, -0.3, 0, 0, -0.42, 0.02, 0.62, -0.1, 0.05, 0.75, -0.1, 0.05, 0.75, -0.42, 0.02, 0.62, -0.5, -0.02, 1.6], 3));
-  const birds = new THREE.InstancedMesh(wing, new THREE.ShaderMaterial({
+  const beat = new THREE.InstancedBufferAttribute(new Float32Array(BIRDS), 1).setUsage(THREE.DynamicDrawUsage), stork = storkShape();
+  stork.setAttribute("beat", beat);
+  const birds = new THREE.InstancedMesh(stork, new THREE.ShaderMaterial({
     side: THREE.DoubleSide, uniforms: air,
-    vertexShader: "varying vec3 w; void main() { vec4 p = modelMatrix * instanceMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
-    fragmentShader: `varying vec3 w;\n${AIR}\nvoid main() { gl_FragColor = vec4(vec3(.035, .028, .025) * (skylight(vec3(0., 1., 0.)) + uLight * .15) + lamplight(w, vec3(0., 1., 0.)) * .02, 1.); }`,
-  }), BIRDS * 2);
+    vertexShader: `
+      attribute vec3 tone; attribute float beat; varying vec3 w, c, n;
+      void main() {
+        // The arm of the wing leads; the hand follows it, and bends up at the tip.
+        vec3 p = position, m = normal; float z = abs(p.z), side = sign(p.z), inner = beat * .8, outer = beat * 1.5 - .18 * cos(beat * 2.) + .2;
+        if (z > .1) {
+          float a = min(z, .95) - .1, b = max(0., z - .95), bend = z > .95 ? outer : inner;
+          p.y += a * sin(inner) + b * sin(outer) + .12 * b * b; p.z = side * (.1 + a * cos(inner) + b * cos(outer));
+          m = vec3(m.x, m.y * cos(bend), -side * m.y * sin(bend));
+        }
+        vec4 at = modelMatrix * instanceMatrix * vec4(p, 1.);
+        w = at.xyz; c = tone; n = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * m);
+        gl_Position = projectionMatrix * viewMatrix * at;
+      }`,
+    fragmentShader: `varying vec3 w, c, n;\n${AIR}\nvoid main() { vec3 m = normalize(n) * (gl_FrontFacing ? 1. : -1.); gl_FragColor = vec4(inHaze(lit(c, m, w, .4, 1.), w), 1.); }`,
+  }), BIRDS);
   birds.frustumCulled = false;
   scene.add(birds);
-  const flock = Array.from({ length: BIRDS }, () => ({ phase: rng() * tau, radius: 26 + 90 * rng(), height: 130 + 95 * rng(), speed: 0.16 + 0.12 * rng(), flap: 5 + 4 * rng(), size: 1 + 0.5 * rng() }));
+  const flock = Array.from({ length: BIRDS }, () => ({ phase: rng() * tau, radius: 26 + 90 * rng(), height: 130 + 95 * rng(), speed: 0.1 + 0.07 * rng(), flap: 3.4 + 1.2 * rng(), size: 1.25 + 0.4 * rng() }));
 
   // ── Prints ──
   const PRINTS = LEGS * 5 + 160;
@@ -179,11 +231,11 @@ export function createDust({ scene, over, air, depth, DEPTH, walker, city }) {
       if (lift > 0 && swing < 0.8) {
         for (let k = 0; k < 6; k++) {
           const seed = hash(ordinal * 3.3 + leg + k), fall = (time * 0.9 + seed) % 1, a = seed * 40;
-          puff(pad.x + Math.cos(a) * 9, pad.y - 2 - fall * Math.max(2, pad.y - at.y) * 0.95, pad.z + Math.sin(a) * 9, 2.4 + 5 * fall, a, seed, 0.4 * (1 - swing / 0.8) * (1 - fall), ...sand);
+          puff(pad.x + Math.cos(a) * 9, pad.y - 2 - fall * Math.max(2, pad.y - at.y) * 0.95, pad.z + Math.sin(a) * 9, 2.4 + 5 * fall, a, seed, 0.4 * Math.min(1, swing / 0.15) * (1 - swing / 0.8) * (1 - fall), ...sand);
         }
       }
       for (const [since, power, where, id] of [[age, weight, at, ordinal], [beforeAge, beforeWeight, before, ordinal - 1000]]) {
-        if (!(since < 9) || (since === age && lift > 0)) continue;
+        if (!(since < 9)) continue;
         const fade = Math.min(1, since / 0.09) * Math.exp(-since / 2.9);
         for (let k = 0; k < 13; k++) {
           const seed = hash(id * 13.7 + leg * 3.1 + k), a = (k / 13 + seed) * tau, low = k < 9;
@@ -253,12 +305,12 @@ export function createDust({ scene, over, air, depth, DEPTH, walker, city }) {
       const bird = flock[i], a = bird.phase + time * bird.speed * (calm ? 0.3 : 1);
       const r = bird.radius * (1 + 0.2 * Math.sin(a * 2.3 + i));
       p.set(-60 + r * Math.cos(a), bird.height + 14 * Math.sin(a * 1.7 + i), r * Math.sin(a) * 0.8);
-      const glide = Math.max(0, Math.sin(a * 5 + i)), beat = Math.sin(time * bird.flap + i) * 0.7 * glide + 0.18;
-      for (const side of [0, 1]) {
-        q.setFromEuler(e.set(side ? beat : -beat, -a - Math.PI / 2, 0, "YXZ"));
-        birds.setMatrixAt(i * 2 + side, m.compose(p, q, s.set(1, 1, side ? -1 : 1).multiplyScalar(aloft * bird.size * 1.5)));
-      }
+      // A few slow beats, then a long glide, banked into the turn.
+      const work = THREE.MathUtils.smoothstep(Math.sin(a * 4 + i * 1.7), 0.1, 0.6);
+      beat.setX(i, 0.16 + work * 0.5 * Math.sin(time * bird.flap + i));
+      birds.setMatrixAt(i, m.compose(p, q.setFromEuler(e.set(0.3 + 0.12 * Math.sin(a * 3), -a - Math.PI / 2, 0.05 * Math.cos(a * 1.7 + i), "YXZ")), s.setScalar(aloft * bird.size)));
     }
+    beat.needsUpdate = true;
     birds.instanceMatrix.needsUpdate = true;
 
     // Prints: where each foot has stood, and any trail the shot asks for.
@@ -272,8 +324,8 @@ export function createDust({ scene, over, air, depth, DEPTH, walker, city }) {
       prints.setMatrixAt(laid++, m.compose(p.set(x, y + 0.02 + size * 0.012, z), q, s.set(size * long, 1, size)));
     };
     for (let leg = 0; leg < LEGS; leg++) {
-      const { x, lift, trail, beforeAt } = legs[leg], side = leg & 1 ? -1 : 1, hip = -100 + 40 * (leg >> 1);
-      for (const ahead of [lift > 0 ? NaN : x, beforeAt, ...trail]) if (Number.isFinite(ahead) && hip + ahead > -900) lay(hip + ahead, side * FEET, 15.5);
+      const { planted, trail, beforeAt } = legs[leg], side = leg & 1 ? -1 : 1, hip = -100 + 40 * (leg >> 1);
+      for (const ahead of [planted, beforeAt, ...trail]) if (Number.isFinite(ahead) && hip + ahead > -900) lay(hip + ahead, side * FEET, 15.5);
     }
     for (const [x, z, size, yaw, long] of tracks) lay(x, z, size, yaw, long);
     prints.count = laid;

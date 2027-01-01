@@ -64,14 +64,6 @@ export const ACTS = {
   answered: { must: ["answer", "recede"], last: "recede", reel: ["quarter", "flank", "aerial"] },
 };
 
-export const LINES = {
-  bones: "The great cities walk the sand by one another’s light.",
-  crest: "One has been dark for a hundred years.",
-  met: "She had carried a single flame across the desert to it.",
-  lull: "Then the wind stopped.",
-  answered: "And far off, something answered.",
-};
-
 /** plan(info, bars, busy) → story(step, calm): everything a frame needs to know. */
 export function plan(info, bars, busy = null) {
   const loop = !info.length;
@@ -193,18 +185,6 @@ export function plan(info, bars, busy = null) {
     ? [[0, 5], [aboard, 4.4], [climax, 1.7], [climax + (bars - climax) * 0.5, 2.8], [bars, 5]]
     : [[0, 7.6], [met, 6.4], [aboard, 5.6], [lull, 3.5], [climax, 1.9], [clear, 1.15], [clear + (outro - clear) * 0.55, -1.5], [outro, -3.3], [bars, -8.2]];
 
-  const lines = [];
-  const say = (name, from, seconds = 6) => lines.push({ text: LINES[name], from, to: from + inBars(seconds) });
-  const at = (name) => shots.find((s) => s.name === name)?.from;
-  if (at("bones") != null) say("bones", inBars(1.4));
-  if (at("crest") != null) say("crest", at("crest") + inBars(1));
-  say("met", met + inBars(0.8));
-  say("lull", lull + inBars(1), 4.5);
-  if (!loop) say("answered", (at("answer") ?? outro) + inBars(at("answer") != null ? 2.2 : 1), 6);
-  // One line at a time.
-  lines.sort((a, b) => a.from - b.from);
-  lines.forEach((line, i) => { if (lines[i + 1]) line.to = Math.min(line.to, lines[i + 1].from - inBars(0.4)); });
-
   function story(step, calm = false) {
     const lap = bars * 16;
     const bar = (loop ? step - Math.floor(step / lap) * lap : clamp(step, 0, lap)) / 16;
@@ -216,8 +196,6 @@ export function plan(info, bars, busy = null) {
       if (s.role === "still") still = Math.max(still, smooth(when, s.start - inBars(1.5), s.start + inBars(3)) * (1 - smooth(when, s.end - inBars(3), s.end + inBars(1.5))));
     }
     const brewing = smooth(when, lull - inBars(3), climax - lead) * (1 - smooth(when, out, out + inBars(9)));
-    const line = calm ? null : lines.find((l) => bar >= l.from && bar < l.to);
-    const shown = line ? smooth(bar, line.from, line.from + inBars(1.1)) * (1 - smooth(bar, line.to - inBars(1.2), line.to)) : 0;
     const wall = along(front, when);
     return {
       bar, act: shot.act, shot: shot.name, take: shot.take ?? 0, cut: shot.from, length: shot.to - shot.from,
@@ -235,8 +213,7 @@ export function plan(info, bars, busy = null) {
       // Down to black at the very end. (Not up from it at the start: that is
       // the picture people see before they press Play.)
       black: loop || calm ? 0 : smooth(bar, bars - inBars(3), bars - inBars(0.4)),
-      line: line?.text ?? "", shown,
     };
   }
-  return Object.assign(story, { shots, lines, turns: { met, aboard, lull, lead, half, climax, out, clear, outro } });
+  return Object.assign(story, { shots, turns: { met, aboard, lull, lead, half, climax, out, clear, outro } });
 }

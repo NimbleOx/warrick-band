@@ -24,7 +24,7 @@ export const towerRadius = (y) => lerp(TOWER.wide, TOWER.narrow, ((y - TOWER.bas
 // Places in the city where the story happens, in the hull's frame.
 export const SPOTS = {
   /** Along the high street on the sunny side: u from the stern end to the works. */
-  street: (u) => { const x = lerp(-103, -36, u); return v3(x, deckAt(-70) + LEVEL + 0.12, -(beamAt(x) - 13)); },
+  street: (u) => { const x = lerp(-103, -36, u); return v3(x, deckAt(-70) + LEVEL + 0.01, -(beamAt(x) - 13)); },
   /** Round and up the outside of the beacon tower. */
   stair: (u) => {
     const y = lerp(TOWER.base, TOWER.top, u), a = u * TOWER.turns * tau + 0.6, r = towerRadius(y) + 1.05;

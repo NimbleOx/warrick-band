@@ -3,7 +3,7 @@ import { tau, v3 } from "./gl.js";
 
 // What a surface is made of. matter.js knows how each one weathers.
 export const KIND = {
-  plaster: 0, trim: 1, timber: 2, iron: 3, brass: 4, cloth: 5, sail: 6, leaf: 7, rope: 8, soot: 9, skin: 10, glass: 11, hide: 12, wreck: 13, paper: 14, straw: 15,
+  plaster: 0, trim: 1, timber: 2, iron: 3, brass: 4, cloth: 5, sail: 6, leaf: 7, rope: 8, soot: 9, skin: 10, glass: 11, hide: 12, wreck: 13, paper: 14, straw: 15, eye: 16, woven: 17, flesh: 18, hair: 19, felt: 20, wool: 21,
 };
 const paint = (kind, r, g, b) => [r, g, b, KIND[kind]];
 export const PAINT = {
@@ -28,10 +28,10 @@ export const shaded = ([r, g, b, k], s) => [r * s, g * s, b * s, k];
  * and where on it. Everything is placed through the current matrix.
  */
 export function forge() {
-  const P = [], N = [], S = [], C = [];
+  const P = [], N = [], S = [], C = [], B = [], W = [];
   const stack = [new THREE.Matrix4()];
   const p = v3(), n = v3(), e1 = v3(), e2 = v3(), m3 = new THREE.Matrix3();
-  let top = stack[0], coat = PAINT.clay, cue = [0, 0, 0, 0];
+  let top = stack[0], coat = PAINT.clay, cue = [0, 0, 0, 0], rig = null, near = false;
   m3.getNormalMatrix(top);
 
   function vertex(at, normal, c = cue) {
@@ -39,7 +39,12 @@ export function forge() {
     n.copy(normal).applyMatrix3(m3).normalize();
     P.push(p.x, p.y, p.z);
     N.push(n.x, n.y, n.z);
-    S.push(coat[0], coat[1], coat[2], coat[3]);
+    const c4 = typeof coat === "function" ? (near ? coat(at.x, at.y, at.z, normal) : coat(p.x, p.y, p.z, n)) : coat;
+    S.push(c4[0], c4[1], c4[2], c4[3]);
+    if (rig) {
+      const held = rig(p.x, p.y, p.z);
+      for (let k = 0; k < 4; k++) B.push(held[k * 2] ?? 0), W.push(held[k * 2 + 1] ?? 0);
+    }
     C.push(c[0], c[1], c[2], c[3]);
   }
   const face = v3();
@@ -54,9 +59,22 @@ export function forge() {
     tri(a, b, c, normals && [normals[0], normals[1], normals[2]], cues && [cues[0], cues[1], cues[2]]);
     tri(a, c, d, normals && [normals[0], normals[2], normals[3]], cues && [cues[0], cues[2], cues[3]]);
   }
+  /** Many quads over shared points, [x, y, z, nx, ny, nz, how loose]: each point is worked out once. */
+  function shell(points, quads, loose) {
+    const first = P.length / 3, made = [[], [], [], [], [], []], lists = [P, N, S, C, B, W];
+    for (const q of points) vertex(e1.set(q[0], q[1], q[2]), e2.set(q[3], q[4], q[5]), loose ? (q[6].length ? q[6] : [q[6], 0, 0, 0]) : cue);
+    lists.forEach((list, l) => { const from = first * (l < 2 ? 3 : 4); made[l] = list.slice(from); list.length = Math.min(from, list.length); });
+    const put = (i) => {
+      for (let l = 0; l < 6; l++) { if (!made[l].length) continue; const n = l < 2 ? 3 : 4; for (let c = 0; c < n; c++) lists[l].push(made[l][i * n + c]); }
+    };
+    for (let i = 0; i < quads.length; i += 4) put(quads[i]), put(quads[i + 1]), put(quads[i + 2]), put(quads[i]), put(quads[i + 2]), put(quads[i + 3]);
+  }
   const f = {
-    P, N, S, C, tri, quad,
-    paint(next) { coat = next; return f; },
+    P, N, S, C, B, W, tri, quad, shell,
+    /** A colour, or a function of place and normal that gives one; `local` if it means places inside the moved frame. */
+    paint(next, local = false) { coat = next; near = local; return f; },
+    /** What moves with which bone: a function of place that gives up to four pairs of bone and weight, which add up to 1. */
+    rig(next) { rig = next; return f; },
     cue(next) { cue = next; return f; },
     /** Work inside a moved frame: position, yaw about y, and optional pitch (z) and roll (x). */
     at(x, y, z, yaw, build, pitch = 0, roll = 0, scale = 1) {
@@ -172,14 +190,38 @@ export function forge() {
       return f;
     },
     get triangles() { return P.length / 9; },
-    geometry(ao = null) {
+    /** One geometry. `weld` shares the corners that agree, for dense skins. */
+    geometry(ao = null, weld = false) {
       const g = new THREE.BufferGeometry();
-      const kind = new Float32Array(S);
-      for (let i = 0; i < kind.length / 4; i++) kind[i * 4 + 3] += ao ? 0.04 + 0.92 * ao[i] : 0.96;
-      g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
-      g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(N), 3));
-      g.setAttribute("paint", new THREE.BufferAttribute(kind, 4));
-      g.setAttribute("cue", new THREE.BufferAttribute(new Float32Array(C), 4));
+      const count = P.length / 3, lists = { position: [P, 3], normal: [N, 3], paint: [S, 4], cue: [C, 4] };
+      if (B.length) Object.assign(lists, { skinIndex: [B, 4], skinWeight: [W, 4] });
+      let keep = null;
+      if (weld) {
+        // Corners made from the same point are exactly equal, so compare bits.
+        const where = new Float32Array(P), facing = new Float32Array(N), a = new Int32Array(where.buffer), b = new Int32Array(facing.buffer);
+        const size = 2 ** Math.ceil(Math.log2(count * 2 + 2)), table = new Int32Array(size).fill(-1), index = new Uint32Array(count);
+        keep = [];
+        for (let i = 0; i < count; i++) {
+          const o = i * 3;
+          let h = Math.imul(a[o], 73856093) ^ Math.imul(a[o + 1], 19349663) ^ Math.imul(a[o + 2], 83492791) ^ Math.imul(b[o], 2654435761) ^ Math.imul(b[o + 2], 1597334677);
+          h = (h ^ (h >>> 15)) & (size - 1);
+          for (;;) {
+            const j = table[h];
+            if (j < 0) { table[h] = i; index[i] = keep.length; keep.push(i); break; }
+            const q = j * 3;
+            if (a[q] === a[o] && a[q + 1] === a[o + 1] && a[q + 2] === a[o + 2] && b[q] === b[o] && b[q + 1] === b[o + 1] && b[q + 2] === b[o + 2] && S[j * 4] === S[i * 4] && S[j * 4 + 3] === S[i * 4 + 3]) { index[i] = index[j]; break; }
+            h = (h + 1) & (size - 1);
+          }
+        }
+        g.setIndex(new THREE.BufferAttribute(index, 1));
+      }
+      for (const [name, [from, n]] of Object.entries(lists)) {
+        const to = new Float32Array((keep ? keep.length : count) * n);
+        if (keep) keep.forEach((i, k) => { for (let c = 0; c < n; c++) to[k * n + c] = from[i * n + c]; });
+        else to.set(from);
+        if (name === "paint") for (let i = 0; i < to.length / 4; i++) to[i * 4 + 3] += ao ? 0.04 + 0.92 * ao[keep ? keep[i] : i] : 0.96;
+        g.setAttribute(name, new THREE.BufferAttribute(to, n));
+      }
       return g;
     },
   };
@@ -189,7 +231,8 @@ export function forge() {
 /**
  * How open to the sky each vertex is. The whole city is dropped into a grid
  * of two-metre cells, the grid is blurred, and each vertex looks at how full
- * it is a little way out along its normal.
+ * it is a little way out along its normal. Figures use cells of a few
+ * centimetres, read smoothly.
  */
 export function occlusion({ P, N }, cell = 2) {
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
@@ -207,7 +250,7 @@ export function occlusion({ P, N }, cell = 2) {
   for (let t = 0; t < P.length; t += 9) {
     const ux = P[t + 3] - P[t], uy = P[t + 4] - P[t + 1], uz = P[t + 5] - P[t + 2], vx = P[t + 6] - P[t], vy = P[t + 7] - P[t + 1], vz = P[t + 8] - P[t + 2];
     const area = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
-    const n = Math.min(400, Math.max(1, Math.round(area / 2.2)));
+    const n = Math.min(400, Math.max(1, Math.round(area / (0.55 * cell * cell))));
     for (let i = 0; i < n; i++) {
       let a = (i + 0.5) / n, b = (i * 0.618034 + 0.31) % 1;
       if (a + b > 1) { a = 1 - a; b = 1 - b; }
@@ -234,10 +277,17 @@ export function occlusion({ P, N }, cell = 2) {
     const i = Math.round((x - from[0]) / cell - 0.5), j = Math.round((y - from[1]) / cell - 0.5), k = Math.round((z - from[2]) / cell - 0.5);
     return i < 0 || j < 0 || k < 0 || i >= sx || j >= sy || k >= sz ? 0 : g[(k * sy + j) * sx + i];
   };
-  const out = new Float32Array(P.length / 3);
+  const between = (g, x, y, z) => {
+    const u = (x - from[0]) / cell - 0.5, v = (y - from[1]) / cell - 0.5, w = (z - from[2]) / cell - 0.5, i = Math.floor(u), j = Math.floor(v), k = Math.floor(w);
+    if (i < 0 || j < 0 || k < 0 || i + 1 >= sx || j + 1 >= sy || k + 1 >= sz) return 0;
+    const at = (k * sy + j) * sx + i, a = u - i, b = v - j, c = w - k;
+    const row = (o) => g[o] * (1 - a) + g[o + 1] * a, sheet = (o) => row(o) * (1 - b) + row(o + sx) * b;
+    return sheet(at) * (1 - c) + sheet(at + sx * sy) * c;
+  };
+  const out = new Float32Array(P.length / 3), look = cell < 1 ? between : read, s = cell / 2;
   for (let i = 0; i < out.length; i++) {
     const [x, y, z, a, b, c] = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2]];
-    const full = 1.15 * read(near, x + a * 3, y + b * 3 + 0.6, z + c * 3) + 2.6 * read(far, x + a * 9, y + b * 9 + 3, z + c * 9);
+    const full = 1.15 * look(near, x + a * 3 * s, y + (b * 3 + 0.6) * s, z + c * 3 * s) + 2.6 * look(far, x + a * 9 * s, y + (b * 9 + 3) * s, z + c * 9 * s);
     out[i] = Math.max(0.12, Math.exp(-1.25 * full));
   }
   return out;
