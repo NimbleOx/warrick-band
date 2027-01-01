@@ -1,9 +1,11 @@
 import * as THREE from "three";
 import { tau, v3 } from "./gl.js";
-import { BONE_COUNT, farCamel, fineCamel, poseCamel } from "./camel.js";
+import { BONE_COUNT, poseCamel } from "./camel.js";
 import { forge, PAINT } from "./kit.js";
-import { GRIP, HER, lamplighter, lantern, staff } from "./lamplighter.js";
-import { folk, KINDS } from "./townsfolk.js";
+import { GRIP, HER } from "./lamplighter.js";
+import { COARSE } from "./sculpt.js";
+import { FIGURES } from "./studio.js";
+import { KINDS } from "./townsfolk.js";
 
 // Everyone in the story: the lamplighter with her flame, the beasts that
 // carry her oil, the riders who walk beside the city, and the people at its
@@ -30,11 +32,11 @@ export function createPeople(solid, matter, city, walker) {
     bones[name] = b;
   }
   const { hips, torso } = bones, rest = hips.position.y, lampHook = new THREE.Group(), pole = new THREE.Group();
-  bones.foreL.add(lampHook.add(mesh(lantern())));
-  bones.foreR.add(pole.add(mesh(staff())));
+  bones.foreL.add(lampHook.add(mesh(FIGURES.lamplighter[1][1])));
+  bones.foreR.add(pole.add(mesh(FIGURES.lamplighter[2][1])));
   lampHook.position.set(0.006, -GRIP, 0.02);
   pole.position.set(0.006, -GRIP, -0.02);
-  const figure = new THREE.SkinnedMesh(lamplighter(), matter);
+  const figure = new THREE.SkinnedMesh(FIGURES.lamplighter[0][1], matter);
   figure.frustumCulled = false;
   figure.bind(new THREE.Skeleton(HER.map(([name]) => bones[name]), HER.map(([, , x, y, z]) => new THREE.Matrix4().makeTranslation(-x, -y, -z))), new THREE.Matrix4());
   solid.add(figure);
@@ -43,7 +45,7 @@ export function createPeople(solid, matter, city, walker) {
   // The beasts: hers, bent by their bones, and the train that keeps pace with
   // the city, each in stiff pieces.
   const CLOSE = 3, TRAIN = 20, herd = (geometry, count) => { const made = new THREE.InstancedMesh(geometry, matter, count); made.frustumCulled = false; made.instanceMatrix.setUsage(THREE.DynamicDrawUsage); solid.add(made); return made; };
-  const sculpted = fineCamel();
+  const sculpted = FIGURES.camel[0][1];
   const near = Array.from({ length: CLOSE }, () => {
     const made = new THREE.SkinnedMesh(sculpted, matter), bones = Array.from({ length: BONE_COUNT }, () => new THREE.Bone());
     made.frustumCulled = false;
@@ -51,7 +53,7 @@ export function createPeople(solid, matter, city, walker) {
     solid.add(made);
     return made;
   });
-  const stiff = farCamel().map(([bone, geometry]) => [bone, herd(geometry, TRAIN)]);
+  const stiff = FIGURES.camels.map(([bone, geometry]) => [bone, herd(geometry, TRAIN)]);
   const posed = Array.from({ length: BONE_COUNT }, () => new THREE.Matrix4()), stand = new THREE.Matrix4();
   // Lead ropes, each a chain of short lengths.
   const LINKS = 12, cord = forge();
@@ -63,8 +65,8 @@ export function createPeople(solid, matter, city, walker) {
   const crowd = Array.from({ length: KINDS }, (_, which) => {
     const mine = city.stands.filter((s) => s[4] === which), tint = mine.map(([x, , z]) => new THREE.Color(...DYES[Math.abs(Math.round(x * 7 + z * 13)) % DYES.length]));
     const at = mine.map(([x, y, z, yaw]) => new THREE.Matrix4().compose(p.set(x, y, z), q.setFromEuler(e.set(0, yaw - Math.PI / 2, 0)), one));
-    const made = [[1, 4], [2.3, 26], [4.5, at.length]].map(([coarse, count]) => {
-      const made = new THREE.InstancedMesh(folk(which, coarse), matter, count);
+    const made = [[FIGURES[`folk${which}`][0], 4], ...COARSE.map((_, i) => [FIGURES.crowd[which + i * KINDS], [26, at.length][i]])].map(([[, geometry], count]) => {
+      const made = new THREE.InstancedMesh(geometry, matter, count);
       made.frustumCulled = false;
       made.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       walker.root.add(made);
