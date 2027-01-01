@@ -168,7 +168,7 @@ export function createDust({ scene, over, air, depth, DEPTH, walker, city }) {
   function update(state) {
     const { legs, time, journey, calm, camera, under, dt, walked, look, tracks = [] } = state;
     used = 0;
-    moving = THREE.MathUtils.damp(moving, Math.min(1.4, state.gait.pace(state.step)), 1.5, dt);
+    moving = THREE.MathUtils.damp(moving, calm ? 0 : Math.min(1.4, state.gait.pace(state.step)), 1.5, dt);
     const gust = (1 - 0.85 * journey.still) + 1.4 * journey.engulfed;
     const drift = 6 * gust + 7 * moving;
 

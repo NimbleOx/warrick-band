@@ -479,6 +479,8 @@ export function createCity(walker) {
     if (Math.abs(x - HOIST) < 3 && side < 0) continue;
     stand(x, deckAt(x), side * (beamAt(x) + 0.15 - 0.4 * rng()), side > 0 ? 0 : Math.PI);
   }
+  // And at the stern, where there is something to see.
+  for (let k = 0; k < 34; k++) if (rng() < 0.85) stand(-LENGTH - 2.8 + (k % 3) * 0.9 + 0.3 * rng(), 64.2, -19 + k * 1.15 + 0.5 * rng(), -Math.PI / 2 + (rng() - 0.5) * 0.7);
   for (const a of [0.9, 2.3, 4]) { const p = SPOTS.gallery(a, 7); stand(p.x, p.y - 0.1, p.z, Math.PI / 2 - a); }
 
   return { lights, stands, stacks };

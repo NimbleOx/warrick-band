@@ -8,7 +8,7 @@ import { LENGTH, lines } from "./spots.js";
 // The walker: a keel a quarter of a kilometre long, slung between twelve
 // legs that stand over it like buttresses, knees higher than the deck. It
 // heads +x; in the hull's own frame the sand is near y = 0. Metres.
-const UPPER = 45, LOWER = 86, LIFT = 17;
+const UPPER = 45, LOWER = 86, LIFT = 14;
 export const FEET = 84; // how far out the feet stand
 
 export const hipOf = (leg) => {
@@ -150,7 +150,7 @@ export function createWalker(solid, matter, air) {
     const aft = x < -LENGTH;
     const lay = aft ? new THREE.Matrix4().makeRotationZ(Math.PI / 2) : new THREE.Matrix4().makeRotationX(side * Math.PI / 2);
     f.at(x, y, aft ? z : z - side * 3, 0, () => f.under(lay, () => {
-      f.paint(PAINT.brass).lathe([[2.5, -4], [2.5, 1.2], [3.1, 1.4], [3.1, 2.6], [1.4, 2.8], [1.4, 1.5]], 16, { sharp: true });
+      f.paint(PAINT.brass).lathe([[2.5, -4], [2.5, 1.2], [3.1, 1.4], [3.1, 2.6], [1.4, 2.8], [1.4, 1.5]], 28, { sharp: true });
       f.paint(PAINT.iron).lathe([[2.8, -2.8], [2.8, -2.2]], 16, { sharp: true });
     }));
     // The vent above each.
@@ -314,7 +314,8 @@ export function createWalker(solid, matter, air) {
   };
   const rod = forge(), ram = forge(), wheel = forge(), bell = forge();
   rod.paint(PAINT.steel).lathe([[1.1, -5], [1.1, 4.4]], 12);
-  rod.paint(PAINT.brass).lathe([[1.1, 3.4], [2.7, 3.6], [2.7, 4.6], [0, 4.9]], 14, { sharp: true });
+  rod.paint(PAINT.iron).lathe([[1.1, 3.4], [2.5, 3.5], [2.7, 3.7], [2.7, 4.5], [2.5, 4.7], [1.5, 4.75], [1.4, 5.2], [0, 5.25]], 28, { sharp: true });
+  for (let k = 0; k < 8; k++) rod.paint(PAINT.brass).box(2.05 * Math.cos(k * tau / 8), 4.7, 2.05 * Math.sin(k * tau / 8), 0.36, 0.25, 0.36);
   ram.paint(PAINT.timber).box(4.6, -0.6, 0, 12, 1.2, 1.2, 0, true);
   ram.paint(PAINT.iron).box(10.2, -2.6, 0, 3.2, 4, 3, 0.1, true);
   ram.paint(PAINT.brass).box(8.3, -0.9, 0, 0.5, 1.8, 1.8, 0, true).box(1, -0.9, 0, 0.5, 1.8, 1.8, 0, true);

@@ -115,8 +115,12 @@ export function createScene(canvas, feeds) {
     if (!calm) time += dt * (at.playing ? 1 : 0.35);
     const j = { ...story(step, calm), ...dev.__env };
     score.sample(step, parts);
-    const legs = gait.pose(step).map((l) => ({ ...l, x: l.x * STRIDE, beforeAt: l.beforeAt * STRIDE, trail: l.trail.map((t) => t * STRIDE) }));
-    const walked = (gait.travel(step) - gait.travel(j.cut * 16)) * STRIDE;
+    // With reduced motion the city stands where it is: a kick still flashes
+    // its lamps and stirs the sand, but no leg swings and no land goes by.
+    const stood = calm ? gait.pose(0).map((l) => l.x) : null;
+    const legs = gait.pose(step).map((l, i) => ({ ...l, x: (calm ? stood[i] : l.x) * STRIDE, lift: calm ? 0 : l.lift, beforeAt: calm ? NaN : l.beforeAt * STRIDE, trail: l.trail.map((t) => calm ? NaN : t * STRIDE) }));
+    // How far it has come since the cut, on whichever lap of a loop this is.
+    const walked = calm ? 0 : (gait.travel(step) - gait.travel(step - (j.bar - j.cut) * 16)) * STRIDE;
     const low = at.playing ? heard(f, 24, 140) : 0;
     bass = damp(bass, low, low > bass ? 16 : 5, dt);
     mids = damp(mids, at.playing ? heard(f, 180, 2400) : 0, 6, dt);
@@ -147,21 +151,24 @@ export function createScene(canvas, feeds) {
     matter.uniforms.uCloth.value.y = gain;
 
     // ── The stage ──
-    const strode = gait.travel(step) * STRIDE, root = walker.root;
+    const strode = calm ? 0 : gait.travel(step) * STRIDE, root = walker.root;
     const tracks = [];
     let hers = null;
+    const followed = new THREE.Vector3();
     people.begin();
     relics.begin();
     const on = {
-      act: j.act, u: j.u, seconds: j.seconds, under, time,
+      act: j.act, take: j.take ?? 0, u: j.u, seconds: j.seconds, under, time,
       ground: (x) => x - walked,
       hull: (p) => v3(p.x, p.y, p.z).applyMatrix4(root.matrixWorld),
       her: (pose) => { hers = people.place({ time, ...pose }).clone(); },
-      beast: (x, y, z, yaw, gone, seed, pitch) => { const p = people.lead(x, y, z, yaw, gone, seed, pitch); lamps.glow(p, 1.1, 1.1, 0.55, 0.17); },
+      beast: (x, y, z, yaw, gone, seed, pitch) => { const p = people.lead(x, y, z, yaw, gone, seed, pitch, under); lamps.glow(p, 1.1, 1.1, 0.55, 0.17); },
+      // The beast just placed, on a rope to her or to the one placed before it.
+      led: (k) => { people.tether(people.nose, k ? followed : people.hitch); followed.copy(people.croup); },
       basket: (p) => people.hang(p, on.hull(SPOTS.hoist(1)).y + 13),
       train: (halted = false) => TRAIN.forEach(([x, z, seed], i) => {
         const y = under(x, z), slope = Math.atan2(under(x + 2, z) - under(x - 2, z), 4);
-        const p = people.lead(x, y, z, 0.08 * Math.sin(seed * 40), halted ? 0 : strode + seed * 9, seed, slope);
+        const p = people.lead(x, y, z, 0.08 * Math.sin(seed * 40), halted ? 0 : strode + seed * 9, seed, slope, under);
         if (i % 2 === 0) lamps.glow(p, 3.4, 1.6, 0.8, 0.24);
         if (i % 3 === 0) people.drover(x + 5, under(x + 5, z + 2), z + 2, 0);
       }),
@@ -210,6 +217,7 @@ export function createScene(canvas, feeds) {
       lamp(0, hers, 20, 6.4 * flicker, 3.2 * flicker, 1 * flicker);
       lamps.glow(hers, 0.85, 3.2 * flicker, 1.6 * flicker, 0.5 * flicker, 0.35);
     } else lamp(0, v3(0, -1e4, 0), 1, 0, 0, 0);
+    if (view.beacon != null) air.uLampLight.value[1].multiplyScalar(view.beacon);
     // The lamps overhead, wherever in the streets the lens is.
     if (view.street) lamp(7, v3(...view.street), 30, 34 * warmth, 19 * warmth, 8 * warmth);
     people.finish();
@@ -235,7 +243,7 @@ export function createScene(canvas, feeds) {
     sky.update({ sunAbove: sunAbove.setRGB(...high), moon: moon.fromArray(sunDirection(14)), night: j.stars, weather: j.weather ?? [0.3, 0.5, 0.75], drift: j.bar * 0.02 });
     dunes.update(camera, { x: field.x, y: field.z }, wind, state.bass);
     dust.update(state);
-    lamps.finish();
+    lamps.finish(view.beam ?? 1);
 
     // Dry lightning in the wall, struck by the snares and cymbals.
     flash.w = 0;
@@ -251,7 +259,7 @@ export function createScene(canvas, feeds) {
     caption.style.opacity = j.shown.toFixed(3);
     lens.render(scene, over, camera, {
       exposure: opening * (view.ev ?? 1), focus: view.focus ?? 200, bite: view.bite ?? 0, blur: view.blur ?? 0,
-      shafts: 0.16, glare: 0.09, flare: 0.5, cool: j.stars, time, bed: under(eye.x, eye.z), flash, black: calm ? 0 : j.black,
+      shafts: 0.16, glare: 0.09, flare: view.flare ?? 0.5, cool: j.stars, time, bed: under(eye.x, eye.z), flash, black: at.playing ? j.black : 0,
     });
   }
 
@@ -281,10 +289,22 @@ export function createScene(canvas, feeds) {
     // Frames on demand, for when the pane is hidden and nothing animates.
     window.__caravan = {
       canvas, scene, camera, renderer, dunes, air, setSong, city,
+      get hers() { return air.uLampAt.value[0]; },
       get state() { return { cast, story: story?.((window.__where ?? feeds.where()).step), plan: story, falls: gait?.falls.length, info: renderer.info.render, triangles: walker.body.triangles }; },
       shot(w = 1200, h = 900, n = 2) {
         for (let i = 0; i < n; i++) frame({ w, h, dpr: 1, dt: 1 / 60, calm: !!window.__calm, spectrum: null, hzPerBin: 1 });
         return canvas.toDataURL("image/jpeg", 0.92);
+      },
+      // Milliseconds a frame, finished on the GPU.
+      bench(w = 900, h = 675, n = 40) {
+        const gl = renderer.getContext(), pixel = new Uint8Array(4), from = window.__where.step, start = performance.now();
+        for (let i = 0; i < n; i++) {
+          window.__where.step = from + i * 0.2;
+          frame({ w, h, dpr: 2, dt: 1 / 60, calm: false, spectrum: null, hzPerBin: 1 });
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        }
+        window.__where.step = from;
+        return +((performance.now() - start) / n).toFixed(1);
       },
       async sheet(name, items, cols = 2, w = 800, h = 600) {
         const page = document.createElement("canvas"), g = page.getContext("2d");

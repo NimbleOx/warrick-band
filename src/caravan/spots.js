@@ -1,7 +1,7 @@
 // The city's measurements, and the places in it where the story happens. In
 // the hull's own frame, in metres: +x is the bow, the sand is near y = 0.
 export const LENGTH = 125; // half the hull
-export const HOIST = -38; // where the crane stands
+export const HOIST = -49; // where the crane stands
 export const LEVEL = 12; // from one street up to the next
 const lerp = (a, b, t) => a + (b - a) * t, tau = Math.PI * 2;
 const v3 = (x, y, z) => ({ x, y, z });

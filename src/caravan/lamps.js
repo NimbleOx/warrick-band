@@ -119,6 +119,11 @@ export function createLamps({ bright, over, air, depth, DEPTH, matter, city, wal
       vec3 tone = mix(vec3(1., .56, .2), vTint, clamp(vKind.y * 1.6 + step(2., vHalf.y), 0., 1.));
       vec3 inside = tone * power * (wash * (.18 + 1.5 / (1. + 1.6 * l2)) + 7. * glowing) * (1. - .8 * who);
       inside = mix(inside, tone * power * vec3(.55, .4, .3) * (.8 + .3 * sin(p.x * 40.)), drape * .85 * (1. - step(2., vHalf.y)));
+      // Half of them have a lattice: small lozenges cut in a cedar screen.
+      float lattice = step(.52, fract(seed * 23.7)) * (1. - step(2., vHalf.y));
+      vec2 cell = vec2(p.x + p.y, p.x - p.y) / .19;
+      float hole = smoothstep(.2, .3, abs(fract(cell.x) - .5)) * smoothstep(.2, .3, abs(fract(cell.y) - .5));
+      vec3 screen = mix(lit(vec3(.15, .085, .045), n, vWorld, 0., sunny), tone * power * vec3(.62, .46, .32) + .0, 1. - hole);
       // Frame and bars.
       vec2 edge = vHalf - abs(p);
       float bars = min(min(edge.x, edge.y), min(abs(p.x), abs(p.y - vHalf.y * .3)));
@@ -126,6 +131,7 @@ export function createLamps({ bright, over, air, depth, DEPTH, matter, city, wal
       float open = smoothstep(.02, .05, bars);
       float face = clamp(1. - abs(dot(n, view)), 0., 1.);
       vec3 pane = inside + clearSky(normalize(reflect(-view, n) + vec3(0., .05, 0.)), 3.) * (.05 + .5 * face * face * face * face) * (1. - uGloom.w);
+      pane = mix(pane, screen, lattice);
       vec3 wood = lit(vec3(.1, .065, .04), n, vWorld, 0., sunny) + tone * power * .03;
       gl_FragColor = vec4(mix(wood, pane, open), 1.);
     }`;
@@ -208,7 +214,9 @@ export function createLamps({ bright, over, air, depth, DEPTH, matter, city, wal
       varying vec2 vUv;
       varying vec3 vWorld;
       varying vec4 vShade;
+      varying float vWide;
       void main() {
+        vWide = place.w;
         vUv = position.xy;
         vWorld = place.xyz;
         vShade = shade;
@@ -222,6 +230,7 @@ export function createLamps({ bright, over, air, depth, DEPTH, matter, city, wal
       varying vec2 vUv;
       varying vec3 vWorld;
       varying vec4 vShade;
+      varying float vWide;
       void main() {
         float r = length(vUv);
         if (r > 1.) discard;
@@ -229,7 +238,8 @@ export function createLamps({ bright, over, air, depth, DEPTH, matter, city, wal
         float rays = exp(-p.y * 60.) * exp(-p.x * 5.) + exp(-p.x * 60.) * exp(-p.y * 5.);
         vec3 c = vShade.rgb * (exp(-r * r * 7.) * .1 + .5 * exp(-r * r * 60.) + 4. * exp(-r * r * 500.) + rays * vShade.a) * (1. - r * r) * (1. - r * r);
         float z = 1. / gl_FragCoord.w;
-        c *= smoothstep(-.4 - .002 * z, .3, farAt(gl_FragCoord.xy / uSize) - z + .4);
+        float give = min(.4, vWide * .1);
+        c *= smoothstep(-give - .002 * z, give, farAt(gl_FragCoord.xy / uSize) - z);
         c *= (1. - hazeAmount(cameraPosition, vWorld)) * carried(vWorld);
         gl_FragColor = vec4(c, 1.);
       }`,
@@ -326,7 +336,7 @@ export function createLamps({ bright, over, air, depth, DEPTH, matter, city, wal
     used = 0;
     gain = lens;
   }
-  function update({ parts, journey, time, calm, mids, busy }) {
+  function update({ parts, journey, time, calm, mids, busy, camera }) {
     levels.fill(0);
     for (let row = 0; row < Math.min(ROWS, parts.length); row++) {
       // A note also warms the lamps either side of its own.
@@ -354,7 +364,9 @@ export function createLamps({ bright, over, air, depth, DEPTH, matter, city, wal
     const power = journey.beacon * (0.86 + 0.3 * lead + 0.04 * Math.sin(time * 11) * Math.sin(time * 4.3));
     if (power > 0.002) {
       glow(beamAt, 42, 11 * power, 7.6 * power, 4.2 * power, 0.55);
-      glow(beamAt, 150, 0.5 * power, 0.3 * power, 0.15 * power, 0);
+      // Seen from close by, the halo is not in front of us but all round.
+      const halo = power * THREE.MathUtils.smoothstep(beamAt.distanceTo(camera.position), 14, 110);
+      glow(beamAt, 150, 0.5 * halo, 0.3 * halo, 0.15 * halo, 0);
     }
     beam.visible = power > 0.002;
     beam.position.copy(beamAt);
@@ -363,7 +375,8 @@ export function createLamps({ bright, over, air, depth, DEPTH, matter, city, wal
     beamTo.set(1, 0, 0).applyEuler(beam.rotation);
     return power;
   }
-  function finish() {
+  function finish(shaft = 1) {
+    beam.material.uniforms.power.value.w *= shaft;
     loose.instanceCount = used;
     place.needsUpdate = shade.needsUpdate = true;
   }

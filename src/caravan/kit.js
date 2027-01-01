@@ -3,7 +3,7 @@ import { tau, v3 } from "./gl.js";
 
 // What a surface is made of. matter.js knows how each one weathers.
 export const KIND = {
-  plaster: 0, trim: 1, timber: 2, iron: 3, brass: 4, cloth: 5, sail: 6, leaf: 7, rope: 8, soot: 9, skin: 10, glass: 11, hide: 12, wreck: 13, paper: 14,
+  plaster: 0, trim: 1, timber: 2, iron: 3, brass: 4, cloth: 5, sail: 6, leaf: 7, rope: 8, soot: 9, skin: 10, glass: 11, hide: 12, wreck: 13, paper: 14, straw: 15,
 };
 const paint = (kind, r, g, b) => [r, g, b, KIND[kind]];
 export const PAINT = {
@@ -16,8 +16,8 @@ export const PAINT = {
   rope: paint("rope", 0.16, 0.11, 0.07), cable: paint("rope", 0.05, 0.045, 0.045), soot: paint("soot", 0.025, 0.022, 0.022),
   leaf: paint("leaf", 0.09, 0.13, 0.035), glass: paint("glass", 0.5, 0.62, 0.6), wreck: paint("wreck", 0.3, 0.2, 0.13),
   paper: paint("paper", 0.62, 0.5, 0.36),
-  madder: paint("cloth", 0.38, 0.06, 0.035), indigo: paint("cloth", 0.05, 0.08, 0.22), saffron: paint("cloth", 0.5, 0.25, 0.05),
-  linen: paint("cloth", 0.6, 0.5, 0.37), moss: paint("cloth", 0.17, 0.2, 0.08), plum: paint("cloth", 0.2, 0.07, 0.13),
+  madder: paint("cloth", 0.38, 0.06, 0.035), indigo: paint("cloth", 0.055, 0.07, 0.125), saffron: paint("cloth", 0.5, 0.25, 0.05),
+  linen: paint("cloth", 0.6, 0.5, 0.37), moss: paint("cloth", 0.15, 0.145, 0.075), plum: paint("cloth", 0.155, 0.065, 0.08),
 };
 export const shaded = ([r, g, b, k], s) => [r * s, g * s, b * s, k];
 

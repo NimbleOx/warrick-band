@@ -132,7 +132,7 @@ export function createMatter(air, extra = {}) {
           // Folds that fall with the cloth, a weave, and a faded hem.
           float fold = noise2(vec2(dot(face, vec2(9., .7)), face.y * .9) + 5.) * .65 + noise2(vec2(face.x * 21., face.y * 2.1)) * .35;
           albedo *= (.62 + .7 * fold) * (.85 + .3 * noise2(face * 2.1 + 3.));
-          albedo *= 1. - .16 * close * (step(.5, fract(face.x * 90.)) * step(.5, fract(face.y * 90.)));
+          albedo *= .9 + .2 * noise2(face * vec2(420., 160.)) * close;
           dent.x += (noise2(vec2(dot(face + vec2(.02, 0.), vec2(9., .7)), face.y * .9) + 5.) - fold / .8) * 1.1 * mid;
           through = .55;
         } else if (kind == 6) {
@@ -157,10 +157,11 @@ export function createMatter(air, extra = {}) {
         } else if (kind == 9) {
           shine = .05;
         } else if (kind == 10) {
-          through = .15;
+          albedo *= .86 + .28 * noise2(vLocal.xy * 60.);
+          through = .12; shine = .07; gloss = 16.;
         } else if (kind == 11) {
           shine = 1.2; gloss = 90.; metal = .2;
-          glow = clearSky(reflect(-view, n), 2.) * .25;
+          glow = clearSky(reflect(-view, n), 2.) * .25 * (1. - uGloom.w);
         } else if (kind == 12) {
           // Hide: short hair, worn at the knees.
           albedo *= .7 + .5 * noise2(vLocal.xy * vec2(26., 9.)) + .2 * noise2(vLocal.zy * 5.);
@@ -170,6 +171,11 @@ export function createMatter(air, extra = {}) {
           float rib = smoothstep(.4, .7, spots * .7 + run * .35);
           albedo = mix(albedo * (.6 + .6 * broad), vec3(.25, .12, .06), rib * .7) * (.75 + .5 * fine);
           dent = (vec2(noise2(face * .7), noise2(face * .7 + 40.)) - .5) * .5 * mid;
+        }
+        if (kind == 15) {
+          float strand = noise2(vec2(atan(vLocal.z, vLocal.x) * 60., length(vLocal.xz) * 260.));
+          albedo *= (.62 + .7 * strand) * (.8 + .3 * noise2(vLocal.xz * 19.));
+          through = .22;
         }
         if (kind == 14) {
           // Oiled paper on hoops, with a flame inside.

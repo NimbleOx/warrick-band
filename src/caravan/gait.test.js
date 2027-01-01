@@ -89,3 +89,16 @@ test("a loop walks on across the seam", () => {
   gait.recent(64 + 1, 0.3, (age, fall) => calls.push([age, fall.step]));
   assert.deepEqual(calls, [[0.125, 0]]);
 });
+
+test("no foot is snatched up or thrown: a leg that size cannot move faster than it could fall", () => {
+  for (const every of [4, 8, 16]) {
+    const gait = createGait(footfalls(floor(16).filter((k) => k.start % every === 0), 16, sps), 16, sps);
+    let before = null;
+    for (let step = 40; step < 220; step += 1 / 60 / sps) {
+      const now = gait.pose(step).map(({ x, lift }) => [x * 10, lift * 14]);
+      // Metres in a sixtieth of a second.
+      if (before) now.forEach(([x, y], leg) => assert.ok(Math.hypot(x - before[leg][0], y - before[leg][1]) * 60 < 62, `leg ${leg} at ${step}`));
+      before = now;
+    }
+  }
+});

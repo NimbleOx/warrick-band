@@ -59,7 +59,7 @@ test("the sun goes down through the whole song and the stars come out at the end
   assert.ok(story(104 * 16).sun > 0 && story(160 * 16).sun < -3);
   assert.equal(story(80 * 16).stars, 0);
   assert.ok(story(172 * 16).stars > 0.9);
-  assert.ok(story(0).black === 1 && story(8 * 16).black === 0 && story(176 * 16).black === 1);
+  assert.ok(story(0).black === 0 && story(170 * 16).black === 0 && story(176 * 16).black === 1);
 });
 
 test("lines come one at a time and fade in and out", () => {
@@ -109,5 +109,5 @@ test("seeking is repeatable, a loop comes back to its opening, and reduced motio
 test("every act's shots are ones the camera knows", async () => {
   const { SHOTS } = await import("./shots.js");
   for (const { must, reel } of Object.values(ACTS)) for (const name of [...must, ...reel]) assert.ok(SHOTS[name], name);
-  for (const name of ["swallowed", "shelter", "kindle", "emerge", "still"]) assert.ok(SHOTS[name], name);
+  for (const name of ["watch", "swallowed", "shelter", "kindle", "emerge", "still"]) assert.ok(SHOTS[name], name);
 });

@@ -295,6 +295,7 @@ export function createSky(renderer, air, noise) {
       uniform sampler2D uClouds;
       uniform vec3 uMoon, uSunAbove;
       uniform float uNight;
+      uniform vec4 uStorm, uGloom;
       varying vec3 ray;
       void main() {
         vec3 dir = normalize(ray);
@@ -337,6 +338,13 @@ export function createSky(renderer, air, noise) {
         float ragged = bank.a * (1. - bank.a) * 4. * smoothstep(.1, .45, bank.a);
         bank = texture2D(uClouds, at + fray * ragged * vec2(.0011, .0024));
         col = col * (1. - bank.a) + bank.rgb;
+        // Where the storm will stand in front of it, let it go dark, or it
+        // glows round the edge of everything between.
+        if (uStorm.z > .001) {
+          float top = uStorm.y * .7 / max(cameraPosition.x - uStorm.x, 60.) * max(-dir.x, 0.);
+          col *= 1. - .92 * (1. - smoothstep(top - .06, top + .02, dir.y)) * smoothstep(0., .12, -dir.x);
+          col = mix(col, uGloom.rgb, uGloom.w);
+        }
         gl_FragColor = vec4(col, 1.);
       }`,
   }));

@@ -84,7 +84,7 @@ const VERTEX = /* glsl */`
     vec2 off = abs(at - middle) / (s * ${REACH.toFixed(1)});
     // Towards its edge each level slides into the shape of the next one out.
     float give = smoothstep(.66, .93, max(off.x, off.y));
-    at -= fract((at - middle) / (2. * s)) * 2. * s * give;
+    at -= max(fract((at - middle) / (2. * s) + .01) - .01, 0.) * 2. * s * give;
     vec2 q = at + uGround.xy;
     float lod = log2(s / ${TEXEL.toFixed(1)}) + give, h;
     if (lod <= 0.) h = exact(q);

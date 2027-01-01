@@ -149,7 +149,7 @@ export const AIR = /* glsl */`
       vec3 to = uLampAt[i].xyz - w;
       float d2 = dot(to, to), reach = uLampAt[i].w;
       if (d2 > reach * reach) continue;
-      sum += uLampLight[i] * (.25 + .75 * max(dot(n, to) / sqrt(d2 + .0001), 0.)) / (d2 + reach * reach * .0012) * (1. - smoothstep(reach * .5, reach, sqrt(d2)));
+      sum += uLampLight[i] * (.25 + .75 * max(dot(n, to) / sqrt(d2 + .0001), 0.)) / (d2 + reach * reach * (reach > 500. ? .0021 : .0012)) * (1. - smoothstep(reach * .5, reach, sqrt(d2)));
     }
     return sum;
   }

@@ -162,7 +162,7 @@ export function createLens(renderer, air, volume) {
               for (int j = 0; j < ${LAMPS}; j++) {
                 vec3 lamp = uLampAt[j].xyz - p;
                 float d2 = dot(lamp, lamp);
-                light += uLampLight[j] * .06 / (d2 + 6. + uLampAt[j].w * uLampAt[j].w * .0006) * step(d2, uLampAt[j].w * uLampAt[j].w);
+                light += uLampLight[j] * .042 / (d2 + 6. + uLampAt[j].w * uLampAt[j].w * .0004) * step(d2, uLampAt[j].w * uLampAt[j].w);
               }
               float gone = 1. - exp(-d * uStorm.z * (t - last));
               cloud += open * gone * light * vec3(1., .74, .47);

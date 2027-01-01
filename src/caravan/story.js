@@ -56,10 +56,10 @@ export function roles(info, bars, busy = null) {
 // What each act has to show, in order, and what fills it out after that.
 // `last` is the one kept when there is only room for one.
 export const ACTS = {
-  alone: { must: ["bones", "crest"], last: "crest", reel: ["mirage", "beasts"] },
+  alone: { must: ["bones", "crest"], last: "crest", reel: ["lamplighter", "beasts", "mirage"] },
   met: { must: ["feet", "hoist"], last: "hoist", reel: ["flank", "prow"] },
   aboard: { must: [], reel: ["street", "flank", "prow", "gallery", "under", "quarter", "sails", "aerial"] },
-  lull: { must: ["vigil", "stair"], last: "vigil", reel: ["becalmed", "quarter", "gallery", "vigil"] },
+  lull: { must: ["vigil", "stair"], last: "vigil", reel: ["becalmed", "watch", "gallery", "vigil"] },
   alight: { must: [], reel: ["flank", "beam", "prow", "street", "aerial", "quarter", "sails", "under"] },
   answered: { must: ["answer", "recede"], last: "recede", reel: ["quarter", "flank", "aerial"] },
 };
@@ -151,6 +151,10 @@ export function plan(info, bars, busy = null) {
   fill("alight", clear, outro);
   if (!loop) fill("answered", outro, bars);
 
+  // The second time we stand somewhere, stand somewhere else.
+  const visits = {};
+  for (const s of shots) s.take = visits[s.name] = (visits[s.name] ?? -1) + 1;
+
   function shotAt(bar) {
     let lo = 0, hi = shots.length;
     while (lo < hi) {
@@ -166,7 +170,7 @@ export function plan(info, bars, busy = null) {
   // astern, then closing, over it, and left behind once the beacon is lit.
   const tail = clamp((loop ? bars : outro) - out, inBars(14), inBars(75));
   const front = [
-    [lull - inBars(8), -15000], [lull, -3300], [climax - lead - (climax - lead - lull) * 0.35, -2100], [climax - lead, -1350],
+    [lull - inBars(8), -15000], [lull, -2500], [climax - lead - (climax - lead - lull) * 0.35, -1750], [climax - lead, -1250],
     [half - inBars(2), -260], [half, 420], [climax, 420], [out, 330], [out + inBars(1.6), 120], [out + inBars(5), -170],
     [out + inBars(15), -1300], [out + tail * 0.7, -5600], [out + tail, -15000],
   ];
@@ -186,8 +190,8 @@ export function plan(info, bars, busy = null) {
   // Degrees the sun stands above the horizon. A loop goes no later than the
   // storm, and comes back up while nobody is looking.
   const hours = loop
-    ? [[0, 5], [aboard, 4.4], [climax, 1.3], [climax + (bars - climax) * 0.5, 2.6], [bars, 5]]
-    : [[0, 7.6], [met, 6.4], [aboard, 5.6], [lull, 3.3], [climax, 1.15], [clear, 0.35], [clear + (outro - clear) * 0.55, -1.7], [outro, -3.3], [bars, -8.2]];
+    ? [[0, 5], [aboard, 4.4], [climax, 1.7], [climax + (bars - climax) * 0.5, 2.8], [bars, 5]]
+    : [[0, 7.6], [met, 6.4], [aboard, 5.6], [lull, 3.5], [climax, 1.9], [clear, 1.15], [clear + (outro - clear) * 0.55, -1.5], [outro, -3.3], [bars, -8.2]];
 
   const lines = [];
   const say = (name, from, seconds = 6) => lines.push({ text: LINES[name], from, to: from + inBars(seconds) });
@@ -216,7 +220,7 @@ export function plan(info, bars, busy = null) {
     const shown = line ? smooth(bar, line.from, line.from + inBars(1.1)) * (1 - smooth(bar, line.to - inBars(1.2), line.to)) : 0;
     const wall = along(front, when);
     return {
-      bar, act: shot.act, shot: shot.name, cut: shot.from, length: shot.to - shot.from,
+      bar, act: shot.act, shot: shot.name, take: shot.take ?? 0, cut: shot.from, length: shot.to - shot.from,
       u: calm ? 0 : clamp((bar - shot.from) / Math.max(1e-6, shot.to - shot.from)), seconds: calm ? 0 : (bar - shot.from) * barSeconds,
       sun: along(hours, when),
       wall, storm: along(near, when), engulfed: smooth(wall, -120, 260),
@@ -228,8 +232,9 @@ export function plan(info, bars, busy = null) {
       lights: calm ? 0.6 : (1 - 0.86 * smooth(bar, climax - lead, half)) * (1 - smooth(bar, climax - 0.02, climax + 0.02)) + 1.7 * smooth(bar, climax, climax + inBars(1.2)),
       stars: loop ? 0 : smooth(-along(hours, when), 2.6, 6.5),
       answers: loop || calm ? 0 : clamp((bar - outro) * barSeconds - 2.5, 0, 60),
-      // Fade up from black at the start, and down at the end.
-      black: loop || calm ? 0 : Math.max(1 - smooth(bar * barSeconds, 0, 1.8), smooth(bar, bars - inBars(3), bars - inBars(0.4))),
+      // Down to black at the very end. (Not up from it at the start: that is
+      // the picture people see before they press Play.)
+      black: loop || calm ? 0 : smooth(bar, bars - inBars(3), bars - inBars(0.4)),
       line: line?.text ?? "", shown,
     };
   }
