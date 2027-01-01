@@ -1,8 +1,24 @@
 # Caravan
 
-Open [Pressure Hull](http://localhost:5173/?view=caravan#pressure-hull) on the local preview. A walking city crosses a sea of dunes at dusk, and the song is its journey: found on the horizon in the intro, met among its legs in the builds, halted in yellow air before a sandstorm in the breakdowns, and walking out of the storm's wall on the last big entrance with every light burning. With reduced motion the camera holds one composition and the hull, banners and birds move gently.
+Open [Pressure Hull](http://localhost:5173/?view=caravan#pressure-hull) on the local preview. Each song is a short film about a lamplighter and a walking city. With reduced motion the camera holds one composition, the city stands still, and the story's lines and lightning are left out.
 
-The picker entry in [visualizers.js](../visualizers.js) loads [index.js](index.js) on demand through the shared `scene` loader. The module exports `createScene(canvas, feeds)` and returns `setSong`, `frame` and `dispose`. The picker owns the canvas and the animation loop. The scene owns its WebGL resources, steps its resolution down after a sustained dip below 28 fps, and draws again after a lost context is restored.
+## The story
+
+The great cities walk the sand by one another's light. One has been dark for a hundred years. A lamplighter carries a single flame across the desert to it.
+
+| Act | In the song | What happens |
+| --- | --- | --- |
+| alone | intro | She leads two camels past the bones of a dead walker, and sees the city from a crest. |
+| met | first build | She stands in its path. Its feet come down round her, and it hauls her aboard in a basket. |
+| aboard | first big section and what follows | The city at work: streets, flank, gallery, underside. |
+| lull | breakdown | The wind drops. She climbs the tower with the flame. |
+| storm | the build before the climax | A wall of sand overtakes the city. She shelters the flame, then puts it to the wick. |
+| alight | last big entrance | The beacon lights on the downbeat and the city walks out of the wall. |
+| answered | outro | Night. Far off, other beacons answer, and the city goes on towards them. |
+
+Five short lines of text, set in [story.js](story.js), carry what the pictures can't. A short song drops shots from an act before it drops an act. A repeating song tells the story over 64 bars and returns to its opening shot.
+
+The picker entry in [visualizers.js](../visualizers.js) loads [index.js](index.js) on demand through the shared `scene` loader. The module exports `createScene(canvas, feeds)` and returns `setSong`, `frame` and `dispose`. The picker owns the canvas and the animation loop. The scene owns its WebGL resources and its caption, steps its resolution down when frames run slow ([pace.js](pace.js)), and draws again after a lost context is restored.
 
 ## What plays what
 
@@ -31,14 +47,17 @@ In every melodic district the lights are in pitch order, low to high, so a line 
 
 ## How it is put together
 
+Lengths are in metres. The city stands at the origin heading +x and the ground slides beneath it, so each shot can be staged on its own piece of the desert.
+
 - [score.js](score.js) reads the player's silent track recording in sixteenth notes. Every value is a function of position, so a seek lands on the same lights and the same steam.
-- [gait.js](gait.js) works the walk out once from the kick: which legs each footfall brings down (two a beat on a four-on-the-floor, four on a half-time stomp, each side keeping its share planted), where each foot is planted, and how far the hull has travelled. Where the kick rests for two bars, and in a song with none, the city keeps a slow march on the bar lines.
-- [journey.js](journey.js) turns `info.sections` into shots, weather and time of day, in bars. The last big entrance between 46% and 80% of the song is the storm, preferring one that follows a build or a breakdown. Sections with no `type` are read from how busy their bars are. Unmarked songs storm at 65%. A repeating song uses the same 64 bars as the Band recording, holds the hour and returns to its opening shot.
-- [camera.js](camera.js) is the shot list. [index.js](index.js) keeps the lens above the sand and the city in sight over any dune.
-- [air.js](air.js) is one atmosphere for everything: the sky's colours by the hour, the haze, and the storm as a billowing front that solid things fade into and lamps carry through.
-- [desert.js](desert.js) bakes a tile of long dunes (height, slope, and how high the sun must be to clear the next crest) and draws it on rings round the camera. [sky.js](sky.js) is the dome. [film.js](film.js) adds bloom, shafts from the sun and the grade.
-- [walker.js](walker.js) is the hull, the legs (two bones from hip to planted foot), the furnace and the machinery. [city.js](city.js) is the town, and every light in it as one instanced draw for solid lights and one for glows. [dust.js](dust.js) is the plumes, wake, steam and smoke, the birds and the outriders.
+- [gait.js](gait.js) works the walk out once from the kick: which legs each footfall brings down, where each foot is planted, and how far the hull has travelled. A leg is heaved up slowly and falls on the beat. Where the kick rests for two bars the city keeps a slow march on the bar lines.
+- [story.js](story.js) turns `info.sections` into acts, shots, captions, weather and time of day, in bars. The climax is the last big entrance between 46% and 80% of the song. Sections with no `type` are read from how busy their bars are. Unmarked songs climax at 65%.
+- [shots.js](shots.js) is the shot list: where the lens is, what it focuses on, and who stands where. [spots.js](spots.js) holds the places on the city they use.
+- [light.js](light.js), [sky.js](sky.js) and [air.js](air.js) are the sun's colour and exposure by its height, a scattering sky with marched clouds, and the haze, storm front and lamps that everything else is lit by. [lens.js](lens.js) marches the blown sand and the storm wall, then adds focus, shafts, glare and the film curve. The sky and the lens began as [Murmuration's](../murmuration).
+- [dunes.js](dunes.js) bakes a repeating tile of dunes on the GPU and draws it on nested grids round the camera.
+- [kit.js](kit.js) builds solid shapes and bakes the shade between them; [matter.js](matter.js) is their one material; [clay.js](clay.js) sculpts soft ones from distance fields.
+- [walker.js](walker.js) is the hull, legs and machinery. [city.js](city.js) is the town, and [lamps.js](lamps.js) every light in it. [people.js](people.js) is the lamplighter, the camels and the townsfolk. [relics.js](relics.js) is the dead walker and the far cities. [dust.js](dust.js) is plumes, smoke, birds and footprints.
 
 Everything is built in code. There are no image or model files.
 
-Run `node --test "src/caravan/*.test.js"` from the project root. In development, set `window.__where = { step: 104 * 16, sps: 15 / 170, playing: true }` to stand at the storm in Pressure Hull without starting audio, and `delete window.__where` to release it. `window.__view = { eye, look, fov }` moves the camera, `window.__weather = { dusk, dust, storm, wall, stars, blaze }` overrides the journey, and `__caravan.shot(1200, 900)` draws a frame on demand and returns it as a JPEG data URL.
+Run `node --test "src/caravan/*.test.js"` from the project root. In development, set `window.__where = { step: 110 * 16, sps: 15 / 170, playing: true }` to stand at a bar of Pressure Hull without starting audio, and `delete window.__where` to release it. `window.__view = { eye, look, fov }` moves the camera and `window.__calm = true` tries reduced motion. `__caravan.shot(1200, 900)` draws a frame and returns it as a JPEG data URL, `__caravan.bench()` times one in milliseconds with `__where` set, and `__caravan.state` shows the cast and the planned shots.

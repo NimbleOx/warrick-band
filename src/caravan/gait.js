@@ -118,12 +118,16 @@ export function createGait(falls, bars, sps, loop = false) {
     return laps * lap + distance[k] + (distance[k + 1] - distance[k]) * (at - k);
   }
 
-  // Plant each foot so the hip passes over it halfway to its next step.
+  // How long a leg is in the air before it comes down, given the time between its plants.
+  const aloft = (span) => Math.min(clamp(0.52 * span, 0.6, 2), Math.max(0.2, span - 0.12));
+
+  // Plant each foot so the hip passes over it halfway through its stand.
   for (let leg = 0; leg < LEGS; leg++) {
     const list = plants[leg];
     list.forEach((plant, j) => {
-      const until = list[j + 1]?.step ?? plant.step + CYCLE / sps;
-      plant.x = (travel(plant.step) + travel(Math.min(until, plant.step + 1.6 * CYCLE / sps))) / 2;
+      const until = Math.min(list[j + 1]?.step ?? Infinity, plant.step + 1.6 * CYCLE / sps);
+      const lifts = until - aloft((until - plant.step) * sps) / sps;
+      plant.x = (travel(plant.step) + travel(lifts)) / 2;
     });
     // Before its first step a foot stands where its place in the ripple left it.
     const first = { step: -Infinity, x: (0.5 - ((phaseOf(leg) + 0.5) % 1)) * STRIDE * 0.7, weight: 0.6, fall: -1 };
@@ -170,13 +174,15 @@ export function createGait(falls, bars, sps, loop = false) {
       for (let k = 0; k < 3; k++) state.trail[k] = list[lo - 3 - k] ? list[lo - 3 - k].x - here : NaN;
       if (!to) continue;
       const span = (to.step - from.step) * sps;
-      const time = Math.min(clamp(0.44 * span, 0.5, 1.45), Math.max(0.2, span - 0.12));
+      const time = aloft(span);
       const u = 1 - (to.step - local) * sps / time;
       if (u <= 0) continue;
       // Reach forward early and come straight down on the beat.
       const reach = Math.min(1, u / 0.86);
       state.x = from.x + (to.x - from.x) * reach * reach * (3 - 2 * reach) - here;
-      state.lift = Math.sin(Math.PI * Math.min(1, u)) ** 0.62;
+      // It is heaved up slowly, hangs, and falls.
+      const up = Math.min(1, u / 0.5), fall = Math.max(0, u - 0.56) / 0.44;
+      state.lift = up * up * (3 - 2 * up) * (1 - Math.min(1, fall) ** 1.7);
       state.swing = u;
     }
     return out;

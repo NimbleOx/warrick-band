@@ -1,0 +1,282 @@
+import * as THREE from "three";
+import { AIR } from "./air.js";
+
+// One material for everything built, worn or alive, told apart by the kind
+// in its paint (kit.js). Stains and seams are laid down in the frame of the
+// thing itself, so they stay put while it moves.
+const PLACE = /* glsl */`
+  attribute vec4 paint, cue;
+  uniform float uPixel;
+  uniform vec4 uHaze;
+  uniform vec4 uCloth; // wind in the sails and cloth, and where the wind is from
+  varying vec3 vWorld, vNormal, vLocal, vFlat;
+  varying vec4 vPaint, vCue;
+  vec4 stand(vec3 p) {
+    vec4 local = vec4(p, 1.);
+    #ifdef USE_INSTANCING
+      local = instanceMatrix * local;
+    #endif
+    return modelMatrix * local;
+  }
+  void place() {
+    int kind = int(paint.w);
+    vec3 p = position;
+    float t = uHaze.w;
+    if (kind == 6) {
+      // Canvas fills, and shivers along its free edge.
+      float belly = sin(3.14159 * clamp(cue.y, 0., 1.)) * sin(3.14159 * (.12 + .8 * clamp(cue.z, 0., 1.)));
+      float shake = sin(t * 2.1 + cue.z * 9. + cue.x * 2.) * .35 + sin(t * 5.3 - cue.y * 14. + cue.z * 5.) * .12 * cue.y;
+      p += normal * belly * (uCloth.x * 6.5 + shake * (.4 + uCloth.x));
+    } else if (kind == 5) {
+      // Loose cloth is pinned where its cue says 0.
+      float a = sin(t * 3.1 + position.x * .9 + position.z * 1.3) + .5 * sin(t * 7.3 + position.y * 2. + position.x * 2.1);
+      p += (normal * a * .09 + vec3(-.05, .02, 0.) * uCloth.x * (1. + .5 * a)) * cue.x;
+    } else if (kind == 7) {
+      float a = sin(t * 1.7 + position.x * .6 + position.z) * cue.x;
+      p += vec3(a * .16 - .2 * uCloth.x * cue.x, a * .05, a * .1);
+    }
+    vec4 world = stand(p);
+    vec3 n = normal;
+    #ifdef USE_INSTANCING
+      n = mat3(instanceMatrix) * n;
+    #endif
+    if (kind == 8 && cue.w > 0.) {
+      vec4 mid = stand(cue.xyz);
+      float far = distance(mid.xyz, cameraPosition);
+      world.xyz = mid.xyz + (world.xyz - mid.xyz) * max(1., .42 * far / (cue.w * uPixel));
+    }
+    vWorld = world.xyz;
+    vLocal = position;
+    vNormal = mat3(modelMatrix) * n;
+    vFlat = normal;
+    vPaint = paint;
+    vCue = cue;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }`;
+
+export function createMatter(air, extra = {}) {
+  const uniforms = {
+    ...air, ...extra,
+    uCloth: { value: new THREE.Vector4(0.6, 0, 0, 0) },
+    // For the sails: which row of the score each reads, how many notes wide
+    // it is, and the colour of its lamps.
+    uLevels: { value: null }, uSails: { value: Array.from({ length: 4 }, () => new THREE.Vector4(-1, 1, 0, 0)) },
+    uSailLight: { value: Array.from({ length: 4 }, () => new THREE.Vector3(1, 0.5, 0.2)) },
+    uPaper: { value: Array.from({ length: 5 }, () => new THREE.Vector4(-1, 1, 0, 0)) },
+    uPaperLight: { value: Array.from({ length: 5 }, () => new THREE.Vector3(0.4, 1, 0.8)) },
+    uSand: { value: 0 }, // how much sand has blown into every corner
+  };
+  return new THREE.ShaderMaterial({
+    uniforms, side: THREE.DoubleSide,
+    vertexShader: `${PLACE}\nvoid main() { place(); }`,
+    fragmentShader: /* glsl */`
+      ${AIR}
+      uniform sampler2D uLevels;
+      uniform vec4 uSails[4], uCloth;
+      uniform vec3 uSailLight[4];
+      uniform vec4 uPaper[5];
+      uniform vec3 uPaperLight[5];
+      uniform float uSand;
+      varying vec3 vWorld, vNormal, vLocal, vFlat;
+      varying vec4 vPaint, vCue;
+      void main() {
+        int kind = int(vPaint.w);
+        float ao = clamp((fract(vPaint.w) - .04) / .92, 0., 1.);
+        vec3 albedo = max(vPaint.rgb, 0.), n = normalize(vNormal), view = cameraPosition - vWorld, glow = vec3(0.);
+        float dist = length(view);
+        view /= dist;
+        if (dot(n, view) < 0.) n = -n;
+        vec3 f = abs(vFlat);
+        // Across and up the face, whichever way it is turned.
+        vec2 face = f.y > .75 ? vLocal.xz : f.x > f.z ? vLocal.zy : vLocal.xy;
+        float grain = max(length(dFdx(vLocal)), length(dFdy(vLocal)));
+        float close = 1. - smoothstep(.012, .06, grain), mid = 1. - smoothstep(.08, .4, grain);
+        float through = 0., shine = 0., gloss = 20., metal = 0.;
+        float broad = fbm(face * .06 + 3.), spots = fbm(face * .42 + 11.), fine = fbm(face * 2.6);
+        float run = fbm(vec2(face.x * .85, face.y * .06) + 21.);
+        vec2 dent = vec2(0.);
+
+        if (kind == 0 || kind == 1) {
+          // Mud plaster laid on by hand: patched, rain-streaked, straw in it.
+          albedo *= .74 + .5 * broad;
+          albedo *= 1. - .34 * smoothstep(.5, .78, run) * (1. - f.y);
+          albedo = mix(albedo, albedo * vec3(1.12, 1.08, 1.02) + .01, smoothstep(.5, .72, spots) * .4 * mid);
+          albedo *= mix(1., .8 + .4 * fine, mid);
+          dent = (vec2(noise2(face * 1.7 + vec2(.2, 0.)), noise2(face * 1.7 + vec2(0., .2))) - noise2(face * 1.7)) * .7 * mid;
+          dent += (vec2(noise2(face * 9. + vec2(.3, 0.)), noise2(face * 9. + vec2(0., .3))) - noise2(face * 9.)) * .4 * close;
+        } else if (kind == 2) {
+          float plank = floor(face.x / .32), along = noise2(vec2(face.x * 9., face.y * .7) + plank * 5.);
+          albedo *= (.65 + .6 * along) * (.75 + .5 * hash11(plank)) * (.8 + .4 * broad);
+          albedo *= mix(1., smoothstep(.0, .05, abs(fract(face.x / .32) - .5) * -1. + .5), mid);
+          shine = .02;
+        } else if (kind == 3) {
+          // Riveted plate under old paint, rusting from the seams.
+          vec2 cell = vec2(face.x / 3.4 + .5 * floor(face.y / 1.9), face.y / 1.9), at = fract(cell);
+          vec2 edge = min(at, 1. - at) * vec2(3.4, 1.9);
+          float seam = min(edge.x, edge.y), one = hash11(dot(floor(cell), vec2(7.3, 31.7)));
+          float rust = smoothstep(.46, .7, spots * .62 + run * .3 + .22 * exp(-seam * 3.) + .16 * (1. - ao));
+          albedo *= .72 + .5 * one;
+          albedo = mix(albedo, mix(vec3(.2, .075, .03), vec3(.33, .14, .05), fine), rust * .8);
+          albedo *= mix(1., smoothstep(.0, .05, seam) * .5 + .5, mid);
+          vec2 rivet = vec2(fract(face.x / .42) - .5, 0.) * .42;
+          rivet.y = edge.y - .16;
+          float bolt = (1. - smoothstep(.03, .055, length(rivet))) * close;
+          albedo *= 1. + .5 * bolt;
+          dent = rivet * bolt * 9. + (vec2(noise2(face * .9), noise2(face * .9 + 40.)) - .5) * .16 * mid;
+          shine = .16 * (1. - rust); gloss = 26.; metal = .3;
+        } else if (kind == 4) {
+          float dull = smoothstep(.35, .72, spots * .7 + .5 * (1. - ao));
+          albedo = mix(albedo, albedo * vec3(.3, .34, .3), dull * .75);
+          shine = .55 * (1. - .7 * dull); gloss = 44.; metal = .8;
+        } else if (kind == 5) {
+          // Folds that fall with the cloth, a weave, and a faded hem.
+          float fold = noise2(vec2(dot(face, vec2(9., .7)), face.y * .9) + 5.) * .65 + noise2(vec2(face.x * 21., face.y * 2.1)) * .35;
+          albedo *= (.62 + .7 * fold) * (.85 + .3 * noise2(face * 2.1 + 3.));
+          albedo *= .9 + .2 * noise2(face * vec2(420., 160.)) * close;
+          dent.x += (noise2(vec2(dot(face + vec2(.02, 0.), vec2(9., .7)), face.y * .9) + 5.) - fold / .8) * 1.1 * mid;
+          through = .55;
+        } else if (kind == 6) {
+          // Tanned canvas in cloths a pace wide, patched and stitched, with
+          // the lamps behind it showing through where a note is held.
+          float strip = vCue.y * 11., seam = abs(fract(strip) - .5);
+          albedo *= (.72 + .5 * hash11(floor(strip) + vCue.x * 17.)) * (.7 + .6 * spots) * (.86 + .28 * broad);
+          float patch_ = step(.8, hash11(floor(strip) * 3.1 + floor(vCue.z * 14.) * 7.7 + vCue.x));
+          albedo = mix(albedo, albedo * vec3(1.45, 1.3, 1.1), patch_ * .6);
+          albedo *= mix(1., smoothstep(.5, .46, seam) * .4 + .6, mid);
+          through = .75;
+          vec4 s = uSails[int(vCue.x + .5)];
+          if (s.x > -.5) {
+            float slot = clamp(vCue.z, 0., .999) * s.y, k = floor(slot), up = fract(slot);
+            float level = texelFetch(uLevels, ivec2(int(k), int(s.x)), 0).r;
+            float lamp = exp(-9. * (vCue.y - .5) * (vCue.y - .5)) * (.35 + .65 * sin(3.14159 * up));
+            glow = uSailLight[int(vCue.x + .5)] * (level * level * 1.5 + level * .25 + s.z) * lamp * (.5 + .9 * albedo.r) * (.75 + .5 * spots);
+          }
+        } else if (kind == 7) {
+          albedo *= .6 + .8 * hash11(floor(vLocal.x * 2.) + floor(vLocal.z * 2.) * 13.);
+          through = .7;
+        } else if (kind == 9) {
+          shine = .05;
+        } else if (kind == 10) {
+          albedo *= .86 + .28 * noise2(vLocal.xy * 60.);
+          through = .12; shine = .07; gloss = 16.;
+        } else if (kind == 11) {
+          shine = 1.2; gloss = 90.; metal = .2;
+          glow = clearSky(reflect(-view, n), 2.) * .25 * (1. - uGloom.w);
+        } else if (kind == 12) {
+          // Hide: short hair, worn at the knees.
+          albedo *= .7 + .5 * noise2(vLocal.xy * vec2(26., 9.)) + .2 * noise2(vLocal.zy * 5.);
+          through = .06;
+        } else if (kind == 13) {
+          // What the sand has had for a century.
+          float rib = smoothstep(.4, .7, spots * .7 + run * .35);
+          albedo = mix(albedo * (.6 + .6 * broad), vec3(.25, .12, .06), rib * .7) * (.75 + .5 * fine);
+          dent = (vec2(noise2(face * .7), noise2(face * .7 + 40.)) - .5) * .5 * mid;
+        }
+        if (kind == 15) {
+          float strand = noise2(vec2(atan(vLocal.z, vLocal.x) * 60., length(vLocal.xz) * 260.));
+          albedo *= (.62 + .7 * strand) * (.8 + .3 * noise2(vLocal.xz * 19.));
+          through = .22;
+        }
+        if (kind == 14) {
+          // Oiled paper on hoops, with a flame inside.
+          int site = int(vCue.x + .5);
+          vec4 s = uPaper[site];
+          float level = s.x < -.5 ? 0. : texelFetch(uLevels, ivec2(int(min(s.y - 1., floor(vCue.y * s.y))), int(s.x)), 0).r;
+          float power = s.z + .5 * level + 3.4 * level * level;
+          albedo *= .85 + .2 * sin(vLocal.y * 40.);
+          glow = mix(uPaperLight[site], vec3(1., .6, .28), .35 * (1. - level)) * power * (.35 + .65 * abs(dot(n, view))) * (.8 + .2 * sin(vLocal.y * 40.)) * .8;
+          through = .6;
+        }
+        if (kind == 8) { vec3 t = normalize(cross(n, view)); n = normalize(n + .5 * view); }
+        vec3 right = f.y > .75 ? vec3(1., 0., 0.) : normalize(vec3(n.z, 0., -n.x) + 1e-5);
+        n = normalize(n - right * dent.x - cross(n, right) * -dent.y);
+
+        // Sand lies wherever it can.
+        float lying = smoothstep(.55, .95, n.y) * (.35 + .6 * broad) * (kind == 10 || kind == 6 || kind == 12 ? .1 : 1.);
+        lying = max(lying, uSand * smoothstep(.2, .8, broad + .4 * n.y));
+        albedo = mix(albedo, vec3(.56, .39, .24), lying * .62);
+        shine *= 1. - lying;
+
+        float sunny = sunlit(vWorld + n * .12);
+        float turn = dot(n, uSun), sun = max(turn, 0.) + through * max(-turn, 0.) * .8;
+        vec3 sky = skylight(n) * ao * mix(vec3(1.), vec3(1.08, .96, .86), 1. - ao);
+        vec3 lamps = lamplight(vWorld, n) * (.4 + .6 * ao);
+        vec3 col = albedo * (1. - .5 * metal) * (sky + (uLight * sun * sunny + lamps) * .3183) + glow * uCloth.y;
+        // Dust in the light round every edge the sun is behind.
+        float into = max(dot(-view, uSun), 0.), rim = pow(clamp(1. - abs(dot(n, view)), 0., 1.), 4.);
+        col += uLight * vec3(1., .8, .58) * rim * into * into * .2 * sunny * (kind == 9 ? .3 : 1.);
+        if (shine > 0.) {
+          vec3 h = normalize(view + uSun);
+          vec3 tone = mix(vec3(1.), albedo * 2.2, metal);
+          col += uLight * tone * shine * pow(max(dot(n, h), 0.), gloss) * sunny * (gloss + 8.) * .012;
+          vec3 back = reflect(-view, n);
+          float edge = pow(clamp(1. - dot(n, view), 0., 1.), 5.);
+          vec3 seen = mix(clearSky(normalize(vec3(back.x, abs(back.y) + .02, back.z)), 4.5), uGloom.rgb, uGloom.w);
+          if (back.y < 0.) seen *= vec3(.4, .3, .22);
+          col += seen * tone * shine * (.35 + edge) * ao;
+          for (int i = 0; i < 8; i++) {
+            vec3 to = uLampAt[i].xyz - vWorld;
+            float d2 = dot(to, to);
+            if (d2 > uLampAt[i].w * uLampAt[i].w) continue;
+            col += uLampLight[i] * tone * shine * pow(max(dot(n, normalize(view + to / sqrt(d2 + 1e-4))), 0.), gloss) / (d2 + .1) * .5;
+          }
+        }
+        gl_FragColor = vec4(col, 1.);
+      }`,
+  });
+}
+
+/**
+ * Two shadow maps from the sun: one over the whole city, one close about
+ * whatever the lens is on. Everything the scene draws solid casts.
+ */
+export function createShadow(renderer, air, cloth) {
+  const make = (size) => {
+    const depthTexture = new THREE.DepthTexture(size, size, THREE.FloatType);
+    depthTexture.minFilter = depthTexture.magFilter = THREE.NearestFilter;
+    return new THREE.WebGLRenderTarget(size, size, { depthTexture });
+  };
+  const wide = make(3072), close = make(1024);
+  const plain = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, uniforms: { uPixel: air.uPixel, uHaze: air.uHaze, uCloth: cloth },
+    vertexShader: `${PLACE}\nvoid main() { place(); }`,
+    fragmentShader: "void main() { gl_FragColor = vec4(1.); }",
+  });
+  const beam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 9000);
+  const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+  const at = new THREE.Vector3();
+  function draw(target, matrix, scene, centre, half, tall) {
+    Object.assign(beam, { left: -half, right: half, top: tall, bottom: -tall });
+    beam.position.copy(centre).addScaledVector(at.copy(air.uSun.value).setY(Math.max(0.004, air.uSun.value.y)).normalize(), 1200);
+    beam.lookAt(centre);
+    beam.updateProjectionMatrix();
+    beam.updateMatrixWorld();
+    matrix.copy(bias).multiply(beam.projectionMatrix).multiply(beam.matrixWorldInverse);
+    renderer.setRenderTarget(target);
+    renderer.clear();
+    renderer.render(scene, beam);
+  }
+  const middle = new THREE.Vector3(0, 95, 0);
+  return {
+    update(scene, focus, reach) {
+      air.uShaded.value = 0;
+      if (air.uSun.value.y <= -0.004) return;
+      const { uShadow, uCloseShadow } = air;
+      uShadow.value = uCloseShadow.value = null;
+      scene.overrideMaterial = plain;
+      draw(wide, air.uShadowMatrix.value, scene, middle, 190, 135);
+      draw(close, air.uCloseMatrix.value, scene, focus, reach, reach);
+      scene.overrideMaterial = null;
+      uShadow.value = wide.depthTexture;
+      uCloseShadow.value = close.depthTexture;
+      air.uShaded.value = 1;
+    },
+    dispose() {
+      for (const target of [wide, close]) {
+        target.depthTexture.dispose();
+        target.dispose();
+      }
+      plain.dispose();
+    },
+  };
+}

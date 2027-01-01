@@ -1,470 +1,487 @@
 import * as THREE from "three";
-import { airGLSL, dice, inAir, weathered } from "./air.js";
-import { PAINT, yard } from "./build.js";
-import { LIGHTS, seating, SITES } from "./cast.js";
-import { SLOTS } from "./score.js";
-import { LENGTH, lines } from "./walker.js";
+import { dice, lerp, tau, v3 } from "./gl.js";
+import { KIND, PAINT, shaded } from "./kit.js";
+import { HOIST, LENGTH, LEVEL, lines, SPOTS, TOWER, towerRadius } from "./spots.js";
 
-// The city on the walker's back: terraces of houses climbing to a citadel
-// and its spire, a works amidships under three funnels, battened sails, and
-// lamps strung from tower to tower. Every light belongs to a family of
-// instruments and has a place in pitch order along its row.
-const ROWS = 64;
-const KIND = { pane: 0, lamp: 1, sail: 2, banner: 3, flare: 4 };
-const MELODIC = ["windows", "strings", "sails", "banners", "lanterns", "glass", "spire"];
-
-export function createCity(scene, air, walker) {
+// The city on the walker's back: tower houses of mud plaster packed on two
+// hills of terraces, a works between them under three funnels, four tanned
+// sails, and over it all the beacon. Every lamp and window is listed as it
+// is built, with whose it is and where it comes in pitch order along its row.
+const deckAt = (x) => lines(x).deck, beamAt = (x) => lines(x).beam;
+export function createCity(walker) {
+  const f = walker.body;
   const rng = dice(5150);
   const pick = (list) => list[Math.floor(rng() * list.length)];
-  const town = yard();
-  const lights = [];
-  /** A light: where it is, how it lies (across and upward half-extents) and whose it is. */
-  const light = (family, site, kind, at, across, upward, key, gain = 1) =>
-    lights.push({ family, site, kind, at, across, upward, key, gain, seed: rng() });
-  const deckAt = (x) => lines(x).deck;
+  const lights = [], stands = [];
+  const turn = v3();
+  /** A light at a place in the current frame of `spot`: across and up are half-extents. */
+  const light = (family, site, kind, at, across, up, rank, gain = 1) => lights.push({ family, site, kind, at: at.toArray(), across: across.toArray(), up: up.toArray(), rank, gain, seed: rng() });
+  /** Somebody stands here, facing `yaw`. */
+  const stand = (x, y, z, yaw) => stands.push([x, y, z, yaw]);
 
-  // ── Terraces of houses ──
-  // [from, to, tiers, window district for the lower tiers, and for the upper]
-  const quarters = [[-11.3, -3.4, 6, 0, 1], [0.9, 6.7, 4, 2, 2], [6.7, 10.7, 2, 3, 3]];
-  const wallAt = (x, tier) => lines(x).beam - 0.32 - tier * 0.44;
-  const walls = [PAINT.plaster, PAINT.plaster, PAINT.clay, PAINT.chalk, PAINT.ochre];
-  const tops = [];
-  for (const [from, to, tiers, low, high] of quarters) {
-    for (let tier = 0; tier < tiers; tier++) {
-      const a = from + tier * 0.62, b = to - tier * 0.5;
-      const floor = (x) => deckAt((from + to) / 2) + tier * 0.84 + (tier ? 0 : deckAt(x) - deckAt((from + to) / 2));
-      const reach = (x) => wallAt(x, tier);
-      // The core each terrace stands on.
-      const mid = (a + b) / 2, half = Math.max(0.3, reach(mid) - 0.45);
-      town.box(b - a, 0.86, 2 * half, PAINT.clay, [mid, floor(mid) + 0.43, 0], null, 0.55);
-      for (const side of [1, -1]) {
-        for (let x = a; x < b - 0.4;) {
-          const w = Math.min(b - x, 0.5 + 0.55 * rng());
-          const h = 0.74 + 0.34 * rng() + (rng() < 0.12 ? 0.5 : 0);
-          const d = 0.52 + 0.2 * rng();
-          const cx = x + w / 2, out = reach(cx);
-          if (out > 0.5) {
-            const paint = pick(walls), shade = 0.75 + 0.4 * rng();
-            const cz = side * (out - d / 2), y = floor(cx);
-            town.box(w - 0.03, h, d, paint, [cx, y + h / 2, cz], [0, (rng() - 0.5) * 0.06, 0], shade);
-            if (rng() < 0.5) town.box(w + 0.05, 0.06, d + 0.06, paint, [cx, y + h + 0.03, cz], null, shade * 0.8);
-            if (rng() < 0.1) town.dome(Math.min(w, d) * 0.42, PAINT.chalk, [cx, y + h, cz], 0.8, shade);
-            if (rng() < 0.2 && tier < 2) town.box(w * 0.9, 0.02, 0.36, pick([PAINT.cloth, PAINT.indigo, PAINT.canvas]), [cx, y + h * 0.62, side * (out + 0.16)], [side * 0.35, 0, 0]);
-            if (rng() < 0.14) town.box(0.07, 0.19, 0.07, PAINT.soot, [cx + (rng() - 0.5) * w * 0.7, y + (rng() < 0.5 ? h : 0) + 0.095, side * (out + 0.06 - (rng() < 0.5 ? d : 0))]);
-            // Windows on the street side, a storey or two of them.
-            const count = Math.max(1, Math.round(w / 0.34)), storeys = h > 0.95 ? 2 : 1;
-            for (let k = 0; k < count; k++) {
-              const wx = cx + (k - (count - 1) / 2) * (w - 0.16) / count;
-              for (let storey = 0; storey < storeys; storey++) {
-                if (rng() < 0.14) continue;
-                const wy = y + (storeys === 2 ? 0.3 + storey * 0.42 : 0.46 * h + 0.04);
-                light("windows", tier < 3 ? low : high, KIND.pane, [wx, wy, side * (out + 0.012)], [0.05, 0, 0], [0, 0.08, 0], wy + 0.1 * wx);
-              }
-            }
-          }
-          x += w;
+  // ── A house ──
+  const walls = [PAINT.clay, PAINT.clay, PAINT.sand, PAINT.sand, PAINT.ochre, PAINT.rose, PAINT.pale, PAINT.umber];
+  const cloths = [PAINT.madder, PAINT.indigo, PAINT.saffron, PAINT.linen, PAINT.moss, PAINT.plum];
+  /**
+   * One wall, from corners as seen from outside, with real openings cut in
+   * it. `place` turns the wall's own frame into the hull's for the panes.
+   */
+  function wall(bl, br, tr, tl, normal, storeys, columns, coat, trim, glass, door = false) {
+    const P = (s, t, out = 0) => v3().copy(bl).lerp(br, s).lerp(v3().copy(tl).lerp(tr, s), t).addScaledVector(normal, out);
+    const wide = bl.distanceTo(br), tall = bl.distanceTo(tl);
+    f.paint(coat);
+    const face = (s0, s1, t0, t1, out = 0) => { if (s1 - s0 > 1e-4 && t1 - t0 > 1e-4) f.quad(P(s0, t0, out), P(s1, t0, out), P(s1, t1, out), P(s0, t1, out)); };
+    if (!columns) return face(0, 1, 0, 1);
+    const w = 0.52 / wide;
+    for (let k = 0; k < storeys; k++) {
+      const t0 = k / storeys, t1 = (k + 1) / storeys, h = tall / storeys;
+      const ground = door && k === 0;
+      const lo = t0 + (ground ? 0.02 : 0.3) / storeys, hi = lo + Math.min(ground ? 2.3 : 1.55, h * 0.6) / tall;
+      f.paint(coat);
+      face(0, 1, t0, lo);
+      face(0, 1, hi, t1);
+      let last = 0;
+      for (let c = 0; c < columns; c++) {
+        const mid = (c + 0.5) / columns, s0 = mid - w, s1 = mid + w;
+        f.paint(coat);
+        face(last, s0, lo, hi);
+        last = s1;
+        // The reveals, a forearm deep.
+        const deep = -0.42;
+        const o = [P(s0, lo), P(s1, lo), P(s1, hi), P(s0, hi)], i = [P(s0, lo, deep), P(s1, lo, deep), P(s1, hi, deep), P(s0, hi, deep)];
+        f.paint(shaded(trim ?? coat, 0.9));
+        f.quad(o[0], o[1], i[1], i[0]);
+        f.quad(o[1], o[2], i[2], i[1]);
+        f.quad(o[2], o[3], i[3], i[2]);
+        f.quad(o[3], o[0], i[0], i[3]);
+        if (ground && c === (columns >> 1)) {
+          f.paint(rng() < 0.4 ? PAINT.verd : rng() < 0.4 ? PAINT.lapis : PAINT.timber);
+          f.quad(i[0], i[1], i[2], i[3]);
+        } else {
+          const centre = v3().addVectors(i[0], i[2]).multiplyScalar(0.5);
+          glass(centre, v3().subVectors(i[1], i[0]).multiplyScalar(0.5), v3().subVectors(i[3], i[0]).multiplyScalar(0.5));
+        }
+        if (trim && !ground) {
+          // Gypsum round the opening, and a fanlight drawn above it.
+          f.paint(trim);
+          const b = 0.2 / wide, v = 0.2 / tall;
+          face(s0 - b, s0, lo - v, hi + v, 0.05);
+          face(s1, s1 + b, lo - v, hi + v, 0.05);
+          face(s0, s1, hi, hi + v, 0.05);
+          face(s0, s1, lo - v, lo, 0.05);
+          f.tri(P(s0 - b, hi + v * 1.4, 0.05), P(s1 + b, hi + v * 1.4, 0.05), P(mid, hi + v * 4.4, 0.05));
         }
       }
-      if (tier === tiers - 1) tops.push([mid, floor(mid) + 0.86, b - a, 2 * half]);
+      f.paint(coat);
+      face(last, 1, lo, hi);
+      if (trim && k) { f.paint(trim); face(0, 1, t0 - 0.12 / tall, t0 + 0.12 / tall, 0.06); }
     }
   }
 
-  // ── The citadel and its spire ──
-  const [cx, cy] = tops[0];
-  const spireX = cx - 0.3;
-  town.box(2.3, 1.5, 1.7, PAINT.chalk, [spireX, cy + 0.75, 0], null, 0.82);
-  for (let k = 0; k < 7; k++) for (const side of [1, -1]) town.box(0.2, 0.2, 0.12, PAINT.chalk, [spireX - 1.02 + k * 0.34, cy + 1.6, side * 0.8], null, 0.78);
-  const spireBase = cy + 1.5, spireTop = spireBase + 9.4;
-  town.drum(0.42, 0.84, 9.4, PAINT.plaster, [spireX, spireBase, 0], null, 8, 0.86);
-  for (const [f, r] of [[0.3, 0.92], [0.62, 0.78], [0.9, 0.66]]) town.drum(r, r - 0.1, 0.14, PAINT.brass, [spireX, spireBase + 9.4 * f, 0], null, 8, 0.7);
-  town.drum(0.54, 0.46, 0.5, PAINT.iron, [spireX, spireTop, 0], null, 8);
-  town.drum(0.03, 0.56, 0.95, PAINT.brass, [spireX, spireTop + 0.5, 0], null, 8, 0.7);
-  town.spar([spireX, spireTop + 1.35, 0], [spireX, spireTop + 2.6, 0], 0.03, PAINT.iron, 0.4, 4);
-  const spires = [[spireX, spireBase, 9.2, 0.84, 0.44, 48]];
-  // A lesser tower over the mid town and the light at the bow.
-  const [mx, my] = tops[1];
-  town.drum(0.3, 0.46, 5, PAINT.clay, [mx - 1.1, my, 0], null, 8, 0.9);
-  town.dome(0.38, PAINT.brass, [mx - 1.1, my + 5, 0], 1.3, 0.7);
-  town.spar([mx - 1.1, my + 5.4, 0], [mx - 1.1, my + 6.3, 0], 0.025, PAINT.iron, 0.4, 4);
-  spires.push([mx - 1.1, my, 4.9, 0.46, 0.31, 28]);
-  town.dome(1.05, PAINT.ochre, [mx + 0.75, my, 0], 0.82, 0.9);
-  town.drum(1.1, 1.1, 0.3, PAINT.chalk, [mx + 0.75, my - 0.05, 0], null, 12, 0.8);
-  const bowX = 11.5, bowY = deckAt(bowX);
-  town.drum(0.2, 0.34, 2.9, PAINT.chalk, [bowX, bowY, 0], null, 8, 0.85);
-  town.drum(0.3, 0.26, 0.34, PAINT.iron, [bowX, bowY + 2.9, 0], null, 8);
-  town.drum(0.02, 0.32, 0.5, PAINT.brass, [bowX, bowY + 3.24, 0], null, 8, 0.7);
-  spires.push([bowX, bowY, 2.8, 0.34, 0.21, 16]);
-  spires.forEach(([x, y, height, wide, narrow, count], site) => {
-    for (let k = 0; k < count; k++) {
-      const f = (k + 0.5) / count, a = k * 2.4, r = wide + (narrow - wide) * f + 0.012;
-      const out = [Math.cos(a), 0, Math.sin(a)];
-      light("spire", site, KIND.pane, [x + out[0] * r, y + 0.4 + f * (height - 0.7), out[2] * r],
-        [-out[2] * 0.055, 0, out[0] * 0.055], [0, 0.1, 0], f, 1.3);
-    }
-  });
-
-  // ── The works amidships: an engine house under three funnels ──
-  const worksY = deckAt(-1.4);
-  town.box(3.3, 1.8, 4.4, PAINT.iron, [-1.4, worksY + 0.9, 0], null, 1.25);
-  town.box(2.7, 0.7, 2.1, PAINT.rust, [-1.4, worksY + 2.15, 0], null, 0.9);
-  const stacks = [[-2.4, 0, 4.5], [-1.4, 0.75, 3.7], [-0.5, -0.75, 3.1]].map(([x, z, height], site) => {
-    const foot = [x, worksY + 2.4, z], head = [x - 0.6, worksY + 2.4 + height, z];
-    town.spar(foot, head, 0.34, PAINT.soot, 0.82, 10, 1.6);
-    town.spar([x - 0.5, worksY + 2.4 + height * 0.84, z], head, 0.4, PAINT.brass, 0.94, 10, 0.55);
-    light("smoke", site, KIND.lamp, [head[0], head[1] + 0.12, z], [0.5, 0, 0], [0, 0.5, 0], 0, 0.8);
-    return { at: new THREE.Vector3(...head), colour: [0.5, 0.45, 0.42], level: 0 };
-  });
-  // Glazed galleries along the engine house, and the stern gallery.
-  for (const [site, side] of [[0, 1], [1, -1]]) {
-    for (let k = 0; k < 14; k++) {
-      const x = -2.9 + k * 0.23;
-      light("glass", site, KIND.pane, [x, worksY + 1.05, side * 2.215], [0.09, 0, 0], [0, 0.46, 0], k, 0.9);
-      town.box(0.035, 1, 0.04, PAINT.brass, [x + 0.115, worksY + 1.05, side * 2.21], null, 0.5);
-    }
+  function roofscape(w, h, d, coat, x, y, z, yaw) {
+    const what = rng();
+    if (what < 0.2) {
+      f.paint(coat).box(w * 0.18 * (rng() < 0.5 ? 1 : -1), h, -d * 0.1, w * 0.5, 2.3 + rng(), d * 0.5, 0.05);
+    } else if (what < 0.36) {
+      // A wind tower, to draw the breeze down into the rooms.
+      const s = 1.5 + 0.5 * rng(), up = 4 + 3.5 * rng(), px = w * 0.2 * (rng() < 0.5 ? 1 : -1);
+      f.paint(coat).box(px, h, -d * 0.15, s, up, s, 0.06);
+      f.paint(PAINT.soot);
+      for (const o of [-0.25, 0.25]) f.box(px + o * s, h + up * 0.62, -d * 0.15, s * 0.2, up * 0.28, s * 1.0, 0).box(px, h + up * 0.62, -d * 0.15 + o * s, s * 1.0, up * 0.28, s * 0.2, 0);
+      f.paint(coat).box(px, h + up, -d * 0.15, s * 1.25, 0.3, s * 1.25, 0, true);
+    } else if (what < 0.5) {
+      f.paint(PAINT.timber);
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) f.box(a * w * 0.3, h, b * d * 0.26, 0.14, 2.4, 0.14);
+      f.paint(pick(cloths));
+      const c = (a, b, t) => v3(a * w * 0.36, h + 2.4 - t, b * d * 0.32);
+      f.quad(c(-1, 1, 0.3), c(1, 1, 0.3), c(1, -1, 0), c(-1, -1, 0), null, [[1, 0, 0, 0], [1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+    } else if (what < 0.62) {
+      const a = v3(-w * 0.42, h + 2.2, d * 0.2), b = v3(w * 0.42, h + 2.2, d * 0.2);
+      f.paint(PAINT.timber).box(a.x, h, a.z, 0.12, 2.3, 0.12).box(b.x, h, b.z, 0.12, 2.3, 0.12);
+      f.paint(PAINT.rope).line(a, b, 0.02, 0.1);
+      for (let k = 0; k < 4; k++) {
+        const s = (k + 0.7) / 4.6 * w * 0.84 - w * 0.42, l = 0.9 + 0.7 * rng(), n = 0.32 + 0.2 * rng();
+        f.paint(pick(cloths)).quad(v3(s - n, h + 2.1 - l, d * 0.2), v3(s + n, h + 2.1 - l, d * 0.2), v3(s + n, h + 2.1, d * 0.2), v3(s - n, h + 2.1, d * 0.2), null, [[2, 0, 0, 0], [2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+      }
+    } else if (what < 0.74) {
+      f.paint(PAINT.bone).at(w * 0.15, h, -d * 0.1, 0, () => f.lathe([[1.1, 0.5], [1.1, 2.3], [0.7, 2.7], [0, 2.8]], 12));
+      f.paint(PAINT.timber).box(w * 0.15, h, -d * 0.1, 1.7, 0.5, 1.7);
+    } else if (what < 0.84) {
+      palm(0, h, 0, 2.6 + 2 * rng(), 0.6);
+    } else if (rng() < 0.5) stand(x + Math.sin(yaw) * d * 0.25, y + h, z + Math.cos(yaw) * d * 0.25, yaw);
   }
-  for (let k = 0; k < 16; k++) {
-    const z = -1.9 + (k % 8) * 0.543, row = k >> 3;
-    light("glass", 2, KIND.pane, [-LENGTH - 0.04, 4.95 + row * 0.56, z], [0, 0, 0.2], [0, 0.2, 0], k % 8 + row * 0.5, 0.9);
-  }
-  town.box(0.12, 1.5, 4.5, PAINT.timber, [-LENGTH + 0.03, 5.23, 0], null, 0.9);
 
-  // ── Battened sails ──
-  const masts = [
-    [9.5, 0, 10, 3.6, [-1, 0, 0.14]], [6.4, 2.2, 8.8, 3, [-0.96, 0, 0.28]],
-    [-3.8, -2.3, 10.4, 3.2, [0.95, 0, -0.3]], [-11.3, 0, 8.4, 3.6, [-1, 0, -0.1]],
-  ].map(([x, z, height, width, lie], site) => {
-    const base = deckAt(x) + (site === 1 || site === 2 ? 0.9 : 0);
-    town.spar([x, base - 0.6, z], [x + lie[0] * 0.25, base + height, z + lie[2] * 0.25], 0.11, PAINT.timber, 0.5, 6);
-    // One cloth from boom to yard, wider aloft, with a batten at every seam.
-    const panels = 9, tall = (height - 2.6) / panels;
-    const yaw = Math.atan2(-lie[2], lie[0]);
-    const place = (along, y) => [x + lie[0] * along, y, z + lie[2] * along];
-    for (let k = 0; k < panels; k++) {
-      const f = (k + 0.5) / panels;
-      const w = width * (0.72 + 0.28 * f);
-      const y = base + 1.5 + k * tall;
-      const centre = place(w / 2 - 0.2 * w, y + tall / 2);
-      town.box(w, tall * 0.99, 0.03, PAINT.tanbark, centre, [0, yaw, 0], 0.85 + 0.3 * rng());
-      town.box(w + 0.14, 0.06, 0.08, PAINT.timber, [centre[0], y, centre[2]], [0, yaw, 0]);
-      for (const face of [1, -1]) {
-        light("sails", site, KIND.sail, [centre[0] - lie[2] * 0.03 * face, centre[1], centre[2] + lie[0] * 0.03 * face],
-          [lie[0] * w / 2, 0, lie[2] * w / 2], [0, tall * 0.47, 0], f);
+  function palm(x, y, z, tall, size = 1) {
+    const lean = (rng() - 0.5) * 0.25 * tall, away = rng() * tau;
+    const top = v3(x + Math.cos(away) * lean, y + tall, z + Math.sin(away) * lean);
+    f.paint(PAINT.timber).tube([v3(x, y, z), v3(x + Math.cos(away) * lean * 0.35, y + tall * 0.5, z + Math.sin(away) * lean * 0.35), top], (t) => (0.3 - 0.12 * t) * size, 6);
+    for (let k = 0; k < 13; k++) {
+      const a = k * 2.4 + rng(), droop = 0.5 + 0.8 * rng(), long = (2.6 + rng()) * size;
+      let last = null;
+      f.paint(shaded(PAINT.leaf, 0.7 + 0.7 * rng()));
+      for (let i = 0; i <= 4; i++) {
+        const t = i / 4, r = long * t, c = v3(top.x + Math.cos(a) * r, top.y + 0.25 * size + long * (0.55 * t - droop * t * t), top.z + Math.sin(a) * r);
+        const w = 0.42 * size * Math.sin(Math.PI * (0.12 + 0.86 * t)), side = v3(-Math.sin(a) * w, -w * 0.5, Math.cos(a) * w), other = v3(Math.sin(a) * w, -w * 0.5, -Math.cos(a) * w);
+        const now = [v3().addVectors(c, side), c, v3().addVectors(c, other)];
+        if (last) for (const j of [0, 1]) f.quad(last[j], last[j + 1], now[j + 1], now[j], null, [[t - 0.25, 0, 0, 0], [t - 0.25, 0, 0, 0], [t, 0, 0, 0], [t, 0, 0, 0]]);
+        last = now;
       }
     }
-    const peak = base + 1.5 + panels * tall;
-    town.spar(place(-0.2 * width - 0.1, peak - 0.02), place(0.8 * width + 0.1, peak + 0.7), 0.06, PAINT.timber, 0.6, 5);
-    return [x + lie[0] * 0.25, base + height, z + lie[2] * 0.25];
+  }
+
+  /** `open`: columns of windows in front, behind and at each end. */
+  function house(x, y, z, yaw, w, h, d, district, { open = [2, 0, 0, 0], storeys = Math.max(1, Math.round(h / 3.3)), coat = pick(walls), door = false, plain = false } = {}) {
+    coat = shaded(coat, 0.8 + 0.35 * rng());
+    const trim = rng() < 0.42 ? PAINT.white : null;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const out = (p) => turn.set(x + p.x * c + p.z * s, y + p.y, z - p.x * s + p.z * c).clone();
+    const spin = (p) => v3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c);
+    const glass = (at, across, up) => {
+      const place = out(at);
+      light("windows", district, "pane", place, spin(across), spin(up), place.y + 0.12 * place.x);
+    };
+    f.at(x, y, z, yaw, () => {
+      const a = w / 2, b = d / 2, k = 0.955, i = a * k, j = b * k;
+      const q = [v3(-a, 0, b), v3(a, 0, b), v3(a, 0, -b), v3(-a, 0, -b)], t = [v3(-i, h, j), v3(i, h, j), v3(i, h, -j), v3(-i, h, -j)];
+      wall(q[0], q[1], t[1], t[0], v3(0, 0, 1), storeys, open[0], coat, trim, glass, door);
+      wall(q[2], q[3], t[3], t[2], v3(0, 0, -1), storeys, open[1], coat, trim, glass);
+      wall(q[1], q[2], t[2], t[1], v3(1, 0, 0), storeys, open[2], coat, trim, glass);
+      wall(q[3], q[0], t[0], t[3], v3(-1, 0, 0), storeys, open[3], coat, trim, glass);
+      f.paint(shaded(coat, 0.85)).quad(t[0], t[1], t[2], t[3]);
+      // A parapet with raised corners.
+      f.paint(trim && rng() < 0.6 ? trim : coat);
+      const high = 0.7 + 0.5 * rng();
+      f.box(0, h, j - 0.15, 2 * i, high, 0.3).box(0, h, -j + 0.15, 2 * i, high, 0.3).box(i - 0.15, h, 0, 0.3, high, 2 * j).box(-i + 0.15, h, 0, 0.3, high, 2 * j);
+      const horn = 0.7 + 0.9 * rng();
+      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) f.box(u * (i - 0.25), h + high, v * (j - 0.25), 0.5, horn, 0.5, 0.45);
+      if (rng() < 0.4) {
+        // Poles left in the wall for the plasterers to stand on.
+        f.paint(PAINT.timber);
+        for (let row = 1; row < storeys + (h > 8 ? 0 : 1); row++) for (let n = 0; n < Math.round(w / 1.5); n++) {
+          const px = (n + 0.5) / Math.round(w / 1.5) * 2 * i - i, py = row / storeys * h - 0.35;
+          f.bar(v3(px, py, b - 0.4), v3(px, py + 0.05, b + 0.55), 0.13);
+        }
+      }
+      if (door && rng() < 0.7) awning(0, 2.7, b, Math.min(w * 0.8, 4), 1.7);
+      if (!plain) roofscape(w, h, d, coat, x, y, z, yaw);
+    });
+  }
+  function awning(x, y, z, w, reach) {
+    f.paint(pick(cloths)).quad(v3(x - w / 2, y - 0.6, z + reach), v3(x + w / 2, y - 0.6, z + reach), v3(x + w / 2, y, z), v3(x - w / 2, y, z), null, [[1, 0, 0, 0], [1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+    f.paint(PAINT.timber).bar(v3(x - w / 2, y - 0.62, z + reach), v3(x - w / 2, y - 1.5, z), 0.07).bar(v3(x + w / 2, y - 0.62, z + reach), v3(x + w / 2, y - 1.5, z), 0.07);
+  }
+
+  // ── Two hills of streets ──
+  // [from, to] of each level, the window district of the lower and upper
+  // houses, and how tall the houses are allowed to grow at a place.
+  const hills = [
+    { levels: [[-117, -27], [-109, -33], [-98, -42]], low: 0, high: 1, crown: (x) => Math.max(0, 1 - Math.abs(x + 72) / 48), base: deckAt(-70) },
+    { levels: [[12, 96], [18, 80], [28, 62]], low: 2, high: 3, crown: (x) => 0.7 * Math.max(0, 1 - Math.abs(x - 44) / 48), base: deckAt(44) },
+  ];
+  const IN = [4.4, 15, 25]; // how far in from the side of the hull each row of fronts stands
+  const DEEP = [6.6, 6, 5.4];
+  hills.forEach(({ levels, low, high, crown, base }) => {
+    levels.forEach(([from, to], tier) => {
+      const floor = (x) => tier ? base + tier * LEVEL : deckAt(x);
+      // The mass each street stands on, faced with buttresses.
+      if (tier) {
+        for (let x = from; x < to; x += 6) {
+          const w = Math.min(6, to - x), half = beamAt(x + w / 2) - IN[tier - 1] - DEEP[tier - 1] - 0.05;
+          if (half < 2) continue;
+          f.paint(shaded(PAINT.clay, 0.72 + 0.1 * rng())).box(x + w / 2, deckAt(x) - 1, 0, w + 0.02, base + tier * LEVEL - deckAt(x) + 1, half * 2);
+        }
+      }
+      for (const side of [1, -1]) {
+        for (let x = from; x < to - 3;) {
+          const w = Math.min(to - x, 4.2 + 3.6 * rng()), cx = x + w / 2, front = beamAt(cx) - IN[tier];
+          x += w + (rng() < 0.16 ? 1.6 : 0.08);
+          const d = Math.min(DEEP[tier], front - 0.6);
+          if (d < 2.5) continue;
+          const c = crown(cx);
+          const h = (tier === 0 ? 8.5 + 7.5 * rng() ** 1.5 : tier === 1 ? 7 + 9 * rng() : 6 + 9 * rng()) + 9 * c * rng() + (rng() < 0.07 ? 6 : 0);
+          const columns = Math.max(1, Math.round(w / 2.3));
+          // Fronts that look onto a street have doors; backs that rise above
+          // the next street up have windows onto it.
+          house(cx, floor(cx), side * (front - d / 2), side > 0 ? 0 : Math.PI, w, h, d, tier < 2 ? low : high,
+            { open: [columns, tier < 2 && h > LEVEL + 3 ? columns : 0, 1, 1], door: true });
+        }
+      }
+    });
+  });
+
+  // The citadel: the oldest houses, grown up round the foot of the tower.
+  const crag = hills[0].base + 2 * LEVEL;
+  for (const [x, z, w, d, h] of [[-90, 0, 7, 11, 17], [-82, 4.6, 7.5, 6.4, 24], [-82, -4.6, 7.5, 6.4, 20], [-60, 4.4, 6.6, 6.8, 21], [-60, -4.4, 6.6, 6.8, 26], [-53, 0, 6, 10, 15], [-46.5, 0, 6, 9, 10]]) {
+    house(x, crag, z, 0, w, h, d, 1, { open: [2, 2, 1, 1], coat: pick([PAINT.pale, PAINT.sand, PAINT.clay]) });
+  }
+
+  // ── The beacon tower ──
+  const { x: tx, base: ty, top: th } = TOWER;
+  f.at(tx, 0, 0, 0, () => {
+    const profile = Array.from({ length: 15 }, (_, i) => { const y = lerp(ty - 14, th, i / 14); return [y < ty ? TOWER.wide + 0.4 : towerRadius(y), y]; });
+    f.paint(PAINT.pale).lathe(profile, 20);
+    for (const y of [ty + 22, ty + 47, ty + 72, th - 3]) f.paint(PAINT.white).lathe([[towerRadius(y) - 0.1, y - 0.5], [towerRadius(y) + 0.35, y - 0.2], [towerRadius(y) + 0.35, y + 0.5], [towerRadius(y) - 0.1, y + 0.8]], 20, { sharp: true });
+    // Pilasters, and the stair that winds up outside them.
+    for (let k = 0; k < 10; k++) {
+      const a = k / 10 * tau, at = (y, o) => v3(Math.cos(a) * (towerRadius(y) + o), y, Math.sin(a) * (towerRadius(y) + o));
+      f.paint(PAINT.sand);
+      for (let i = 0; i < 6; i++) { const y0 = lerp(ty, th - 4, i / 6), y1 = lerp(ty, th - 4, (i + 1) / 6); f.bar(at(y0, 0.05), at(y1, 0.05), 0.9, 0.5); }
+    }
+  });
+  const steps = 430;
+  for (let k = 0; k < steps; k++) {
+    const u = k / steps, y = lerp(ty, th, u), a = u * TOWER.turns * tau + 0.6, r = towerRadius(y);
+    f.at(tx, y, 0, -a, () => {
+      f.paint(shaded(PAINT.sand, 0.85 + 0.2 * rng())).box(r + 0.95, -0.55, 0, 2, 0.6, 0.72, 0, true);
+      f.paint(PAINT.pale).box(r + 1.95, -0.8, 0, 0.26, 1.75, 0.76, 0, true);
+      if (k % 10 === 0) f.paint(PAINT.timber).bar(v3(r - 0.2, -2.6, 0), v3(r + 1.9, -0.6, 0), 0.28);
+    });
+  }
+  // The gallery and the lamp room.
+  f.at(tx, th, 0, 0, () => {
+    f.paint(PAINT.timber).lathe([[4.2, -3.6], [7.6, -0.4], [8, -0.2], [8, 0.4], [0, 0.4]], 24, { sharp: true });
+    for (let k = 0; k < 24; k++) {
+      const a = k / 24 * tau, b = (k + 1) / 24 * tau, p = (t, y) => v3(7.8 * Math.cos(t), y, 7.8 * Math.sin(t));
+      f.paint(PAINT.iron).box(p(a, 0).x, 0.4, p(a, 0).z, 0.12, 1.15, 0.12);
+      f.bar(p(a, 1.55), p(b, 1.55), 0.14).paint(PAINT.rope).line(p(a, 1), p(b, 1), 0.03);
+    }
+    f.paint(PAINT.iron);
+    for (let k = 0; k < 8; k++) {
+      const a = (k + 0.5) / 8 * tau, p = (r, y) => v3(r * Math.cos(a), y, r * Math.sin(a));
+      f.bar(p(3.9, 0.4), p(3.5, 10), 0.32).bar(p(3.5, 9.8), p(0.4, 15), 0.26).bar(p(4, 0.6), p(5.4, 0.5), 0.2);
+    }
+    f.lathe([[3.4, 9.6], [4.5, 9.4], [4.5, 9.9], [3.4, 10.2]], 24, { sharp: true });
+    f.paint(PAINT.brass).lathe([[4.7, 9.9], [4, 11], [2.6, 12.8], [0.9, 15], [0.35, 16.4], [0, 19]], 24);
+    f.lathe([[1.6, 0.4], [1.3, 1.4], [0.5, 2.1], [0.6, 3.6], [1.7, 4.3], [1.8, 4.6], [0, 4.5]], 20);
+    // The lens: rings of glass in brass, open towards the bow.
+    for (const [y, r] of [[3.1, 2.5], [4, 2.75], [4.9, 2.86], [5.8, 2.9], [6.7, 2.86], [7.6, 2.75], [8.5, 2.5]]) {
+      f.paint(PAINT.glass).lathe([[r - 0.12, y - 0.36], [r + 0.1, y - 0.3], [r + 0.22, y], [r + 0.1, y + 0.3], [r - 0.12, y + 0.36]], 26, { from: 0.55, sweep: tau - 1.1 });
+      f.paint(PAINT.brass).lathe([[r - 0.1, y + 0.38], [r + 0.24, y + 0.38], [r + 0.24, y + 0.5], [r - 0.1, y + 0.5]], 26, { sharp: true, from: 0.55, sweep: tau - 1.1 });
+    }
+  });
+
+  // ── Lesser towers: over the fore town, and at the bow ──
+  const slim = (x, y, z, tall, r0, r1, coat) => f.at(x, y, z, 0, () => {
+    f.paint(coat).lathe([[r0, 0], [lerp(r0, r1, 0.5), tall * 0.5], [r1, tall]], 14);
+    for (const t of [0.35, 0.7]) { const r = lerp(r0, r1, t); f.paint(PAINT.white).lathe([[r, tall * t - 0.3], [r + 0.3, tall * t], [r, tall * t + 0.5]], 14, { sharp: true }); }
+    f.paint(PAINT.timber).lathe([[r1, tall - 1.2], [r1 + 1.3, tall], [r1 + 1.3, tall + 0.35], [0, tall + 0.35]], 14, { sharp: true });
+    f.paint(PAINT.iron);
+    for (let k = 0; k < 6; k++) { const a = k / 6 * tau; f.bar(v3(r1 * Math.cos(a), tall, r1 * Math.sin(a)), v3(r1 * 0.9 * Math.cos(a), tall + 3, r1 * 0.9 * Math.sin(a)), 0.18); }
+    f.paint(PAINT.brass).lathe([[r1 + 0.6, tall + 3], [r1 * 0.7, tall + 4.2], [0.2, tall + 5.4], [0, tall + 7]], 14);
+  });
+  const fore = hills[1].base + 2 * LEVEL;
+  slim(32, fore - 2, 0, 44, 3.4, 2.2, PAINT.clay);
+  slim(112, deckAt(112), 0, 21, 2.2, 1.4, PAINT.pale);
+  const spires = [
+    [tx, ty + 2, th - ty - 6, (y) => towerRadius(y + ty + 2), 84, 0.62],
+    [32, fore, 40, (y) => lerp(3.4, 2.2, y / 42), 40, 0.5],
+    [112, deckAt(112) + 2, 17, (y) => lerp(2.2, 1.4, y / 19), 18, 0.42],
+  ];
+  spires.forEach(([x, y, tall, radius, count, wide], site) => {
+    for (let k = 0; k < count; k++) {
+      const t = (k + 0.5) / count, a = k * 2.39996, r = radius(t * tall) + 0.06, out = v3(Math.cos(a), 0, Math.sin(a));
+      light("spire", site, "pane", v3(x + out.x * r, y + t * tall, out.z * r), v3(out.z * wide, 0, -out.x * wide), v3(0, wide * 1.7, 0), t, 1.4);
+    }
+  });
+
+  // A palm garden under glass ribs, on top of the fore town.
+  f.at(47, fore, 0, 0, () => {
+    f.paint(PAINT.clay).lathe([[11, -1], [11, 1.4], [10.4, 1.4], [10.4, 0.8], [0, 0.8]], 24, { sharp: true });
+    f.paint(PAINT.verd);
+    for (let k = 0; k < 16; k++) {
+      const a = k / 16 * tau;
+      f.tube(Array.from({ length: 9 }, (_, i) => { const t = i / 8 * Math.PI / 2; return v3(10.6 * Math.cos(t) * Math.cos(a), 1.4 + 11 * Math.sin(t), 10.6 * Math.cos(t) * Math.sin(a)); }), 0.16, 5);
+    }
+    for (const t of [0.3, 0.62, 0.92, 1.2]) f.lathe([[10.6 * Math.cos(t) - 0.12, 1.4 + 11 * Math.sin(t)], [10.6 * Math.cos(t) + 0.12, 1.4 + 11 * Math.sin(t)]], 32);
+    for (let k = 0; k < 9; k++) { const a = k * 2.4, r = 2 + 0.75 * k; palm(r * Math.cos(a), 0.8, r * Math.sin(a), 4 + 3.5 * rng(), 1); }
+    f.paint(PAINT.verd).lathe([[1.2, 12.3], [1.2, 13.4], [0, 14.6]], 10);
+  });
+  for (let k = 0; k < 7; k++) palm(100 + k * 2.6, deckAt(104), (k % 2 ? 1 : -1) * (2 + 2 * rng()), 3.5 + 3 * rng(), 0.9);
+
+  // ── The works: boilers, an engine house and three funnels ──
+  const wy = deckAt(-8);
+  f.paint(PAINT.red).box(-9, wy, 0, 32, 15, 42, 0.03);
+  f.paint(PAINT.iron);
+  for (let k = 0; k < 9; k++) for (const side of [1, -1]) f.box(-24 + k * 3.75, wy, side * 21.2, 0.8, 15.4, 0.9, 0.02);
+  f.box(-9, wy + 15, 0, 33, 1, 43, 0, true);
+  for (const [x, z, r, h] of [[-19, 9, 5.4, 13], [-19, -9, 5.4, 13], [1.5, 11, 4.6, 10], [1.5, -11, 4.6, 10]]) {
+    f.at(x, wy + 16, z, 0, () => {
+      f.paint(PAINT.iron).lathe([[r, 0], [r, h], [r * 0.86, h + r * 0.35], [r * 0.5, h + r * 0.6], [0, h + r * 0.68]], 20);
+      f.paint(PAINT.brass);
+      for (const y of [1, h * 0.5, h - 0.5]) f.lathe([[r, y - 0.4], [r + 0.3, y - 0.3], [r + 0.3, y + 0.3], [r, y + 0.4]], 20, { sharp: true });
+      f.tube([v3(0, h + r * 0.6, 0), v3(0, h + 6, 0), v3(5 * -Math.sign(x + 9), h + 7, -z * 0.35), v3(8 * -Math.sign(x + 9), h - 2, -z * 0.5)], 0.7, 8);
+    });
+  }
+  const stacks = [[-21, 0, 50], [-10, 6.6, 42], [-1, -6.6, 35]].map(([x, z, tall], site) => {
+    const foot = v3(x, wy + 14, z), head = v3(x - 5, wy + 16 + tall, z), at = (t) => v3().lerpVectors(foot, head, t);
+    f.paint(PAINT.soot).tube([foot, at(0.5), head], (t) => 3.5 - 0.7 * t, 16);
+    f.paint(PAINT.red).tube([at(0.8), at(0.92)], 3.05, 16);
+    f.paint(PAINT.brass).tube([at(0.955), at(1), at(1.012)], (t) => 3.3 + 0.5 * t, 16);
+    for (let k = 0; k < 4; k++) f.paint(PAINT.iron).tube([at(0.2 + k * 0.17), at(0.206 + k * 0.17)], 3.6 - 0.1 * k, 16);
+    for (let k = 0; k < 4; k++) { const a = k * tau / 4 + 0.7; f.paint(PAINT.cable).line(at(0.8), v3(x + 15 * Math.cos(a), wy + 16, z + 17 * Math.sin(a)), 0.07); }
+    light("smoke", site, "lamp", v3().copy(head).setY(head.y + 1.6), v3(6, 0, 0), v3(0, 6, 0), 0, 0.8);
+    return { at: head, colour: [0.5, 0.45, 0.42], level: 0 };
+  });
+  // Glazed galleries either side of the engine house, and across the stern.
+  for (const [site, side] of [[0, 1], [1, -1]]) {
+    for (let k = 0; k < 16; k++) {
+      const x = -22.3 + k * 1.78;
+      light("glass", site, "pane", v3(x, wy + 8, side * 21.05), v3(side * 0.74, 0, 0), v3(0, 4.4, 0), k, 0.9);
+      f.paint(PAINT.brass).box(x + 0.89, wy + 3.2, side * 21.12, 0.22, 9.4, 0.3);
+    }
+    f.paint(PAINT.brass).box(-9, wy + 3, side * 21.12, 29, 0.35, 0.4).box(-9, wy + 7.8, side * 21.12, 29, 0.22, 0.34).box(-9, wy + 12.4, side * 21.12, 29, 0.35, 0.4);
+  }
+  f.paint(PAINT.timber).box(-LENGTH - 0.9, 48, 0, 1.8, 15.5, 47, 0, true).box(-LENGTH - 1.6, 47.4, 0, 3.4, 1, 49, 0, true).box(-LENGTH - 1.6, 63.2, 0, 3.6, 1, 49, 0, true);
+  for (let k = 0; k < 20; k++) {
+    const z = -20.4 + (k % 10) * 4.53, row = k >= 10 ? 1 : 0;
+    light("glass", 2, "pane", v3(-LENGTH - 1.86, 51.2 + row * 7, z), v3(0, 0, 1.7), v3(0, 2.5, 0), k % 10 + row * 0.5, 0.9);
+    f.paint(PAINT.brass).box(-LENGTH - 1.9, 48.4 + row * 7, z + 2.26, 0.4, 5.8, 0.4, 0, true);
+  }
+
+  // ── Houses that would not fit, hung out over the side ──
+  for (const [x, side, reach] of [[-80, 1, 14], [-40, 1, 15], [-80, -1, 12], [40, 1, 14], [40, -1, 13], [0, 1, 10], [80, -1, 11]]) {
+    const { beam, deck } = lines(x), y = deck + 1.5, z = side * (beam + reach / 2 + 1);
+    f.paint(PAINT.timber).box(x, y - 0.7, z, 17, 0.7, reach, 0, true);
+    for (const dx of [-7.5, -2.5, 2.5, 7.5]) {
+      f.bar(v3(x + dx, y - 0.7, side * (beam + reach)), v3(x + dx, y - 13, side * (beam + 1)), 0.7).bar(v3(x + dx, y - 0.7, side * (beam + reach * 0.5)), v3(x + dx, y - 8, side * (beam + 1)), 0.5);
+      f.paint(PAINT.cable).line(v3(x + dx, y, side * (beam + reach)), v3(x + dx, y + 20, side * (beam - 5)), 0.08).paint(PAINT.timber);
+    }
+    let at = x - 8;
+    while (at < x + 6) {
+      const w = 3.4 + 2.2 * rng(), d = Math.min(reach - 2, 4.6 + rng());
+      house(at + w / 2, y, side * (beam + reach - 1.4 - d / 2), side > 0 ? 0 : Math.PI, w, 4 + 6.5 * rng(), d, x < 0 ? 0 : 2, { open: [Math.max(1, Math.round(w / 2.4)), 0, 1, 1] });
+      at += w + 0.3;
+    }
+    for (let k = 0; k < 4; k++) stand(x - 7 + 14 * rng(), y, side * (beam + reach - 0.6), side > 0 ? 0 : Math.PI);
+  }
+
+  // ── Sails ──
+  const masts = [
+    [97, 0, 94, 38, [-1, 0, 0.16]], [66, 21, 84, 32, [-0.96, 0, 0.3]],
+    [-34, -21.5, 100, 33, [0.95, 0, -0.32]], [-113, 0, 82, 37, [-1, 0, -0.12]],
+  ].map(([x, z, tall, wide, lie], site) => {
+    const base = deckAt(x), dir = v3(lie[0], 0, lie[2]).normalize(), top = v3(x + dir.x * 2, base + tall, z + dir.z * 2);
+    f.paint(PAINT.timber).tube([v3(x, base - 2, z), v3(x, base + tall * 0.5, z), top], (t) => 1.15 - 0.72 * t, 10);
+    for (const t of [0.24, 0.5, 0.76]) f.paint(PAINT.iron).tube([v3(x + dir.x * 2 * t, base + tall * t - 0.5, z + dir.z * 2 * t), v3(x + dir.x * 2 * t, base + tall * t + 0.5, z + dir.z * 2 * t)], 1.3 - 0.7 * t, 10);
+    const on = (a, y) => v3(x + dir.x * a, base + y, z + dir.z * a);
+    const corner = { tack: on(1.2, 15), clew: on(wide, 18), peak: on(wide * 0.86, tall * 1.02), throat: on(2, tall * 0.8) };
+    f.paint(PAINT.timber).tube([on(-3, 14.6), on(wide + 2.5, 17.7)], (t) => 0.62 - 0.25 * t, 8, true);
+    f.tube([on(-2.5, tall * 0.785), on(wide * 0.9, tall * 1.035)], (t) => 0.55 - 0.3 * t, 8, true);
+    const normal = v3(-dir.z, 0, dir.x), coat = shaded([0.42, 0.125, 0.05, KIND.sail], 0.85 + 0.3 * rng());
+    const nx = 12, ny = 18, P = (s, t) => v3().lerpVectors(corner.tack, corner.clew, s).lerp(v3().lerpVectors(corner.throat, corner.peak, s), t);
+    f.paint(coat);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]) => [a / nx, b / ny]);
+      f.quad(...c.map(([s, t]) => P(s, t)), [normal, normal, normal, normal], c.map(([s, t]) => [site, s, t, 0]));
+    }
+    f.paint(PAINT.rope);
+    f.line(corner.peak, top, 0.09).line(on(wide * 0.5, tall * 0.9), top, 0.09).line(corner.clew, on(wide, 0), 0.09).line(on(wide + 2.5, 17.7), top, 0.06);
+    for (const [a, b] of [[14, 12], [-14, 12], [14, -12], [-14, -12]]) f.line(v3(x + dir.x, base + tall * 0.78, z), v3(x + a, base, Math.max(-beamAt(x), Math.min(beamAt(x), z + b))), 0.08);
+    return top;
   });
 
   // ── Lamps strung from tower to tower ──
   const hang = (site, a, b, count, sag) => {
-    let last = null;
-    for (let k = 0; k <= count + 1; k++) {
-      const f = k / (count + 1);
-      const at = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - sag * 4 * f * (1 - f), a[2] + (b[2] - a[2]) * f];
-      if (last) town.spar(last, at, 0.012, PAINT.soot, 1, 3);
-      if (k && k <= count) light("strings", site, KIND.lamp, [at[0], at[1] - 0.09, at[2]], [0.3, 0, 0], [0, 0.3, 0], f);
-      last = at;
+    f.paint(PAINT.cable).line(a, b, 0.06, sag, 16);
+    for (let k = 1; k <= count; k++) {
+      const t = k / (count + 1), at = v3().lerpVectors(a, b, t);
+      at.y -= 4 * sag * t * (1 - t) + 0.8;
+      light("strings", site, "lamp", at, v3(2.2, 0, 0), v3(0, 2.2, 0), t);
     }
   };
-  hang(0, [spireX, spireTop + 0.3, 0], masts[0], 34, 3);
-  hang(1, [spireX, spireBase + 6.6, 0], masts[2], 16, 0.9);
-  hang(2, [mx - 1.1, my + 5.3, 0], [bowX, bowY + 3.3, 0], 22, 1.3);
-  hang(3, [spireX, spireBase + 5, 0], masts[3], 14, 0.7);
+  hang(0, v3(tx + 4, th - 4, 0), masts[0], 44, 30);
+  hang(1, v3(tx + 5, th - 34, -3), masts[2], 18, 7);
+  hang(2, v3(32, fore + 43, 0), v3(112, deckAt(112) + 22, 0), 26, 11);
+  hang(3, v3(tx - 4, th - 46, 0), masts[3], 18, 6);
 
-  // ── Paper lanterns along the galleries ──
-  const row = (site, from, to, side, count) => {
+  // ── Paper lanterns down the middle of each high street ──
+  const strung = (site, from, to, tier, side, base, count) => {
+    let last = null;
     for (let k = 0; k < count; k++) {
-      const f = (k + 0.5) / count, x = from + (to - from) * f;
-      const z = side * (lines(x).beam + 0.3), y = deckAt(x) + 0.52 - 0.12 * Math.sin(Math.PI * ((f * 4) % 1));
-      town.box(0.1, 0.14, 0.1, PAINT.cloth, [x, y, z], null, 0.5);
-      light("lanterns", site, KIND.lamp, [x, y, z], [0.34, 0, 0], [0, 0.34, 0], f);
+      const t = (k + 0.5) / count, x = lerp(from, to, t), z = side * (beamAt(x) - IN[tier] + (tier ? 2 : -1.2)), y = base + tier * LEVEL + 4.6 - 0.9 * Math.sin(Math.PI * ((t * count / 4) % 1));
+      const at = v3(x, y, z);
+      f.paint(PAINT.paper).cue([site, t, 0, 0]).at(x, y - 0.5, z, 0, () => f.lathe([[0.16, 0], [0.33, 0.14], [0.42, 0.36], [0.42, 0.58], [0.33, 0.8], [0.16, 0.94]], 14)).cue([0, 0, 0, 0]);
+      f.paint(PAINT.timber).at(x, y - 0.56, z, 0, () => f.lathe([[0, 0], [0.17, 0], [0.17, 0.09]], 10).lathe([[0.17, 0.98], [0.17, 1.07], [0, 1.07]], 10));
+      if (last) f.paint(PAINT.cable).line(last, v3(x, y + 0.42, z), 0.02);
+      last = v3(x, y + 0.42, z);
+      light("lanterns", site, "lamp", at, v3(1.5, 0, 0), v3(0, 1.5, 0), t);
     }
-    town.spar([from, deckAt(from) + 0.66, side * (lines(from).beam + 0.3)], [to, deckAt(to) + 0.66, side * (lines(to).beam + 0.3)], 0.012, PAINT.soot, 1, 3);
   };
-  row(0, 0.8, 10.2, 1, 24);
-  row(1, 0.8, 10.2, -1, 24);
-  row(2, -11.7, -3.2, 1, 22);
-  row(3, -11.7, -3.2, -1, 22);
-  for (let k = 0; k < 18; k++) {
-    const a = k / 18 * Math.PI * 2;
-    light("lanterns", 4, KIND.lamp, [mx + 0.75 + 1.14 * Math.cos(a), my + 0.34, 1.14 * Math.sin(a)], [0.3, 0, 0], [0, 0.3, 0], k / 18);
+  strung(0, 19, 79, 1, 1, hills[1].base, 26);
+  strung(1, 19, 79, 1, -1, hills[1].base, 26);
+  strung(2, -107, -34, 1, 1, hills[0].base, 32);
+  strung(3, -107, -34, 1, -1, hills[0].base, 32);
+  for (let k = 0; k < 24; k++) {
+    const a = k / 24 * tau;
+    light("lanterns", 4, "lamp", v3(47 + 11.6 * Math.cos(a), fore + 2.4, 11.6 * Math.sin(a)), v3(1.5, 0, 0), v3(0, 1.5, 0), k / 24);
   }
 
   // ── Banners down the walls ──
   const banners = (site, x0, x1, y, z, count, facing) => {
     for (let k = 0; k < count; k++) {
-      const f = (k + 0.5) / count, x = x0 + (x1 - x0) * f;
-      const across = facing ? [0, 0, 0.12] : [0.12, 0, 0];
-      light("banners", site, KIND.banner, facing ? [x, y, z + (f - 0.5) * 1.6] : [x, y, z], across, [0, -1.35 - 0.3 * Math.sin(k * 1.7), 0], f);
+      const t = (k + 0.5) / count, x = lerp(x0, x1, t);
+      light("banners", site, "banner", facing ? v3(x, y, z + (t - 0.5) * 11) : v3(x, y, z), facing ? v3(0, 0, 0.62) : v3(0.95, 0, 0), v3(0, -10 - 2.4 * Math.sin(k * 1.7), 0), t);
     }
-    if (facing) town.box(0.05, 0.05, 1.9, PAINT.timber, [x0, y + 0.02, z]);
-    else town.box(Math.abs(x1 - x0) + 0.3, 0.05, 0.05, PAINT.timber, [(x0 + x1) / 2, y + 0.02, z]);
+    f.paint(PAINT.timber);
+    if (facing) f.box(x0, y, z, 0.3, 0.3, 13, 0, true);
+    else f.box((x0 + x1) / 2, y, z, Math.abs(x1 - x0) + 2, 0.3, 0.3, 0, true);
   };
-  const deckA = deckAt(-7.35), deckB = deckAt(3.8);
-  banners(0, -9.3, -5.3, deckA + 0.84 * 4 - 0.06, wallAt(-7.3, 3) + 0.05, 13, false);
-  banners(1, -9.3, -5.3, deckA + 0.84 * 4 - 0.06, -wallAt(-7.3, 3) - 0.05, 13, false);
-  banners(2, 2.3, 5.6, deckB + 0.84 * 2 - 0.06, wallAt(3.8, 1) + 0.05, 11, false);
-  banners(3, 2.3, 5.6, deckB + 0.84 * 2 - 0.06, -wallAt(3.8, 1) - 0.05, 11, false);
-  banners(4, spireX + 1.18, spireX + 1.18, cy + 1.46, 0, 9, true);
+  for (const [site, side] of [[0, 1], [1, -1]]) banners(site, -96, -58, hills[0].base + 2 * LEVEL + 8.5, side * (beamAt(-77) - IN[2] + 0.9), 13, false);
+  for (const [site, side] of [[2, 1], [3, -1]]) banners(site, 30, 60, hills[1].base + 2 * LEVEL + 7.5, side * (beamAt(45) - IN[2] + 0.9), 11, false);
+  banners(4, -42.8, -42.8, crag + 12, 0, 8, true);
 
   // ── Lamps at the machinery, and the signal mirrors ──
   const { places } = walker;
-  places.piston.forEach(([x, y, z, side], site) => light("piston", site, KIND.lamp, [x + 0.36, y + 0.9, z + side * 0.32], [0.55, 0, 0], [0, 0.55, 0], 0, 1.4));
-  places.hammer.forEach(([x, y, z], site) => light("hammer", site, KIND.lamp, [x + 0.52, y + 0.36, z], [0.5, 0, 0], [0, 0.5, 0], 0, 1.5));
-  places.wheel.forEach(([x, y, z, side], site) => light("wheel", site, KIND.lamp, [x, y, z + side * 0.3], [0.3, 0, 0], [0, 0.3, 0], 0));
-  places.chime.forEach(([x, y, z], site) => light("chime", site, KIND.lamp, [x, y - 0.05, z], [0.3, 0, 0], [0, 0.3, 0], 0, 1.2));
-  const mirrors = [[bowX + 0.1, bowY + 3.5, 0], [spireX, spireTop + 0.3, 0], [mx - 1.1, my + 4.95, 0], masts[3]];
-  mirrors.forEach((at, site) => {
-    town.add(new THREE.CircleGeometry(0.26, 10), PAINT.chalk, [at[0] + 0.04, at[1] + 0.3, at[2]], [0, Math.PI / 2, 0]);
-    light("flare", site, KIND.flare, [at[0], at[1] + 0.3, at[2]], [2.6, 0, 0], [0, 2.6, 0], 0);
+  const spot = (family, r, gain, move) => places[family].forEach(([x, y, z, side], site) => light(family, site, "lamp", move(v3(x, y, z), side), v3(r, 0, 0), v3(0, r, 0), 0, gain));
+  spot("piston", 5, 1.4, (p, side) => p.add(v3(3.6, 9, side * 2.4)));
+  spot("hammer", 5, 1.5, (p) => p.add(v3(5.2, 3.4, 0)));
+  spot("wheel", 3.6, 1, (p, side) => p.add(v3(0, 0, side * 1.6)));
+  spot("chime", 3.6, 1.2, (p) => p.add(v3(0, 2, 0)));
+  [v3(112, deckAt(112) + 23, 0), v3(-34, deckAt(-34) + 88, -21.5), v3(32, fore + 44, 0), masts[3]].forEach((at, site) => {
+    f.paint(PAINT.steel).at(at.x + 0.6, at.y + 2.4, at.z, 0, () => f.under(new THREE.Matrix4().makeRotationZ(-Math.PI / 2), () => f.lathe([[0, -0.2], [1.3, 0.1], [1.4, 0.2]], 16)));
+    light("flare", site, "flare", at.clone().add(v3(1, 2.4, 0)), v3(26, 0, 0), v3(0, 26, 0), 0);
   });
 
-  // ── People, for scale: on the rails, the terraces and the galleries ──
-  for (let k = 0; k < 190; k++) {
-    const x = -11.8 + 22.8 * rng(), side = rng() < 0.5 ? 1 : -1;
-    const z = side * (lines(x).beam - 0.1 - 0.22 * rng());
-    const y = deckAt(x);
-    const tall = 0.15 + 0.04 * rng();
-    town.box(0.05, tall, 0.05, pick([PAINT.indigo, PAINT.soot, PAINT.cloth, PAINT.canvas]), [x, y + tall / 2, z]);
-    town.box(0.04, 0.04, 0.04, PAINT.clay, [x, y + tall + 0.02, z]);
-  }
+  // ── The hoist ──
+  const jib = SPOTS.hoist(1);
+  f.paint(PAINT.timber).box(jib.x, deckAt(HOIST), 2 - beamAt(HOIST), 1.4, 17, 1.4, 0.2).bar(v3(jib.x, deckAt(HOIST) + 15.5, 4 - beamAt(HOIST)), v3(jib.x, jib.y + 14, jib.z), 0.9);
+  f.paint(PAINT.cable).line(v3(jib.x, deckAt(HOIST) + 17, 2 - beamAt(HOIST)), v3(jib.x, jib.y + 14, jib.z), 0.06);
+  f.paint(PAINT.iron).at(jib.x, jib.y + 13.2, jib.z, 0, () => f.under(new THREE.Matrix4().makeRotationX(Math.PI / 2), () => f.lathe([[0.7, -0.2], [0.55, 0], [0.7, 0.2]], 12)));
 
-  const stone = inAir(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.04 }), air, weathered);
-  const mesh = new THREE.Mesh(town.fuse(), stone);
-  mesh.castShadow = mesh.receiveShadow = true;
-  walker.root.add(mesh);
-
-  // ── Every light in two draws: solid ones (panes, banners), then glows ──
-  for (const family of new Set(lights.map((l) => l.family))) {
-    for (let site = 0; site < SITES[family]; site++) {
-      const mine = lights.filter((l) => l.family === family && l.site === site).sort((a, b) => a.key - b.key);
-      mine.forEach((l, i) => { l.order = i / Math.max(1, mine.length); });
-    }
-  }
-  const levels = new Float32Array(SLOTS * ROWS);
-  const levelMap = new THREE.DataTexture(levels, SLOTS, ROWS, THREE.RedFormat, THREE.FloatType);
-  levelMap.needsUpdate = true;
-  const uniforms = {
-    ...air.uniforms, levels: { value: levelMap },
-    mood: { value: new THREE.Vector4() }, // x: clock, y: every light blazing, z: ambient life, w: calm
-  };
-  const vertexShader = /* glsl */`
-    attribute vec3 at, across, upward, tint;
-    attribute vec4 lookup; // row, slot, kind, seed
-    uniform sampler2D levels;
-    uniform vec4 mood;
-    varying vec3 airPos, colour;
-    varying vec2 st;
-    varying float kind, level;
-    void main() {
-      kind = lookup.z;
-      st = position.xy;
-      float seed = lookup.w;
-      float note = lookup.x < 0. ? 0. : texelFetch(levels, ivec2(int(lookup.y), int(lookup.x)), 0).r;
-      // Unlit, a window is a household lamp: some are dark, all waver a little.
-      float home = step(.82 - .62 * mood.z, fract(seed * 7.31)) * (.3 + .7 * fract(seed * 3.7)) * (.82 + .18 * sin(mood.x * (.7 + 2. * seed) + 40. * seed));
-      level = note;
-      vec3 centre = at, wide = across, tall = upward;
-      vec2 uv = position.xy;
-      float glow = 0.;
-      if (kind < .5) {
-        glow = 1.25 * home + 3.6 * note + 3. * mood.y * (.45 + .55 * fract(seed * 3.7));
-      } else if (kind < 1.5) {
-        glow = .035 + .05 * mood.z + 3.2 * note * note + 2.4 * mood.y;
-      } else if (kind < 2.5) {
-        glow = .012 + 1.1 * note + .55 * mood.y;
-      } else if (kind < 3.5) {
-        // A banner drops on its note and is hauled up after it.
-        float out_ = clamp(.16 + 1.5 * note + .5 * mood.y, 0., 1.);
-        uv.y = uv.y * .5 + .5;
-        tall *= out_;
-        float wave = sin(mood.x * 3.1 + 9. * seed + 4. * uv.y) * (1. - mood.w);
-        centre += normalize(cross(across, upward)) * .07 * wave * uv.y * out_ + across * .3 * wave * uv.y;
-        glow = .2 + 1.5 * note + .5 * mood.y;
-      } else {
-        glow = 5. * note * note;
-      }
-      colour = tint * glow;
-      vec4 world = modelMatrix * vec4(centre, 1.);
-      if (kind > .5 && kind < 1.5 || kind > 3.5) {
-        // Lamps and mirror flashes face the lens.
-        float size = length(across) * (kind > 3.5 ? 1. : .55 + .45 * min(1., note + mood.y));
-        vec4 view = viewMatrix * world;
-        view.xy += uv * size;
-        airPos = world.xyz;
-        gl_Position = projectionMatrix * view;
-      } else {
-        world = modelMatrix * vec4(centre + wide * uv.x + tall * uv.y, 1.);
-        airPos = world.xyz;
-        gl_Position = projectionMatrix * viewMatrix * world;
-      }
-    }`;
-  const fragmentShader = (solid) => /* glsl */`
-    varying vec3 airPos, colour;
-    varying vec2 st;
-    varying float kind, level;
-    ${airGLSL}
-    void main() {
-      vec3 c = colour;
-      if (kind < .5) {
-        // Glazing bars, and brighter towards the lamp inside.
-        float bars = smoothstep(.06, .12, abs(st.x)) * smoothstep(.05, .1, abs(st.y - .1));
-        c *= (.35 + .65 * bars) * (1.15 - .4 * length(st - vec2(0., -.3)));
-      } else if (kind < 1.5) {
-        float r = length(st);
-        c *= exp(-r * r * 9.) + .5 * exp(-r * r * 60.);
-        if (r > 1.) discard;
-      } else if (kind < 2.5) {
-        // Lamplight through canvas, between the battens.
-        c *= .55 + .45 * (1. - abs(st.y)) * (.7 + .3 * cos(st.x * 9.));
-      } else if (kind < 3.5) {
-        c *= .7 + .3 * st.y;
-      } else {
-        // A flash off polished brass: a core and four rays.
-        vec2 p = abs(st);
-        float r = length(st);
-        float rays = exp(-p.y * 38.) * exp(-p.x * 3.2) + .6 * exp(-p.x * 38.) * exp(-p.y * 4.5);
-        c *= exp(-r * r * 60.) * 3. + rays + .3 * exp(-r * 7.);
-      }
-      ${solid
-        ? "gl_FragColor = vec4(throughAir(c, airPos, .45), 1.);"
-        : "gl_FragColor = vec4(throughAir(c, airPos, .3) - throughAir(vec3(0.), airPos, .3), 1.);"}
-    }`;
-  const quad = new THREE.PlaneGeometry(2, 2);
-  const draw = (list, solid) => {
-    const geometry = new THREE.InstancedBufferGeometry();
-    geometry.index = quad.index;
-    geometry.setAttribute("position", quad.attributes.position);
-    const n = list.length;
-    const put = (name, size, read) => {
-      const data = new Float32Array(n * size);
-      list.forEach((l, i) => data.set(read(l), i * size));
-      geometry.setAttribute(name, new THREE.InstancedBufferAttribute(data, size));
-    };
-    put("at", 3, (l) => l.at);
-    put("across", 3, (l) => l.across);
-    put("upward", 3, (l) => l.upward);
-    put("tint", 3, () => [0, 0, 0]);
-    put("lookup", 4, (l) => [-1, 0, l.kind, l.seed]);
-    geometry.instanceCount = n;
-    const material = new THREE.ShaderMaterial({
-      uniforms, vertexShader, fragmentShader: fragmentShader(solid), side: THREE.DoubleSide,
-      ...(solid ? {} : { blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
-    });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.frustumCulled = false;
-    mesh.renderOrder = solid ? 0 : 4;
-    walker.root.add(mesh);
-    return { list, geometry };
-  };
-  const solid = draw(lights.filter((l) => l.kind === KIND.pane || l.kind === KIND.banner), true);
-  const glows = draw(lights.filter((l) => l.kind !== KIND.pane && l.kind !== KIND.banner), false);
-
-  // ── Searchlights: one turning on the spire, one sweeping from the bow ──
-  const cone = new THREE.CylinderGeometry(0.12, 5.2, 78, 24, 1, true).translate(0, -39, 0).rotateZ(-Math.PI / 2);
-  const beams = [[spireX, spireTop + 0.25, 0], [bowX, bowY + 3.05, 0]].map((at, i) => {
-    const material = new THREE.ShaderMaterial({
-      uniforms: { ...air.uniforms, power: { value: new THREE.Vector4() } },
-      side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-      vertexShader: /* glsl */`
-        varying vec3 airPos, facing, toEye;
-        varying float along;
-        void main() {
-          along = -position.x / 78.;
-          vec4 world = modelMatrix * vec4(position, 1.);
-          airPos = world.xyz;
-          facing = normalize(mat3(modelMatrix) * normal);
-          toEye = cameraPosition - world.xyz;
-          gl_Position = projectionMatrix * viewMatrix * world;
-        }`,
-      fragmentShader: /* glsl */`
-        varying vec3 airPos, facing, toEye;
-        varying float along;
-        uniform vec4 power;
-        ${airGLSL}
-        void main() {
-          // Brightest through the middle of the shaft, gone at its skin.
-          float core = pow(abs(dot(normalize(facing), normalize(toEye))), 2.2);
-          float reach = (1. - along) * (1. - along) * smoothstep(0., .03, along);
-          vec3 c = power.rgb * core * reach * power.a;
-          gl_FragColor = vec4(throughAir(c, airPos, .25) - throughAir(vec3(0.), airPos, .25), 1.);
-        }`,
-    });
-    const mesh = new THREE.Mesh(cone, material);
-    mesh.position.set(...at);
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 5;
-    walker.root.add(mesh);
-    return { mesh, power: material.uniforms.power.value, site: i ? 2 : 0 };
-  });
-
-  let smoke = [], leads = [];
-  function assign(cast, tracks, score) {
-    const seats = {};
-    const wide = cast.findIndex((part) => part.wide);
-    for (const family of Object.keys(SITES)) {
-      seats[family] = seating(cast, family);
-      // A lone instrument plays every district at once.
-      if (wide >= 0 && MELODIC.includes(family)) seats[family] = seats[family].map((_, site) => [[wide, site, SITES[family]]]);
-    }
-    for (const { list, geometry } of [solid, glows]) {
-      const tint = geometry.attributes.tint, lookup = geometry.attributes.lookup;
-      list.forEach((l, i) => {
-        const here = seats[l.family]?.[l.site] ?? [];
-        const seat = here[i % Math.max(1, here.length)];
-        let colour = LIGHTS[l.family][l.site % LIGHTS[l.family].length], row = -1, slot = 0;
-        if (seat) {
-          const [track, turn] = seat;
-          row = track;
-          colour = wide >= 0 && MELODIC.includes(l.family) ? LIGHTS[l.family][0] : cast[track].colour;
-          const size = score?.lines[track]?.count ?? 1;
-          slot = tracks[track].kind === "hits" ? turn : Math.min(size - 1, Math.floor(l.order * size));
+  // ── The high streets: stalls, jars, washing overhead, and who is about ──
+  for (const { levels, base } of hills) {
+    const [from, to] = levels[1], y = base + LEVEL;
+    for (const side of [1, -1]) {
+      for (let x = from + 2; x < to - 2; x += 2.2 + 2.6 * rng()) {
+        const inner = side * (beamAt(x) - IN[1] + 0.7), outer = side * (beamAt(x) - IN[1] + 3.3), what = rng();
+        const at = rng() < 0.6 ? inner : outer;
+        if (what < 0.3) {
+          for (let k = 0; k < 3; k++) f.paint(pick([PAINT.rose, PAINT.umber, PAINT.clay])).at(x + k * 0.55 - 0.5, y, at + (rng() - 0.5) * 0.4, 0, () => { const s = 0.7 + 0.6 * rng(); f.lathe([[0.16 * s, 0], [0.32 * s, 0.32 * s], [0.26 * s, 0.7 * s], [0.13 * s, 0.86 * s], [0.18 * s, 0.98 * s]], 9); });
+        } else if (what < 0.5) {
+          f.paint(PAINT.timber).box(x, y, at, 1.9, 0.85, 0.8);
+          for (let k = 0; k < 5; k++) f.paint(pick([PAINT.saffron, PAINT.madder, PAINT.moss, PAINT.linen])).at(x - 0.75 + k * 0.38, y + 0.85, at, 0, () => f.lathe([[0.2, 0], [0.16, 0.12], [0, 0.22]], 7));
+        } else if (what < 0.62) palm(x, y, at, 1.6 + rng(), 0.42);
+        else if (what < 0.8) stand(x, y, at, side > 0 === (at === inner) ? 0 : Math.PI);
+        if (rng() < 0.2) {
+          const h = y + 6 + 2 * rng(), a = v3(x, h, inner - side * 0.7), b = v3(x, h, outer + side * 0.8);
+          f.paint(PAINT.rope).line(a, b, 0.02, 0.15);
+          for (let k = 0; k < 3; k++) {
+            const z = lerp(a.z, b.z, (k + 0.6) / 3.4), l = 1 + rng();
+            f.paint(pick(cloths)).quad(v3(x, h - 0.1 - l, z - 0.5), v3(x, h - 0.1 - l, z + 0.5), v3(x, h - 0.1, z + 0.5), v3(x, h - 0.1, z - 0.5), null, [[2, 0, 0, 0], [2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+          }
         }
-        // Windows nobody plays are still homes: warm, and dimmer.
-        const g = l.gain * (seat || l.kind !== KIND.pane ? 1 : 0.8);
-        tint.setXYZ(i, colour[0] * g, colour[1] * g, colour[2] * g);
-        lookup.setXY(i, row, slot);
-      });
-      tint.needsUpdate = lookup.needsUpdate = true;
+      }
     }
-    leads = seats.spire.map((here) => here[0]?.[0] ?? -1);
-    smoke = seats.smoke.map((here) => here[0]?.[0] ?? -1);
-    smoke.forEach((track, site) => { stacks[site].colour = track < 0 ? [0.5, 0.45, 0.42] : cast[track].colour; });
   }
-
-  function update({ parts, journey, time, calm, mids, busy }) {
-    levels.fill(0);
-    for (let row = 0; row < Math.min(ROWS, parts.length); row++) {
-      // A note also warms the lamps either side of its own.
-      const { slots } = parts[row];
-      for (let s = 0; s < SLOTS; s++) levels[row * SLOTS + s] = Math.max(slots[s], 0.38 * (slots[s - 1] ?? 0), 0.38 * (slots[s + 1] ?? 0));
-    }
-    levelMap.needsUpdate = true;
-    // More households light their lamps as the sun goes, and with the music.
-    const evening = Math.min(1, 0.12 + 0.95 * journey.dusk + 0.4 * journey.dust + (calm ? 0 : 0.1 * busy + 0.2 * mids));
-    uniforms.mood.value.set(time, journey.blaze, evening, calm ? 1 : 0);
-    smoke.forEach((track, site) => { stacks[site].level = track < 0 ? 0 : parts[track]?.level ?? 0; });
-    // The beams show in dust and dusk, burn with the lead and blaze at the storm.
-    const murk = 0.12 + 0.6 * journey.dust + 0.55 * journey.dusk ** 2;
-    beams.forEach(({ mesh, power, site }, i) => {
-      const track = leads[site];
-      const play = track >= 0 ? parts[track]?.level ?? 0 : 0;
-      const colour = LIGHTS.spire[site];
-      power.set(colour[0], colour[1] * 0.92, colour[2] * 0.8, murk * (0.1 + 1.1 * play + 1.5 * journey.blaze));
-      if (i) mesh.rotation.set(0, Math.PI + (calm ? 0.3 : 0.55 * Math.sin(time * 0.43)), 0.07 + 0.03 * Math.sin(time * 0.31));
-      else mesh.rotation.set(0, calm ? 2.2 : time * 0.32, 0.06);
-    });
+  // At the rails, to see and be seen.
+  for (let k = 0; k < 120; k++) {
+    const x = -118 + 228 * rng(), side = rng() < 0.4 ? 1 : -1;
+    if (Math.abs(x - HOIST) < 3 && side < 0) continue;
+    stand(x, deckAt(x), side * (beamAt(x) + 0.15 - 0.4 * rng()), side > 0 ? 0 : Math.PI);
   }
+  // And at the stern, where there is something to see.
+  for (let k = 0; k < 34; k++) if (rng() < 0.85) stand(-LENGTH - 2.8 + (k % 3) * 0.9 + 0.3 * rng(), 64.2, -19 + k * 1.15 + 0.5 * rng(), -Math.PI / 2 + (rng() - 0.5) * 0.7);
+  for (const a of [0.9, 2.3, 4]) { const p = SPOTS.gallery(a, 7); stand(p.x, p.y - 0.1, p.z, Math.PI / 2 - a); }
 
-  return {
-    assign, update, stacks,
-    /** What the pads are playing, for the sky: up to three [r, g, b, level]. */
-    washes: () => stacks.filter((_, site) => smoke[site] >= 0).map(({ colour, level }) => [...colour, level]),
-    dispose() {
-      levelMap.dispose();
-      quad.dispose();
-      cone.dispose();
-    },
-  };
+  return { lights, stands, stacks };
 }
