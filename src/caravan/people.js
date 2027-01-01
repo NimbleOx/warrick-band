@@ -350,7 +350,7 @@ export function createPeople(solid, matter, city, walker) {
     for (const [k, sign] of [["L", 1], ["R", -1]]) {
       const swing = s * sign, back = Math.max(0, c * sign);
       b[`thigh${k}`].rotation.z = step * swing + (pose === "climb" ? 0.35 : 0.04) + (pose === "shelter" ? 0.16 * (k === "L" ? 1.6 : 0.2) : 0);
-      b[`shin${k}`].rotation.z = -step * 1.7 * back - (pose === "climb" ? 0.4 : 0.06) - (pose === "shelter" ? 0.22 : 0);
+      b[`shin${k}`].rotation.z = -step * 1.2 * back - (pose === "climb" ? 0.4 : 0.06) - (pose === "shelter" ? 0.22 : 0);
     }
     const breath = 0.008 * Math.sin(time * 1.7);
     const raise = pose === "raise" ? lift : 0, offer = pose === "offer" ? lift : 0, shelter = pose === "shelter" ? lift : 0, climb = pose === "climb" ? 1 : 0;

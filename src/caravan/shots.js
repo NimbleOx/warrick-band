@@ -188,7 +188,7 @@ export const SHOTS = {
   // It walks out of the wall with every lamp burning.
   emerge: shot([1664, 1928], (on) => {
     on.train();
-    return { eye: [mix(440, 296, ease(on.u)), 0, mix(-128, -108, on.u)], over: mix(3, 6, on.u), look: [mix(-10, 6, on.u), mix(128, 108, on.u), 0], fov: mix(48, 44, on.u), focus: 400, bite: 26, blur: 0.004 };
+    return { eye: [mix(440, 296, ease(on.u)), 0, mix(-128, -108, on.u)], over: mix(3, 6, on.u), look: [mix(-10, 6, on.u), mix(128, 122, on.u), 0], fov: mix(48, 47, on.u), focus: 400, bite: 26, blur: 0.004 };
   }),
   // From behind the light, out along the beam.
   beam: shot([1180, 0], (on) => {
