@@ -30,7 +30,10 @@ const leg = (x, y, z) => {
 };
 const sleeve = (x, y, z) => { const s = z < 0 ? "L" : "R", t = smooth(-y, -1.115, -1.015), u = 0.5 * smooth(y, 1.345, 1.41) * smooth(-abs(z), -0.17, -0.12); return [B.torso, u, B[`arm${s}`], (1 - t) * (1 - u), B[`fore${s}`], t * (1 - u)]; };
 const skirt = (x, y, z) => { const t = 0.86 * smooth(-y, -0.9, -0.58), r = smooth(z, -0.075, 0.075); return [B.hips, 1 - t, B.thighL, t * (1 - r), B.thighR, t * r]; };
-const mantle = (x, y, z) => { const t = 0.9 * smooth(abs(z), 0.1, 0.19) * smooth(-y, -1.42, -1.22); return [B.torso, 1 - t, z < 0 ? B.armL : B.armR, t]; };
+const mantle = (x, y, z) => {
+  const t = 0.97 * smooth(abs(z) + 0.45 * max(0, x), 0.075, 0.165) * smooth(-y, -1.42, -1.24), low = 0.62 * smooth(-y, -1.15, -1.03);
+  return [B.torso, 1 - t, z < 0 ? B.armL : B.armR, t * (1 - low), z < 0 ? B.foreL : B.foreR, t * low];
+};
 
 /** Where a level ray from outside, at an angle round the body, meets a solid. */
 const meet = (solid, y, a, cx = 0, from = 0.45) => { let r = from; for (let i = 0; i < 40; i++) { const d = solid(cx + r * cos(a), y, r * sin(a)); if (d < 0.0006) break; r -= d * 0.85; } return v3(cx + r * cos(a), y, r * sin(a)); };
@@ -133,7 +136,8 @@ export function lamplighter() {
   const cuff = (x, y, s) => max(abs(hypot(x + 0.004, s - 0.165) - 0.0485 - 0.05 * (0.875 - y)) - 0.0045, abs(y - 0.865) - 0.031);
   const wrinkled = (x, y, s) => {
     const z = s - 0.165, t = noise(x * 19, y * 23, z * 19), elbow = smooth(-abs(y - 1.07), -0.11, -0.02), wrist = smooth(-abs(y - 0.92), -0.07, -0.02);
-    return arm(x, y, s) - 0.0055 * sin(y * 128 + 7 * t - 16 * x) * (elbow * smooth(x, -0.05, 0.03) + 0.7 * wrist) - 0.007 * (t - 0.5);
+    // Slimmer where the cape covers it, so that it never shows through.
+    return arm(x, y, s) + 0.014 * smooth(y, 1.0, 1.08) - 0.0055 * sin(y * 128 + 7 * t - 16 * x) * (elbow * smooth(x, -0.05, 0.03) + 0.7 * wrist) - 0.007 * (t - 0.5);
   };
   for (const s of [-1, 1]) {
     const side = s > 0 ? [0.08, 0.25] : [-0.25, -0.08], solid = (x, y, z) => max(wrinkled(x, y, z * s), 0.862 - y);

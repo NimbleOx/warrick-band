@@ -31,7 +31,7 @@ export function forge() {
   const P = [], N = [], S = [], C = [], B = [], W = [];
   const stack = [new THREE.Matrix4()];
   const p = v3(), n = v3(), e1 = v3(), e2 = v3(), m3 = new THREE.Matrix3();
-  let top = stack[0], coat = PAINT.clay, cue = [0, 0, 0, 0], rig = null;
+  let top = stack[0], coat = PAINT.clay, cue = [0, 0, 0, 0], rig = null, near = false;
   m3.getNormalMatrix(top);
 
   function vertex(at, normal, c = cue) {
@@ -39,7 +39,7 @@ export function forge() {
     n.copy(normal).applyMatrix3(m3).normalize();
     P.push(p.x, p.y, p.z);
     N.push(n.x, n.y, n.z);
-    const c4 = typeof coat === "function" ? coat(p.x, p.y, p.z, n) : coat;
+    const c4 = typeof coat === "function" ? (near ? coat(at.x, at.y, at.z, normal) : coat(p.x, p.y, p.z, n)) : coat;
     S.push(c4[0], c4[1], c4[2], c4[3]);
     if (rig) {
       const held = rig(p.x, p.y, p.z);
@@ -71,8 +71,8 @@ export function forge() {
   }
   const f = {
     P, N, S, C, B, W, tri, quad, shell,
-    /** A colour, or a function of place and normal that gives one. */
-    paint(next) { coat = next; return f; },
+    /** A colour, or a function of place and normal that gives one; `local` if it means places inside the moved frame. */
+    paint(next, local = false) { coat = next; near = local; return f; },
     /** What moves with which bone: a function of place that gives up to four pairs of bone and weight, which add up to 1. */
     rig(next) { rig = next; return f; },
     cue(next) { cue = next; return f; },

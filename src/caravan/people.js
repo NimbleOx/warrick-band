@@ -1,74 +1,17 @@
 import * as THREE from "three";
-import { dice, tau, v3 } from "./gl.js";
-import { all, ball, block, cut, drape, join, rod, skin } from "./clay.js";
+import { tau, v3 } from "./gl.js";
 import { BONE_COUNT, farCamel, fineCamel, poseCamel } from "./camel.js";
-import { forge, PAINT, shaded } from "./kit.js";
+import { forge, PAINT } from "./kit.js";
 import { GRIP, HER, lamplighter, lantern, staff } from "./lamplighter.js";
+import { folk, KINDS } from "./townsfolk.js";
 
 // Everyone in the story: the lamplighter with her flame, the beasts that
 // carry her oil, the riders who walk beside the city, and the people at its
 // rails. Metres; everybody is modelled facing +x with their feet at y = 0.
-const P = {
-  ...PAINT,
-  skin: [0.33, 0.175, 0.105, 10], coat: [0.075, 0.1, 0.135, 5], cape: [0.3, 0.215, 0.14, 5], scarf: [0.4, 0.075, 0.04, 5], wool: [0.34, 0.2, 0.09, 5], umber: [0.13, 0.09, 0.062, 5], umberCloth: [0.24, 0.15, 0.09, 5],
-  straw: [0.42, 0.3, 0.14, 15], boot: [0.085, 0.05, 0.03, 10], belt: [0.11, 0.06, 0.034, 10], satchel: [0.2, 0.105, 0.05, 10], copper: [0.5, 0.24, 0.11, 4],
-  hide: [0.4, 0.265, 0.15, 12], dark: [0.055, 0.036, 0.026, 12],
-};
+const P = { ...PAINT, straw: [0.42, 0.3, 0.14, 15], umber: [0.13, 0.09, 0.062, 5] };
 
-const { sin, cos, max, min, hypot, PI } = Math;
-/** A geometry from one build. */
-const part = (build) => { const f = forge(); build(f); return f.geometry(); };
-/** Folds that hang from `top` and deepen on the way down. */
-const hang = (n, deep, top, long, phase = 0) => (a, y) => {
-  const t = max(0, min(1, (top - y) / long));
-  return deep * t * (0.6 * sin(a * n + phase + 1.3 * sin(a * 2 + phase)) + 0.4 * sin(a * (n * 1.7) - phase * 2 + y * 3));
-};
-
-// ── Townsfolk ──
-// Seven of them: hands on the rail, arms folded, pointing, a child on a hip,
-// one old and bent on a stick, one with a jar, one small.
-function folk(which) {
-  const rng = dice(17 + which * 31);
-  const robe = [P.madder, P.indigo, P.linen, P.saffron, P.moss, P.plum, P.linen][which], wrap = [P.linen, P.saffron, P.madder, P.linen, P.umberCloth, P.indigo, P.madder][which];
-  const tall = [1, 1.05, 0.96, 0.94, 0.9, 1, 0.66][which], bent = which === 4 ? 0.16 : 0.02;
-  return part((f) => f.at(0, 0, 0, 0, () => {
-    const lean = (y) => bent * max(0, y - 0.8) ** 1.3;
-    const gown = drape([[0.03, 0, 0, 0.225, 0.25], [0.4, 0.01, 0, 0.185, 0.205], [0.82, 0.005, 0, 0.148, 0.18], [1, lean(1), 0, 0.128, 0.165], [1.22, lean(1.22), 0, 0.13, 0.205], [1.36, lean(1.36), 0, 0.105, 0.17], [1.45, lean(1.45), 0, 0.06, 0.07]], hang(8 + which % 3, 0.03, 1.02, 0.9, which * 1.7));
-    f.paint(shaded(robe, 0.9 + 0.3 * rng()));
-    const sx = lean(1.34);
-    // Shoulder, elbow, hand for each arm.
-    const reach = {
-      rail: [[0.05, 1.08, 0.255], [0.3, 1.06, 0.2]], fold: [[0.03, 1.09, 0.25], [0.18, 1.12, -0.05]], point: [[0.2, 1.24, 0.26], [0.5, 1.4, 0.2]], down: [[-0.02, 1.07, 0.24], [0.04, 0.82, 0.22]],
-      hip: [[0.04, 1.06, 0.27], [0.21, 1.04, 0.13]], stick: [[0.12, 1.02, 0.25], [0.34, 0.98, 0.2]], head: [[0.1, 1.52, 0.31], [0.02, 1.82, 0.15]],
-    };
-    const arms = [["rail", "rail"], ["fold", "fold"], ["point", "down"], ["hip", "down"], ["stick", "down"], ["head", "down"], ["rail", "down"]][which];
-    const sleeves = arms.map((name, i) => { const s = i ? -1 : 1, [e, h] = reach[name]; return all(0.05, rod(sx, 1.33, 0.165 * s, e[0] + sx, e[1], e[2] * s, 0.068, 0.056), rod(e[0] + sx, e[1], e[2] * s, h[0] + sx, h[1], h[2] * s, 0.056, 0.062)); });
-    skin(f, (x, y, z) => join(join(gown(x, y, z), sleeves[0](x, y, z), 0.05), sleeves[1](x, y, z), 0.05) - 0.003 * sin(y * 40 + z * 23), [-0.36, -0.02, -0.4, 0.66, which === 5 ? 1.94 : 1.52, 0.42], 0.024, (x, y) => max(0, 0.9 - y) * 0.7);
-    f.paint(P.skin);
-    arms.forEach((name, i) => { const s = i ? -1 : 1, h = reach[name][1]; skin(f, all(0.02, ball(h[0] + sx + 0.03, h[1] - 0.005, h[2] * s, 0.05, 0.026, 0.034), rod(h[0] + sx + 0.05, h[1] - 0.01, h[2] * s, h[0] + sx + 0.1, h[1] - 0.02, h[2] * s, 0.017, 0.012)), [h[0] + sx - 0.05, h[1] - 0.06, h[2] * s - 0.06, h[0] + sx + 0.14, h[1] + 0.05, h[2] * s + 0.06], 0.013); });
-    const hx = lean(1.55) + 0.02, hy = 1.56;
-    skin(f, (x, y, z) => { const s = Math.abs(z); return all(0.03, ball(hx - 0.005, hy + 0.025, 0, 0.092, 0.108, 0.076), ball(hx + 0.03, hy - 0.04, 0, 0.062, 0.062, 0.052), rod(hx + 0.088, hy + 0.012, 0, hx + 0.108, hy - 0.025, 0, 0.008, 0.012), rod(hx - 0.02, hy - 0.03, 0, sx, 1.42, 0, 0.048, 0.05))(x, y, z) + 0.012 * max(0, 1 - hypot((x - hx - 0.09) * 30, (y - hy - 0.008) * 60, (s - 0.03) * 45)); }, [hx - 0.13, 1.36, -0.11, hx + 0.15, hy + 0.16, 0.11], 0.0135);
-    // Head cloths: a shawl over head and shoulders, a turban, a cap.
-    f.paint(shaded(wrap, 0.9 + 0.3 * rng()));
-    if (which % 3 === 1) {
-      skin(f, (x, y, z) => { const a = Math.atan2(z, x - hx), r = hypot(x - hx + 0.012, z * 1.1), t = (y - hy - 0.075 + 0.05 * (x - hx)) ; return join(hypot(r - 0.084 + 0.006 * sin(a * 3 + y * 90), t) - 0.043, ball(hx - 0.012, hy + 0.095, 0, 0.085, 0.052, 0.077)(x, y, z), 0.02) - 0.004 * sin(y * 150 + a * 2); }, [hx - 0.18, hy - 0.02, -0.17, hx + 0.16, hy + 0.2, 0.17], 0.0125);
-      skin(f, all(0.03, rod(sx - 0.03, 1.4, -0.12, sx + 0.02, 1.42, 0.12, 0.05), rod(sx - 0.09, 1.4, 0.06, sx - 0.17, 1.08, 0.09, 0.045, 0.05)), [sx - 0.27, 0.98, -0.2, sx + 0.12, 1.52, 0.2], 0.018);
-    } else {
-      const shawl = drape([[1.02, sx - 0.09, 0, 0.15, 0.225], [1.2, sx - 0.05, 0, 0.17, 0.245], [1.34, sx - 0.02, 0, 0.14, 0.2], [1.44, hx - 0.03, 0, 0.112, 0.125], [1.55, hx - 0.018, 0, 0.114, 0.1], [1.64, hx - 0.015, 0, 0.108, 0.092], [1.69, hx - 0.018, 0, 0.07, 0.06]], hang(6, 0.022, 1.5, 0.5, which));
-      skin(f, (x, y, z) => cut(shawl(x, y, z), ball(hx + 0.12, hy - 0.01, 0, 0.1, 0.105, 0.066)(x, y, z), 0.025), [sx - 0.32, 0.95, -0.3, hx + 0.2, 1.76, 0.3], 0.018, (x, y) => max(0, 1.2 - y) * 1.4);
-    }
-    if (which === 3) {
-      // The child on her hip.
-      f.paint(P.saffron);
-      skin(f, all(0.05, ball(0.13, 1.1, 0.2, 0.085, 0.14, 0.08), rod(0.15, 1.18, 0.17, 0.06, 1.3, 0.1, 0.035), rod(0.14, 1, 0.23, 0.2, 0.86, 0.26, 0.045, 0.035)), [-0.02, 0.78, 0.02, 0.3, 1.4, 0.34], 0.018);
-      f.paint(P.skin);
-      skin(f, all(0.02, ball(0.15, 1.33, 0.2, 0.068, 0.078, 0.064), ball(0.17, 1.3, 0.2, 0.05, 0.045, 0.045)), [0.05, 1.22, 0.1, 0.26, 1.44, 0.3], 0.013);
-      f.paint(P.dark);
-      skin(f, (x, y, z) => max(ball(0.145, 1.34, 0.2, 0.075, 0.083, 0.07)(x, y, z), x - 0.17 - (y - 1.34) * 0.7), [0.05, 1.22, 0.1, 0.26, 1.46, 0.3], 0.013);
-    } else if (which === 4) f.paint(P.timber).tube([v3(0.42, 0, 0.21), v3(0.41, 0.6, 0.205), v3(0.4, 1.12, 0.2), v3(0.36, 1.17, 0.2)], 0.017, 8);
-    else if (which === 5) f.paint(P.rose).at(hx - 0.01, hy + 0.13, 0.02, 0, () => f.lathe([[0, 0], [0.07, 0.004], [0.13, 0.09], [0.15, 0.17], [0.12, 0.27], [0.06, 0.33], [0.055, 0.37], [0.08, 0.4], [0.05, 0.4]], 20));
-  }, 0, 0, tall));
-}
+// Nearer the lens than this they are carved finely, metres.
+const CLOSE_BY = 26;
 
 export function createPeople(solid, matter, city, walker) {
   const m = new THREE.Matrix4(), n = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = v3(), one = v3(1, 1, 1);
@@ -114,16 +57,19 @@ export function createPeople(solid, matter, city, walker) {
   const links = herd(cord.geometry(), LINKS * 4);
 
   // Townsfolk, on the hull; and a few on foot with the train.
-  const KINDS = 7, DROVERS = 14;
+  const DROVERS = 14, NEAR = 8;
   const crowd = Array.from({ length: KINDS }, (_, which) => {
-    const at = city.stands.filter((_, i) => i % KINDS === which);
-    const made = new THREE.InstancedMesh(folk(which), matter, at.length);
-    at.forEach(([x, y, z, yaw], i) => made.setMatrixAt(i, m.compose(p.set(x, y, z), q.setFromEuler(e.set(0, yaw - Math.PI / 2, 0)), one)));
-    made.frustumCulled = false;
-    walker.root.add(made);
-    return made;
+    const at = city.stands.filter((_, i) => i % KINDS === which).map(([x, y, z, yaw]) => new THREE.Matrix4().compose(p.set(x, y, z), q.setFromEuler(e.set(0, yaw - Math.PI / 2, 0)), one));
+    const [near, far] = [[1, NEAR], [2.3, at.length]].map(([coarse, count]) => {
+      const made = new THREE.InstancedMesh(folk(which, coarse), matter, count);
+      made.frustumCulled = false;
+      made.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      walker.root.add(made);
+      return made;
+    });
+    return { at, near, far };
   });
-  const drovers = herd(folk(1), DROVERS);
+  const drovers = herd(crowd[1].far.geometry, DROVERS);
 
   // The basket she is hauled up in, and its rope.
   const wicker = forge();
@@ -274,7 +220,17 @@ export function createPeople(solid, matter, city, walker) {
   const { uContact, uContactZone } = matter.uniforms;
   let touching = 0;
   const contact = (at, size) => { if (touching < uContact.value.length) uContact.value[touching++].set(at.x, at.y, at.z, size); };
-  function finish() {
+  function finish(eye) {
+    // Whoever is near the lens is carved finely; everybody else is not.
+    spot.copy(eye).applyMatrix4(m.copy(walker.root.matrixWorld).invert());
+    for (const { at, near, far } of crowd) {
+      near.count = far.count = 0;
+      for (const made of at) {
+        const away = Math.hypot(made.elements[12] - spot.x, made.elements[13] - spot.y, made.elements[14] - spot.z), into = away < CLOSE_BY && near.count < NEAR ? near : far;
+        into.setMatrixAt(into.count++, made);
+      }
+      near.instanceMatrix.needsUpdate = far.instanceMatrix.needsUpdate = true;
+    }
     const middle = uContactZone.value.set(0, 0, 0, 0);
     for (let i = 0; i < touching; i++) middle.add(uContact.value[i]);
     middle.divideScalar(Math.max(1, touching));

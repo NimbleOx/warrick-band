@@ -215,11 +215,11 @@ export function createScene(canvas, feeds) {
     if (view.beacon != null) air.uLampLight.value[1].multiplyScalar(view.beacon);
     // The lamps overhead, wherever in the streets the lens is.
     if (view.street) lamp(7, v3(...view.street), 30, 34 * warmth, 19 * warmth, 8 * warmth);
-    people.finish();
     eye.fromArray(view.eye);
     look.fromArray(view.look);
     if (view.over != null) eye.y = under(eye.x, eye.z) + view.over;
     eye.y = Math.max(eye.y, under(eye.x, eye.z) + 0.5);
+    people.finish(eye);
     camera.position.copy(eye);
     camera.up.set(0, 1, 0);
     camera.lookAt(look);

@@ -147,7 +147,7 @@ export function createMatter(air, extra = {}) {
           float lock = noise3(vLocal * vec3(700., 120., 700.)) * .6 + noise3(vLocal * vec3(240., 50., 240.)) * .4;
           albedo *= .55 + .95 * lock;
           dent = vec2(lock - .5, 0.) * .5 * close;
-          shine = .2; gloss = 24.; fuzz = .5; through = .15;
+          shine = .1; gloss = 14.; fuzz = .4; through = .15;
         } else if (kind == 20 || kind == 21) {
           // Wool: a twill up close, a nap that takes the light; felt has none
           // of the twill, and a woven band along its hem.
@@ -292,7 +292,7 @@ export function createMatter(air, extra = {}) {
           // Under the skin: the shadow's edge is soft and red, and thin parts glow.
           float wrap = clamp((turn + .42) / 1.42, 0., 1.);
           vec3 deep = vec3(.95, .34, .2);
-          col += albedo * .3183 * deep * .75 * (uLight * sunny * max(wrap * wrap - sun, 0.) + max(lamplight(vWorld, normalize(n + .7 * view)) - lamps, 0.) * .6);
+          col += albedo * .3183 * deep * .75 * (uLight * sunny * max(wrap * wrap - sun, 0.) + max(lamplight(vWorld, normalize(n + .7 * view)) - lamps, 0.) * 1.3);
           float edge = pow(clamp(1. - dot(n, view), 0., 1.), 4.);
           col += (sky + lamps * .3) * edge * .09;
         }
@@ -317,7 +317,7 @@ export function createMatter(air, extra = {}) {
             vec3 to = uLampAt[i].xyz - vWorld;
             float d2 = dot(to, to);
             if (d2 > uLampAt[i].w * uLampAt[i].w) continue;
-            col += uLampLight[i] * tone * shine * pow(max(dot(n, normalize(view + to / sqrt(d2 + 1e-4))), 0.), gloss) / (d2 + .1) * .5;
+            col += uLampLight[i] * tone * shine * pow(max(dot(n, normalize(view + to / sqrt(d2 + 1e-4))), 0.), gloss) / (d2 + .1) * (flesh > 0. || kind == 19 ? .14 : .5);
           }
         }
         gl_FragColor = vec4(col, 1.);
