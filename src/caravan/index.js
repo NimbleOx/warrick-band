@@ -150,14 +150,14 @@ export function createScene(canvas, feeds) {
     const tracks = [];
     let hers = null;
     const followed = new THREE.Vector3();
-    people.begin();
+    people.begin(time);
     relics.begin();
     const on = {
       act: j.act, take: j.take ?? 0, u: j.u, seconds: j.seconds, under, time,
       ground: (x) => x - walked,
       hull: (p) => v3(p.x, p.y, p.z).applyMatrix4(root.matrixWorld),
       her: (pose) => { hers = people.place({ time, ...pose }).clone(); },
-      beast: (x, y, z, yaw, gone, seed, pitch) => { const p = people.lead(x, y, z, yaw, gone, seed, pitch, under); lamps.glow(p, 1.1, 1.1, 0.55, 0.17); },
+      beast: (x, y, z, yaw, gone, seed, pitch) => { const p = people.lead(x, y, z, yaw, gone, seed, pitch, under, true); lamps.glow(p, 1.1, 1.1, 0.55, 0.17); },
       // The beast just placed, on a rope to her or to the one placed before it.
       led: (k) => { people.tether(people.nose, k ? followed : people.hitch); followed.copy(people.croup); },
       basket: (p) => people.hang(p, on.hull(SPOTS.hoist(1)).y + 13),

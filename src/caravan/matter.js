@@ -5,6 +5,7 @@ import { AIR } from "./air.js";
 // in its paint (kit.js). Stains and seams are laid down in the frame of the
 // thing itself, so they stay put while it moves.
 const PLACE = /* glsl */`
+  #include <skinning_pars_vertex>
   attribute vec4 paint, cue;
   uniform float uPixel;
   uniform vec4 uHaze;
@@ -27,7 +28,7 @@ const PLACE = /* glsl */`
       float belly = sin(3.14159 * clamp(cue.y, 0., 1.)) * sin(3.14159 * (.12 + .8 * clamp(cue.z, 0., 1.)));
       float shake = sin(t * 2.1 + cue.z * 9. + cue.x * 2.) * .35 + sin(t * 5.3 - cue.y * 14. + cue.z * 5.) * .12 * cue.y;
       p += normal * belly * (uCloth.x * 6.5 + shake * (.4 + uCloth.x));
-    } else if (kind == 5) {
+    } else if (kind == 5 || kind == 17) {
       // Loose cloth is pinned where its cue says 0.
       float a = sin(t * 3.1 + position.x * .9 + position.z * 1.3) + .5 * sin(t * 7.3 + position.y * 2. + position.x * 2.1);
       p += (normal * a * .09 + vec3(-.05, .02, 0.) * uCloth.x * (1. + .5 * a)) * cue.x;
@@ -35,8 +36,14 @@ const PLACE = /* glsl */`
       float a = sin(t * 1.7 + position.x * .6 + position.z) * cue.x;
       p += vec3(a * .16 - .2 * uCloth.x * cue.x, a * .05, a * .1);
     }
-    vec4 world = stand(p);
     vec3 n = normal;
+    #ifdef USE_SKINNING
+      mat4 held = skinWeight.x * getBoneMatrix(skinIndex.x) + skinWeight.y * getBoneMatrix(skinIndex.y) + skinWeight.z * getBoneMatrix(skinIndex.z) + skinWeight.w * getBoneMatrix(skinIndex.w);
+      held = bindMatrixInverse * held * bindMatrix;
+      p = (held * vec4(p, 1.)).xyz;
+      n = mat3(held) * n;
+    #endif
+    vec4 world = stand(p);
     #ifdef USE_INSTANCING
       n = mat3(instanceMatrix) * n;
     #endif
@@ -91,7 +98,7 @@ export function createMatter(air, extra = {}) {
         vec2 face = f.y > .75 ? vLocal.xz : f.x > f.z ? vLocal.zy : vLocal.xy;
         float grain = max(length(dFdx(vLocal)), length(dFdy(vLocal)));
         float close = 1. - smoothstep(.012, .06, grain), mid = 1. - smoothstep(.08, .4, grain);
-        float through = 0., shine = 0., gloss = 20., metal = 0.;
+        float through = 0., shine = 0., gloss = 20., metal = 0., fuzz = 0.;
         float broad = fbm(face * .06 + 3.), spots = fbm(face * .42 + 11.), fine = fbm(face * 2.6);
         float run = fbm(vec2(face.x * .85, face.y * .06) + 21.);
         vec2 dent = vec2(0.);
@@ -128,6 +135,33 @@ export function createMatter(air, extra = {}) {
           float dull = smoothstep(.35, .72, spots * .7 + .5 * (1. - ao));
           albedo = mix(albedo, albedo * vec3(.3, .34, .3), dull * .75);
           shine = .55 * (1. - .7 * dull); gloss = 44.; metal = .8;
+        } else if (kind == 17) {
+          // Woven stuff in threads: a border, then rows of stepped lozenges.
+          // Its cue says how far the hem is and where on the cloth this is.
+          vec2 thread = vec2(.0052, .0052), at = (floor(vCue.zw / thread) + .5) * thread;
+          float hem = vCue.y, blue = step(vPaint.r, vPaint.b);
+          vec3 red = vec3(.33, .045, .03), gold = vec3(.5, .29, .07), ink = vec3(.022, .03, .062), bone = vec3(.5, .41, .28), field = vPaint.rgb;
+          vec2 cell = fract(at / vec2(.145, .125)) - .5;
+          cell.x = fract(at.x / .145 + .5 * mod(floor(at.y / .125), 2.)) - .5;
+          float loz = abs(cell.x) * 2. + abs(cell.y) * 2.;
+          vec3 cloth = field;
+          if (loz < .84) cloth = mix(gold, red, blue);
+          if (loz < .68) cloth = mix(ink, bone, blue);
+          if (loz < .5) cloth = mix(bone, ink, blue);
+          if (loz < .3) cloth = mix(red, gold, blue);
+          if (loz < .12) cloth = mix(ink, red, blue);
+          float tooth = abs(fract(at.x / .05 + at.y / .05) - .5) * 2.;
+          if (hem < .1) cloth = mix(ink, bone, blue);
+          if (hem < .086) cloth = tooth < .5 ? mix(gold, red, blue) : mix(red, ink, blue);
+          if (hem < .034) cloth = mix(ink, red, blue);
+          if (hem < .014) cloth = bone;
+          vec2 over = fract(vCue.zw / thread) - .5;
+          float warp = mod(floor(vCue.z / thread.x) + floor(vCue.w / thread.y), 2.);
+          float ply = 1. - 1.5 * dot(over, over) * close;
+          float age = noise2(vCue.zw * 9.) * .6 + noise2(vCue.zw * 31.) * .4;
+          albedo = mix(cloth, vec3(dot(cloth, vec3(.34))) + .03, .12 + .3 * age) * (.78 + .44 * age) * ply * (1. - .12 * warp * close);
+          dent = over * .5 * close * (warp > .5 ? vec2(1., .3) : vec2(.3, 1.)) + (vec2(noise2(vCue.zw * vec2(13., 3.) + vec2(.3, 0.)), noise2(vCue.zw * vec2(13., 3.) + vec2(0., .3))) - noise2(vCue.zw * vec2(13., 3.))) * .5 * mid;
+          fuzz = .25; through = .2;
         } else if (kind == 5) {
           // Folds that fall with the cloth, a weave, and a faded hem.
           float fold = noise2(vec2(dot(face, vec2(9., .7)), face.y * .9) + 5.) * .65 + noise2(vec2(face.x * 21., face.y * 2.1)) * .35;
@@ -163,14 +197,23 @@ export function createMatter(air, extra = {}) {
           shine = 1.2; gloss = 90.; metal = .2;
           glow = clearSky(reflect(-view, n), 2.) * .25 * (1. - uGloom.w);
         } else if (kind == 12) {
-          // Hide: short hair, worn at the knees.
-          albedo *= .7 + .5 * noise2(vLocal.xy * vec2(26., 9.)) + .2 * noise2(vLocal.zy * 5.);
-          through = .06;
+          // Hide: short hair lying down and back, lit along its tips.
+          vec3 q = vLocal + .01 * vec3(noise3(vLocal * 9.), noise3(vLocal * 9. + 7.), noise3(vLocal * 9. + 13.));
+          float lie = noise3(q * vec3(70., 26., 70.)), hair = noise3(q * vec3(310., 90., 310.)) * .6 + noise3(q * vec3(640., 170., 640.)) * .4;
+          hair = mix(.5, hair, close);
+          albedo *= (.72 + .36 * noise3(vLocal * 6.)) * (.88 + .24 * lie) * (.78 + .44 * hair);
+          dent = (vec2(noise3(q * vec3(310., 90., 310.) + vec3(1.2, 0., 1.2)), noise3(q * vec3(310., 90., 310.) + vec3(0., 1.2, 0.))) - noise3(q * vec3(310., 90., 310.))) * .22 * close + (vec2(noise3(q * vec3(70., 26., 70.) + vec3(.8, 0., .8)), noise3(q * vec3(70., 26., 70.) + vec3(0., .8, 0.))) - lie) * .16 * mid;
+          fuzz = .5;
+          through = .05;
         } else if (kind == 13) {
           // What the sand has had for a century.
           float rib = smoothstep(.4, .7, spots * .7 + run * .35);
           albedo = mix(albedo * (.6 + .6 * broad), vec3(.25, .12, .06), rib * .7) * (.75 + .5 * fine);
           dent = (vec2(noise2(face * .7), noise2(face * .7 + 40.)) - .5) * .5 * mid;
+        }
+        if (kind == 16) {
+          // An eye: wet.
+          shine = .9; gloss = 260.; n = normalize(n + .15 * view);
         }
         if (kind == 15) {
           float strand = noise2(vec2(atan(vLocal.z, vLocal.x) * 60., length(vLocal.xz) * 260.));
@@ -205,6 +248,11 @@ export function createMatter(air, extra = {}) {
         // Dust in the light round every edge the sun is behind.
         float into = max(dot(-view, uSun), 0.), rim = pow(clamp(1. - abs(dot(n, view)), 0., 1.), 4.);
         col += uLight * vec3(1., .8, .58) * rim * into * into * .2 * sunny * (kind == 9 ? .3 : 1.);
+        // Nap and fur catch the light where they are seen along their length.
+        if (fuzz > 0.) {
+          float graze = pow(clamp(1. - dot(n, view), 0., 1.), 3.);
+          col += albedo * fuzz * graze * (sky * 1.2 + (uLight * sunny * (.25 + .75 * max(turn + .35, 0.)) + lamps) * .3183) * 1.6;
+        }
         if (shine > 0.) {
           vec3 h = normalize(view + uSun);
           vec3 tone = mix(vec3(1.), albedo * 2.2, metal);

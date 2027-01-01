@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { dice, tau, v3 } from "./gl.js";
 import { all, ball, block, cut, drape, join, rod, skin } from "./clay.js";
+import { BONE_COUNT, farCamel, fineCamel, poseCamel } from "./camel.js";
 import { forge, PAINT, shaded } from "./kit.js";
 
 // Everyone in the story: the lamplighter with her flame, the beasts that
@@ -150,66 +151,6 @@ function lamplighter() {
   };
 }
 
-// ── The beasts ──
-// Long in the leg and neck, one low hump under the load.
-function beast() {
-  const trunk = (x, y, z) => {
-    let d = join(ball(-0.42, 1.5, 0, 0.62, 0.42, 0.34)(x, y, z), ball(0.4, 1.46, 0, 0.56, 0.42, 0.31)(x, y, z), 0.3);
-    d = join(d, ball(-0.05, 1.86, 0, 0.42, 0.34, 0.2)(x, y, z), 0.3);
-    d = join(d, ball(-0.9, 1.5, 0, 0.2, 0.26, 0.2)(x, y, z), 0.22);
-    d = join(d, rod(0.78, 1.42, 0, 1.24, 1.32, 0, 0.23, 0.15)(x, y, z), 0.2);
-    d = join(d, rod(1.24, 1.32, 0, 1.5, 1.68, 0, 0.15, 0.105)(x, y, z), 0.12);
-    d = join(d, rod(1.5, 1.68, 0, 1.62, 2.26, 0, 0.105, 0.085)(x, y, z), 0.12);
-    d = join(d, ball(1.66, 2.36, 0, 0.13, 0.115, 0.09)(x, y, z), 0.08);
-    d = join(d, rod(1.72, 2.35, 0, 2.03, 2.24, 0, 0.088, 0.062)(x, y, z), 0.06);
-    const s = Math.abs(z);
-    d = join(d, ball(2.05, 2.215, 0, 0.055, 0.058, 0.058)(x, y, z), 0.03);
-    d = join(d, ball(1.72, 2.42, 0.066, 0.045, 0.03, 0.026)(x, y, s), 0.03);
-    d = join(d, rod(1.6, 2.44, 0.07, 1.56, 2.545, 0.115, 0.026, 0.01)(x, y, s), 0.03);
-    for (const [hx, hy, hz] of HIPS) d = join(d, ball(hx, hy + 0.08, hz * 0.95 * (z < 0 === hz < 0 ? 1 : 9), 0.2, 0.3, 0.13)(x, y, z), 0.14);
-    return d;
-  };
-  const body = part((f) => {
-    f.paint(P.hide);
-    skin(f, trunk, [-1.2, 0.94, -0.46, 2.18, 2.62, 0.46], 0.036);
-    f.paint(P.dark);
-    skin(f, all(0.03, rod(-1.06, 1.55, 0, -1.16, 1.2, 0, 0.032, 0.022), rod(-1.16, 1.2, 0, -1.14, 0.95, 0, 0.022, 0.03), ball(-1.13, 0.86, 0, 0.04, 0.09, 0.04)), [-1.24, 0.72, -0.1, -0.98, 1.64, 0.1], 0.02);
-    f.paint(shaded(P.hide, 0.62));
-    skin(f, (x, y, z) => max(trunk(x, y, z) - 0.014 - 0.02 * sin(x * 23) * sin(z * 31 + y * 9), hypot(x - 1.27, (y - 1.24) * 1.1) - 0.2, y - 1.36 - (x - 1.27) * 0.5), [0.96, 1.0, -0.24, 1.6, 1.62, 0.24], 0.026);
-    // Blanket and saddlecloth follow the back they lie on.
-    for (const [coat, off, half, foot, wave] of [[P.madder, 0.03, 0.6, 1.17, 0.012], [P.indigo, 0.05, 0.43, 1.34, 0.01]]) {
-      f.paint(coat);
-      skin(f, (x, y, z) => max(trunk(x, y, z) - off - wave * sin(x * 19 + y * 6), Math.abs(x + 0.1) - half, foot + 0.03 * sin(x * 11) - y), [-0.8, 1.06, -0.54, 0.6, 2.36, 0.54], 0.036, (x, y) => max(0, 1.5 - y) * 0.5);
-    }
-    f.paint(P.timber);
-    for (const x of [-0.46, 0.26]) for (const s of [-1, 1]) f.bar(v3(x, 1.8, 0.4 * s), v3(x * 0.75, 2.5, 0.09 * s), 0.05).bar(v3(-0.56, 1.86, 0.42 * s), v3(0.36, 1.86, 0.42 * s), 0.045);
-    for (const s of [-1, 1]) for (const x of [-0.38, 0.16]) {
-      f.paint(shaded(P.rose, 0.8)).at(x, 1.2, 0.56 * s, 0, () => f.lathe([[0, 0], [0.06, 0.004], [0.13, 0.08], [0.18, 0.22], [0.19, 0.32], [0.16, 0.44], [0.09, 0.53], [0.06, 0.56], [0.062, 0.6], [0.08, 0.62], [0.05, 0.625]], 22));
-      f.paint(P.rope).line(v3(x, 1.85, 0.44 * s), v3(x - 0.06, 1.56, 0.7 * s), 0.013).line(v3(x, 1.85, 0.44 * s), v3(x + 0.08, 1.5, 0.71 * s), 0.013);
-    }
-    f.paint(P.linen);
-    skin(f, (x, y, z) => all(0.05, ball(-0.12, 2.42, 0, 0.27, 0.15, 0.25), ball(0.12, 2.36, 0.1, 0.16, 0.12, 0.17))(x, y, z) - 0.01 * sin(x * 30) * sin(z * 26), [-0.46, 2.2, -0.32, 0.36, 2.64, 0.34], 0.03);
-    f.paint(P.wool).under(new THREE.Matrix4().makeTranslation(-0.36, 2.52, 0).multiply(new THREE.Matrix4().makeRotationX(PI / 2)), () => f.lathe([[0, -0.46], [0.1, -0.46], [0.12, -0.43], [0.125, -0.2], [0.118, 0], [0.125, 0.2], [0.12, 0.43], [0.1, 0.46], [0, 0.46]], 22));
-    f.paint(P.timber).tube([v3(-0.5, 1.95, 0), v3(-0.6, 2.7, 0), v3(-0.6, 3.05, 0), v3(-0.5, 3.12, 0), v3(-0.44, 3.08, 0)], 0.016, 8);
-    f.paint(P.brass).at(-0.44, 2.78, 0, 0, () => f.lathe([[0, 0], [0.05, 0], [0.055, 0.015], [0.04, 0.03]], 16).lathe([[0.048, 0.15], [0.058, 0.16], [0.03, 0.2], [0.008, 0.215], [0.008, 0.3]], 16));
-    // Halter. (The rope to whoever is in front is hung in `tether`.)
-    f.paint(P.scarf);
-    for (const [cx, cy, r] of [[1.93, 2.275, 0.078], [1.77, 2.34, 0.103]]) f.at(cx, cy, 0, 0, () => f.under(new THREE.Matrix4().makeRotationZ(PI / 2 - 0.34), () => f.lathe([[r, -0.014], [r + 0.008, 0], [r, 0.014]], 20)));
-  });
-  const upper = part((f) => { f.paint(P.hide); skin(f, all(0.08, rod(0, 0.1, 0, 0.01, -0.32, 0, 0.12, 0.078), rod(0.01, -0.32, 0, 0, -0.6, 0, 0.078, 0.062), ball(0.01, -0.62, 0, 0.075, 0.09, 0.07)), [-0.2, -0.76, -0.18, 0.2, 0.28, 0.18], 0.026); });
-  const lower = part((f) => {
-    f.paint(P.hide);
-    skin(f, all(0.05, rod(0, 0, 0, 0, -0.2, 0, 0.064, 0.042), rod(0, -0.2, 0, 0.005, -0.62, 0, 0.042, 0.038), ball(0.008, -0.65, 0, 0.055, 0.06, 0.05)), [-0.11, -0.76, -0.11, 0.11, 0.1, 0.11], 0.02);
-  });
-  // The pad stays flat on the sand while the leg goes over it.
-  const pad = part((f) => {
-    f.paint(shaded(P.hide, 0.4));
-    skin(f, (x, y, z) => max(all(0.03, ball(0.045, -0.045, 0.035, 0.115, 0.06, 0.06), ball(0.045, -0.045, -0.035, 0.115, 0.06, 0.06))(x, y, z), -0.09 - y), [-0.11, -0.13, -0.13, 0.19, 0.05, 0.13], 0.018);
-  });
-  return { body, upper, lower, pad };
-}
-const HIPS = [[0.7, 1.38, 0.2], [0.7, 1.38, -0.2], [-0.8, 1.38, 0.2], [-0.8, 1.38, -0.2]];
-
 // ── Townsfolk ──
 // Seven of them: hands on the rail, arms folded, pointing, a child on a hip,
 // one old and bent on a stick, one with a jar, one small.
@@ -277,10 +218,19 @@ export function createPeople(solid, matter, city, walker) {
   bone("pole", pieces.pole, bones.foreR, 0.008, -0.325, 0.02);
   solid.add(her);
 
-  // The beasts: hers, and the train that keeps pace with the city.
-  const BEASTS = 22, animal = beast();
-  const herd = (geometry, count) => { const made = new THREE.InstancedMesh(geometry, matter, count); made.frustumCulled = false; made.instanceMatrix.setUsage(THREE.DynamicDrawUsage); solid.add(made); return made; };
-  const bodies = herd(animal.body, BEASTS), uppers = herd(animal.upper, BEASTS * 4), lowers = herd(animal.lower, BEASTS * 4), pads = herd(animal.pad, BEASTS * 4);
+  // The beasts: hers, bent by their bones, and the train that keeps pace with
+  // the city, each in stiff pieces.
+  const CLOSE = 3, TRAIN = 20, herd = (geometry, count) => { const made = new THREE.InstancedMesh(geometry, matter, count); made.frustumCulled = false; made.instanceMatrix.setUsage(THREE.DynamicDrawUsage); solid.add(made); return made; };
+  const sculpted = fineCamel();
+  const near = Array.from({ length: CLOSE }, () => {
+    const made = new THREE.SkinnedMesh(sculpted, matter), bones = Array.from({ length: BONE_COUNT }, () => new THREE.Bone());
+    made.frustumCulled = false;
+    made.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), new THREE.Matrix4());
+    solid.add(made);
+    return made;
+  });
+  const stiff = farCamel().map(([bone, geometry]) => [bone, herd(geometry, TRAIN)]);
+  const posed = Array.from({ length: BONE_COUNT }, () => new THREE.Matrix4()), stand = new THREE.Matrix4();
   // Lead ropes, each a chain of short lengths.
   const LINKS = 12, cord = forge();
   cord.paint(P.rope).line(v3(0, -0.5, 0), v3(0, 0.5, 0), 0.011);
@@ -324,9 +274,11 @@ export function createPeople(solid, matter, city, walker) {
     arm.quaternion.setFromUnitVectors(down, first.normalize());
     fore.quaternion.copy(arm.quaternion).invert().multiply(tilt.setFromUnitVectors(down, second));
   }
-  let beasts = 0, walkers = 0, ropes = 0;
-  function begin() {
-    beasts = walkers = ropes = 0;
+  let beasts = 0, train = 0, walkers = 0, ropes = 0;
+  function begin(time = 0) {
+    hour = time;
+    beasts = train = walkers = ropes = touching = 0;
+    for (const made of near) made.visible = false;
     her.visible = basket.visible = rope.visible = false;
   }
   /**
@@ -369,41 +321,40 @@ export function createPeople(solid, matter, city, walker) {
     b.pole.quaternion.copy(b.foreR.getWorldQuaternion(turned).invert()).multiply(q).multiply(tilt.setFromEuler(e.set(-0.03, 0, -0.06 + 0.12 * s * step)));
     lampHook.quaternion.copy(b.foreL.getWorldQuaternion(turned).invert()).multiply(q).multiply(tilt.setFromEuler(e.set(0.05 * Math.sin(time * 2.3), 0, 0.14 * s * step + 0.2 * wind * Math.sin(time * 5.1))));
     her.updateMatrixWorld(true);
+    if (!base) {
+      for (const k of ["L", "R"]) contact(ankle.set(0.05, -0.43, 0).applyMatrix4(b[`shin${k}`].matrixWorld), 0.19);
+      contact(ankle.set(0, 0.7, 0).applyMatrix4(hips.matrixWorld), 0.42);
+    }
     hitch.set(-0.26, 0.82, 0.1).applyMatrix4(torso.matrixWorld);
     return flame.set(0, -0.22, 0).applyMatrix4(lampHook.matrixWorld);
   }
 
   // Where the last beast can be led from and followed by, and where a rope is made fast to her.
-  const swayed = v3(), nose = v3(), croup = v3(), hitch = v3(), ankle = v3(), sole = v3(), THIGH = 0.62, SHIN = 0.65, DROP = 0.1, FOOT = 0.085;
-  const GAIT = 1.9, STANCE = 0.62, turn = (angle) => q.setFromEuler(e.set(0, 0, angle));
+  const swayed = v3(), nose = v3(), croup = v3(), hitch = v3(), ankle = v3(), sole = v3();
+  let hour = 0;
   /**
    * A beast at a place, walking or standing; returns where its lamp hangs.
-   * `gone` is metres walked. Each foot is set down on the sand, as `under`
-   * gives it, and stays there while the body goes over it.
+   * `gone` is metres walked. Those in front of the lens are `close`.
    */
-  function lead(x, y, z, yaw, gone, seed = 0, pitch = 0, under = null) {
-    if (beasts >= BEASTS) return swayed;
-    const i = beasts++, phase = gone / GAIT + seed, a = phase * tau, bob = 0.02 * Math.cos(a * 2) - DROP;
-    n.compose(p.set(x, y, z), q.setFromEuler(e.set(0, yaw, pitch, "YZX")), one);
-    m.compose(p.set(0, bob, 0), q.setFromEuler(e.set(0.03 * Math.sin(a), 0, 0.012 * Math.sin(a * 2))), one).premultiply(n);
-    bodies.setMatrixAt(i, m);
-    HIPS.forEach(([hx, hy, hz], k) => {
-      // They pace: both legs of a side go together, the hind one a little before.
-      const t = (((phase + (k & 1 ? 0.5 : 0) + (k > 1 ? 0.12 : 0)) % 1) + 1) % 1, half = GAIT * STANCE / 2, air = Math.max(0, (t - STANCE) / (1 - STANCE));
-      let fore = t < STANCE ? half * (1 - 2 * t / STANCE) : half * (2 * air * air * (3 - 2 * air) - 1), up = 0.17 * Math.sin(Math.PI * air);
-      if (!gone) { fore = 0.07 * Math.sin(seed * 40 + k * 2.1); up = 0; }
-      if (under) { sole.set(hx + fore, 0, hz).applyMatrix4(n); up += under(sole.x, sole.z) - sole.y; }
-      // Hip to ankle by way of a knee: forward in front, back behind.
-      const dx = fore, dy = FOOT + up - (hy + bob), d = Math.min(Math.hypot(dx, dy), THIGH + SHIN - 0.002), way = k > 1 ? -1 : 1;
-      const line = Math.atan2(dx, -dy), thigh = line + way * Math.acos(Math.min(1, (THIGH * THIGH + d * d - SHIN * SHIN) / (2 * THIGH * d)));
-      const kx = THIGH * Math.sin(thigh), ky = -THIGH * Math.cos(thigh), ax = d * Math.sin(line), ay = -d * Math.cos(line);
-      uppers.setMatrixAt(i * 4 + k, m.compose(p.set(hx, hy + bob, hz), turn(thigh), one).premultiply(n));
-      lowers.setMatrixAt(i * 4 + k, m.compose(p.set(hx + kx, hy + bob + ky, hz), turn(Math.atan2(ax - kx, ky - ay)), one).premultiply(n));
-      pads.setMatrixAt(i * 4 + k, m.compose(p.set(hx + ax, hy + bob + ay, hz), turn(-0.5 * Math.sin(Math.PI * air)), one).premultiply(n));
-    });
-    nose.set(1.96, 2.2 + bob, 0).applyMatrix4(n);
-    croup.set(-0.5, 1.95 + bob, 0).applyMatrix4(n);
-    return swayed.set(-0.44, 2.88 + bob, 0).applyMatrix4(n);
+  function lead(x, y, z, yaw, gone, seed = 0, pitch = 0, under = null, close = false) {
+    close &&= beasts < CLOSE;
+    if (!close && train >= TRAIN) return swayed;
+    stand.compose(p.set(x, y, z), q.setFromEuler(e.set(0, yaw, pitch, "YZX")), one);
+    const bones = close ? near[beasts].skeleton.bones.map((b) => b.matrixWorld) : posed;
+    poseCamel(bones, stand, gone, seed, hour, under);
+    if (close) {
+      near[beasts++].visible = true;
+      for (let k = 0; k < 4; k++) contact(ankle.set(k < 2 ? 0.63 : -0.7, 0.1, k & 1 ? -0.2 : 0.2).applyMatrix4(bones[9 + k * 4]), 0.24);
+      contact(ankle.set(0.4, 1.15, 0).applyMatrix4(bones[0]), 0.85);
+      contact(ankle.set(-0.5, 1.15, 0).applyMatrix4(bones[0]), 0.85);
+    }
+    else {
+      for (const [bone, mesh] of stiff) mesh.setMatrixAt(train, bones[bone]);
+      train++;
+    }
+    nose.set(2.0, 2.2, 0).applyMatrix4(bones[3]);
+    croup.set(-0.56, 2.0, 0).applyMatrix4(bones[0]);
+    return swayed.set(-0.44, 2.88, 0).applyMatrix4(bones[0]);
   }
   /** A slack rope between two places. */
   function tether(from, to, sag = 0.22) {
@@ -420,12 +371,22 @@ export function createPeople(solid, matter, city, walker) {
   function drover(x, y, z, yaw) {
     if (walkers < DROVERS) drovers.setMatrixAt(walkers++, m.compose(p.set(x, y, z), q.setFromEuler(e.set(0, yaw, 0)), one));
   }
+  // What stands over the sand near the lens, for the shade under it.
+  const { uContact, uContactZone } = matter.uniforms;
+  let touching = 0;
+  const contact = (at, size) => { if (touching < uContact.value.length) uContact.value[touching++].set(at.x, at.y, at.z, size); };
   function finish() {
-    bodies.count = beasts;
-    uppers.count = lowers.count = pads.count = beasts * 4;
+    const middle = uContactZone.value.set(0, 0, 0, 0);
+    for (let i = 0; i < touching; i++) middle.add(uContact.value[i]);
+    middle.divideScalar(Math.max(1, touching));
+    let far = 0;
+    for (let i = 0; i < touching; i++) far = Math.max(far, Math.hypot(uContact.value[i].x - middle.x, uContact.value[i].y - middle.y, uContact.value[i].z - middle.z));
+    middle.w = touching ? far + 5 : 0;
+    for (let i = touching; i < uContact.value.length; i++) uContact.value[i].set(0, -1e4, 0, 0);
+    for (const [, mesh] of stiff) mesh.count = train, mesh.instanceMatrix.needsUpdate = true;
     links.count = ropes * LINKS;
     drovers.count = walkers;
-    for (const made of [bodies, uppers, lowers, pads, links, drovers]) made.instanceMatrix.needsUpdate = true;
+    for (const made of [links, drovers]) made.instanceMatrix.needsUpdate = true;
   }
   /** The basket hanging at p from a rope that goes up to y = `to`. */
   function hang(p, to) {
